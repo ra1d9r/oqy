@@ -17,6 +17,7 @@ import { createApp } from '../src/app';
 import { loadContent } from '../src/content';
 import { MemoryStorage } from '../src/storage';
 import type { SyncAiDeps } from '../src/sync';
+import { replyWithScore } from './grade-reply';
 
 const { tasks, skills } = loadContent();
 const T0 = new Date('2026-11-25T08:00:00.000Z');
@@ -33,7 +34,7 @@ interface ChoiceData {
 const choiceData = (messages: readonly ChatMessage[]) => JSON.parse(messages[1]!.content) as ChoiceData;
 const isChoice = (messages: readonly ChatMessage[]) => messages[0]!.content.includes('candidates');
 
-const grade = (score: number) => JSON.stringify({ score, errorType: 'none', feedback: 'Хорошо.' });
+const grade = replyWithScore;
 
 function correct(task: Task): Answer {
   if (task.format === 'mcq_text' || task.format === 'who_said_what') return { type: 'choice', optionId: task.answerKey };

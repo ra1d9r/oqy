@@ -183,6 +183,20 @@ describe('aiReviews', () => {
     expect(view[1]).toMatchObject({ answerPreview: 'Первый ответ', feedback: 'Оценка 6' });
   });
 
+  it('passes the criteria and the next step on; grades without them still show', () => {
+    const criteria = [{ text: 'Назван Арман', verdict: 'met' as const, note: 'да' }];
+    const withCriteria = { ...grade(9), criteria, nextStep: 'Приведи слова текста.' };
+    const log = [entry('a', 1, 'Первый'), entry('b', 2, 'Второй')];
+    const views = aiReviews(log, [
+      { entryId: 'a', taskId: 't', status: 'checked', grade: grade(5) },
+      { entryId: 'b', taskId: 't', status: 'checked', grade: withCriteria },
+    ]);
+    expect(views.map((v) => [v.criteria, v.nextStep])).toEqual([
+      [criteria, 'Приведи слова текста.'],
+      [[], null],
+    ]);
+  });
+
   it('respects the limit', () => {
     const log = ids.map((id, i) => entry(id, i, `ответ ${i}`));
     const reviews = ids.map((id) => ({ entryId: id, taskId: 'zh', status: 'checked' as const, grade: grade(5) }));

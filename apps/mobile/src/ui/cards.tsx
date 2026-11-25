@@ -93,9 +93,10 @@ export function SyncCard() {
   );
 }
 
-/** One AI review: the grade, the student's own words, the feedback. */
-export function ReviewItem({ review }: { review: AiReviewView }) {
+/** One AI review: the grade, the student's own words, the feedback, and the verdict on every criterion. */
+export function ReviewItem({ review, expanded = false }: { review: AiReviewView; expanded?: boolean }) {
   const { t } = useApp();
+  const [open, setOpen] = useState(expanded);
   return (
     <View style={styles.item}>
       <View style={styles.reviewHead}>
@@ -106,9 +107,46 @@ export function ReviewItem({ review }: { review: AiReviewView }) {
       </View>
       <Body muted>{t('today.reviewAnswer', { text: review.answerPreview })}</Body>
       <Body>{review.feedback}</Body>
+      {review.nextStep && (
+        <View style={styles.next}>
+          <Label>{t('review.nextStep')}</Label>
+          <Body>{review.nextStep}</Body>
+        </View>
+      )}
+      {review.criteria.length > 0 && (
+        <Pressable
+          onPress={() => setOpen((v) => !v)}
+          accessibilityRole="button"
+          aria-expanded={open}
+          style={({ pressed }) => [styles.criteriaHead, pressed && { opacity: 0.7 }]}
+        >
+          <Text style={styles.criteriaTitle}>{t('review.criteria')}</Text>
+          <Icon name={open ? 'chevronUp' : 'chevronDown'} size={20} color={colors.primary} />
+        </Pressable>
+      )}
+      {open &&
+        review.criteria.map((c, i) => (
+          <View key={i} style={styles.criterion}>
+            <View style={[styles.mark, { backgroundColor: MARKS[c.verdict].bg }]}>
+              <Text style={[styles.markText, { color: MARKS[c.verdict].fg }]} accessibilityLabel={t(`review.${c.verdict}`)}>
+                {MARKS[c.verdict].sign}
+              </Text>
+            </View>
+            <View style={styles.grow}>
+              <Text style={styles.criterionText}>{c.text}</Text>
+              <Text style={styles.criterionNote}>{c.note}</Text>
+            </View>
+          </View>
+        ))}
     </View>
   );
 }
+
+const MARKS = {
+  met: { sign: '✓', fg: colors.good, bg: colors.goodSoft },
+  partial: { sign: '½', fg: colors.warn, bg: colors.warnSoft },
+  missing: { sign: '✗', fg: colors.orange, bg: colors.orangeSoft },
+} as const;
 
 /** A text the student has already worked with; opens in place. */
 export function ReadingItem({ task }: { task: Task }) {
@@ -146,6 +184,14 @@ const styles = StyleSheet.create({
   why: { flexDirection: 'row', gap: space.sm, marginTop: space.md, padding: space.md, borderRadius: 8, backgroundColor: colors.infoSoft },
   whyText: { flex: 1, fontSize: 15, lineHeight: 21, color: colors.navy },
   item: { gap: space.xs, paddingVertical: space.md, borderTopWidth: 1, borderTopColor: colors.line },
+  next: { marginTop: space.sm, padding: space.md, borderRadius: 8, backgroundColor: colors.infoSoft },
+  criteriaHead: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  criteriaTitle: { fontSize: 16, fontWeight: '700', color: colors.primary },
+  criterion: { flexDirection: 'row', gap: space.md, paddingVertical: space.sm },
+  mark: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  markText: { fontSize: 16, lineHeight: 20, fontWeight: '700' },
+  criterionText: { fontSize: 16, lineHeight: 22, color: colors.text },
+  criterionNote: { fontSize: 15, lineHeight: 21, color: colors.muted, marginTop: 2 },
   score: { fontSize: 16, fontWeight: '700', color: colors.navy },
   reading: { borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, marginBottom: space.sm },
   readingHead: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md },

@@ -1,4 +1,5 @@
 export * from './contracts';
+export * from './grading';
 export * from './check';
 export * from './schedule';
 export * from './profile';

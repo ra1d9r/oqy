@@ -28,7 +28,8 @@ export class MockAiClient implements AiClient {
     this.calls.push([...messages]);
     const next = this.replies.shift();
     if (next === undefined) {
-      return JSON.stringify({ score: 5, errorType: 'none', feedback: 'Тестовая оценка.' });
+      const criteria = [1, 2, 3, 4].map((index) => ({ index, verdict: 'partial', note: 'Тестовый вердикт.' }));
+      return JSON.stringify({ onTopic: true, criteria, errorType: 'none', feedback: 'Тестовая оценка.', nextStep: 'Тестовый шаг.' });
     }
     if (next instanceof Error) throw next;
     if (typeof next === 'function') {

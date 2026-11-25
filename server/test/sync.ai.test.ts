@@ -14,6 +14,7 @@ import { createApp } from '../src/app';
 import { loadContent } from '../src/content';
 import { MemoryStorage } from '../src/storage';
 import type { SyncAiDeps } from '../src/sync';
+import { replyWithScore } from './grade-reply';
 
 const { tasks, skills } = loadContent();
 const T0 = new Date('2026-11-25T08:00:00.000Z');
@@ -21,8 +22,7 @@ const SYNC_AT = new Date('2026-11-25T14:00:00.000Z');
 const STUDENT = 'stu-ai';
 const ZHUMBAK = tasks.find((t): t is OpenTask => t.format === 'zhumbak')!;
 
-const grade = (score: number, errorType = 'none') =>
-  JSON.stringify({ score, errorType, feedback: 'Хорошо: ты нашёл противоречие в словах Армана.' });
+const grade = (score: number, errorType = 'none') => replyWithScore(score, { errorType });
 
 /** Open tasks with distinct ids, so one pack can hold several of them. */
 function openTasks(n: number): Task[] {
@@ -82,7 +82,13 @@ describe('/sync grades open answers with the AI', () => {
         entryId: entry.id,
         taskId: ZHUMBAK.id,
         status: 'checked',
-        grade: { score: 9, errorType: 'none', feedback: expect.any(String) },
+        grade: {
+          score: 9,
+          errorType: 'none',
+          feedback: expect.any(String),
+          nextStep: expect.any(String),
+          criteria: ZHUMBAK.rubric.criteria.map((text, i) => ({ text, verdict: i < 3 ? 'met' : 'partial', note: expect.any(String) })),
+        },
       },
     ]);
     expect(res.profile.version).toBe(profile.version + 1);
@@ -113,7 +119,7 @@ describe('/sync grades open answers with the AI', () => {
   });
 
   it('keeps the answer pending on a bad AI reply and grades it on the next sync', async () => {
-    const client = new MockAiClient(['это не JSON', grade(7)]);
+    const client = new MockAiClient(['это не JSON', grade(8)]);
     const { profile, answer, sync, failed } = await setup({ client });
     const entry = await answer(ZHUMBAK, 1);
 
@@ -125,7 +131,7 @@ describe('/sync grades open answers with the AI', () => {
 
     // No new answers, only the retry: version moves, the pack stays the same.
     const second = await sync();
-    expect(second.reviews[0]).toMatchObject({ entryId: entry.id, status: 'checked', grade: { score: 7 } });
+    expect(second.reviews[0]).toMatchObject({ entryId: entry.id, status: 'checked', grade: { score: 8 } });
     expect(second.profile.version).toBe(first.profile.version + 1);
     expect(second.pack.id).toBe(first.pack.id);
     expect(second.profile.skills).not.toEqual(first.profile.skills);
@@ -168,7 +174,7 @@ describe('/sync grades open answers with the AI', () => {
       await gate;
       return grade(8);
     };
-    const client = new MockAiClient([slow, grade(2)]);
+    const client = new MockAiClient([slow, grade(3)]);
     const { answer, sync } = await setup({ client });
     await answer(ZHUMBAK, 1);
 

@@ -10,6 +10,7 @@ import {
   type Answer,
   type AnswerLogEntry,
   type CheckResult,
+  type CriterionResult,
   type OfflineAnswerResult,
   type Pack,
   type Profile,
@@ -167,6 +168,9 @@ export interface AiReviewView {
   answerPreview: string;
   score: number;
   feedback: string;
+  /** Empty for grades given before the per-criterion grading. */
+  criteria: readonly CriterionResult[];
+  nextStep: string | null;
 }
 
 export const ANSWER_PREVIEW_CHARS = 80;
@@ -180,7 +184,8 @@ export function aiReviews(log: readonly AnswerLogEntry[], reviews: readonly Revi
       if (r.status !== 'checked' || !r.grade || !entry || entry.answer.type !== 'free_text') return [];
       const text = entry.answer.text.replace(/\s+/g, ' ').trim();
       const answerPreview = text.length > ANSWER_PREVIEW_CHARS ? `${text.slice(0, ANSWER_PREVIEW_CHARS - 1)}…` : text;
-      return [{ entryId: r.entryId, answeredAt: entry.answeredAt, answerPreview, score: r.grade.score, feedback: r.grade.feedback }];
+      const { score, feedback, criteria = [], nextStep = null } = r.grade;
+      return [{ entryId: r.entryId, answeredAt: entry.answeredAt, answerPreview, score, feedback, criteria, nextStep }];
     })
     .sort((a, b) => Date.parse(b.answeredAt) - Date.parse(a.answeredAt))
     .slice(0, limit);
