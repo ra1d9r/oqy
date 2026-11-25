@@ -1,0 +1,14 @@
+{
+  "id": "diagnostic-kk-v1",
+  "lang": "kk",
+  "taskIds": [
+    "kk.read.loc.001",
+    "kk.read.comp.001",
+    "kk.read.crit.001",
+    "kk.read.who.001",
+    "kk.read.fe.001",
+    "kk.read.loc.003",
+    "kk.read.comp.003",
+    "kk.read.crit.003"
+  ]
+}
