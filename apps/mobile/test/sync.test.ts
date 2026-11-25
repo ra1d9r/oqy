@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { SyncRequest } from '@orleu/core';
 import { createApp } from '../../../server/src/app';
 import { loadContent } from '../../../server/src/content';
+import { MockAiClient } from '../../../server/src/ai/client';
 import { MemoryStorage } from '../../../server/src/storage';
 import { syncNow } from '../src/api/sync';
 import { SKILLS } from '../src/content/bundled';
@@ -112,7 +114,7 @@ describe('syncNow', () => {
     const first = await syncNow(store, { baseUrl: 'http://test', fetch: server.fetchFn });
     const second = await syncNow(store, { baseUrl: 'http://test', fetch: server.fetchFn });
     expect(first.status).toBe('ok');
-    expect(second).toEqual(first);
+    expect(second).toEqual({ ...first, sent: 0 });
     expect(server.calls()).toBe(2);
   });
 
@@ -152,5 +154,144 @@ describe('syncNow', () => {
       status: 'error',
       reason: 'no_user',
     });
+  });
+});
+
+describe('syncNow sends only what is needed', () => {
+  /** The real server plus a record of every request; `drop` loses the next replies after the server has handled them. */
+  function recording(ai?: MockAiClient) {
+    let storage = new MemoryStorage();
+    let app = make();
+    function make() {
+      return createApp({
+        storage,
+        pool: content.tasks,
+        skills: content.skills,
+        fixedPacks: content.fixedPacks,
+        now: () => new Date('2026-11-25T12:00:00.000Z'),
+        ...(ai ? { ai: { client: ai, choosePack: false } } : {}),
+      });
+    }
+    const requests: SyncRequest[] = [];
+    const ctl = { drop: 0, failFrom: Infinity };
+    const fetchFn = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (requests.length >= ctl.failFrom) throw new TypeError('Network request failed');
+      requests.push(SyncRequest.parse(JSON.parse(String(init?.body))));
+      const res = await app.request(String(url).replace('http://test', ''), init);
+      if (ctl.drop-- > 0) throw new TypeError('connection lost');
+      return res;
+    }) as typeof fetch;
+    const wipe = () => {
+      storage = new MemoryStorage();
+      app = make();
+    };
+    return { opts: { baseUrl: 'http://test', fetch: fetchFn }, requests, ctl, wipe, stored: (id: string) => storage.getProfile(id) };
+  }
+
+  async function answerNext(store: AppStore, minutes: number) {
+    const pack = (await store.loadPack())!;
+    const task = remainingTasks(pack, await store.readLog(), await store.loadSyncedIds()).find((t) => 'options' in t)!;
+    const id = 'options' in task ? task.options[0]!.id : '';
+    return submitAnswer(store, pack, task, answerFor(task, { kind: 'option', id })!, new Date(T0.getTime() + minutes * 60_000));
+  }
+
+  it('sends each answer once; the profile on the device equals the one on the server every time', async () => {
+    const { store, user } = await studentWithDiagnostic();
+    const server = recording();
+    await syncNow(store, server.opts);
+    for (let i = 0; i < 4; i++) {
+      await answerNext(store, 20 + i);
+      expect((await syncNow(store, server.opts)).status).toBe('ok');
+      // Earlier answers must not be applied on top of the server profile again.
+      expect(await store.loadProfile()).toEqual(await server.stored(user.studentId));
+    }
+    expect(server.requests.map((r) => r.log.length)).toEqual([8, 1, 1, 1, 1]);
+  });
+
+  it('a lost reply loses nothing: the answers are sent again and counted once', async () => {
+    const { store, user } = await studentWithDiagnostic();
+    const server = recording();
+    server.ctl.drop = 1;
+    expect((await syncNow(store, server.opts)).status).toBe('offline');
+    expect((await store.loadSyncedIds()).size).toBe(0);
+    expect((await syncNow(store, server.opts)).status).toBe('ok');
+    expect((await server.stored(user.studentId))!.version).toBe(1);
+    expect(await store.loadProfile()).toEqual(await server.stored(user.studentId));
+  });
+
+  it('a grade whose reply was lost arrives with the next sync', async () => {
+    const { store } = await studentWithDiagnostic();
+    const ai = new MockAiClient([new Error('busy'), JSON.stringify({ score: 8, errorType: 'none', feedback: 'Хорошо.' })]);
+    const server = recording(ai);
+    await syncNow(store, server.opts);
+    const pack = (await store.loadPack())!;
+    const open = pack.tasks.find((t) => t.format === 'zhumbak')!;
+    const { outcome } = await submitAnswer(store, pack, open, answerFor(open, { kind: 'text', text: 'Слова не сходятся.' })!, new Date(T0.getTime() + 60 * 60_000));
+
+    await syncNow(store, server.opts); // sent, the AI failed
+    expect((await store.loadReviews()).find((r) => r.entryId === outcome.entry.id)?.status).toBe('pending');
+    server.ctl.drop = 1;
+    await syncNow(store, server.opts); // graded on the server, the reply is lost
+    await syncNow(store, server.opts);
+    expect((await store.loadReviews()).find((r) => r.entryId === outcome.entry.id)?.grade?.score).toBe(8);
+    // Graded: not sent any more.
+    await syncNow(store, server.opts);
+    expect(server.requests.at(-1)!.log).toEqual([]);
+    expect(ai.calls).toHaveLength(2);
+  });
+
+  it('after a server reset the whole log goes once, and the diagnostic survives', async () => {
+    const { store, user } = await studentWithDiagnostic();
+    const server = recording();
+    await syncNow(store, server.opts);
+    await answerNext(store, 20);
+    await syncNow(store, server.opts);
+    expect((await store.loadProfile())!.version).toBe(2);
+    server.wipe();
+    const before = server.requests.length;
+    await answerNext(store, 30);
+    const out = await syncNow(store, server.opts);
+    expect(out.status).toBe('ok');
+    expect(server.requests.slice(before).map((r) => r.log.length)).toEqual([1, 10]);
+    // Issued packs are gone with the server; the diagnostic is known to it, so its answers count.
+    expect((await server.stored(user.studentId))!.skills.every((s) => s.uncertainty < 1)).toBe(true);
+    // Not again on the next sync.
+    const after = server.requests.length;
+    await syncNow(store, server.opts);
+    expect(server.requests.slice(after).map((r) => r.log.length)).toEqual([0]);
+  });
+
+  it('more answers than one request may carry: all get through, also after an interruption', async () => {
+    const { store, user } = await studentWithDiagnostic();
+    const log = await store.readLog();
+    const base = log[0]!;
+    for (let i = 0; i < 1_100; i++) {
+      await store.appendLog({ ...base, id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, packId: 'old-pack' });
+    }
+    const server = recording();
+    server.ctl.failFrom = 2;
+    expect((await syncNow(store, server.opts)).status).toBe('offline');
+    const firstPart = (await store.loadSyncedIds()).size;
+    expect(firstPart).toBeGreaterThan(0);
+    expect(await store.loadProfile()).not.toBeNull();
+    server.ctl.failFrom = Infinity;
+    const out = await syncNow(store, server.opts);
+    expect(out.status === 'ok' && out.sent).toBe(1_108 - firstPart);
+    expect((await store.loadSyncedIds()).size).toBe(1_108);
+    expect(await store.loadProfile()).toEqual(await server.stored(user.studentId));
+  });
+
+  it('a reply that stalls after its headers is a timeout, not a hang', async () => {
+    const { store } = await studentWithDiagnostic();
+    const stall = (async (_u: unknown, init?: RequestInit) =>
+      new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(new TextEncoder().encode('{"profile":'));
+            init?.signal?.addEventListener('abort', () => c.error(new Error('aborted')));
+          },
+        }),
+      )) as typeof fetch;
+    expect(await syncNow(store, { baseUrl: 'http://test', fetch: stall, timeoutMs: 20 })).toEqual({ status: 'offline' });
   });
 });

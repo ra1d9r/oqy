@@ -20,7 +20,7 @@ export function TabScreen({ children }: { children: ReactNode }) {
 }
 
 function AppHeader() {
-  const { user, t } = useApp();
+  const { user, connection, t } = useApp();
   return (
     <View style={styles.header}>
       <View style={[styles.column, styles.headerRow]}>
@@ -28,6 +28,11 @@ function AppHeader() {
           <Icon name="book" size={24} color={colors.primary} />
           <Text style={styles.brandText}>{t('app.title')}</Text>
         </View>
+        {connection === 'offline' && (
+          <View style={styles.offline}>
+            <Text style={styles.offlineText}>{t('net.pill')}</Text>
+          </View>
+        )}
         {user && (
           <Pressable
             onPress={() => router.push('/profile')}
@@ -49,6 +54,8 @@ const styles = StyleSheet.create({
   headerRow: { height: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1 },
   brandText: { fontSize: 20, fontWeight: '700', color: colors.primary, flexShrink: 1 },
+  offline: { paddingHorizontal: space.md, paddingVertical: 5, borderRadius: 14, backgroundColor: colors.orangeSoft, marginLeft: 'auto', marginRight: space.sm },
+  offlineText: { fontSize: 14, lineHeight: 18, fontWeight: '700', color: colors.orange },
   avatar: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   scroll: { paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.xl },
   column: { width: '100%', maxWidth: COLUMN_WIDTH, alignSelf: 'center' },

@@ -66,7 +66,7 @@ function useSlowFlag(active: boolean, afterMs: number): boolean {
 }
 
 export function SyncCard() {
-  const { log, synced, reviews, lastSyncAt, lastSync, syncing, sync, t } = useApp();
+  const { log, synced, reviews, lastSyncAt, lastSync, syncing, sync, connection, t } = useApp();
   const offlineReady = useOfflineReady();
   const slowSync = useSlowFlag(syncing, SLOW_SYNC_HINT_MS);
   const unsynced = unsyncedCount(log, synced);
@@ -75,6 +75,10 @@ export function SyncCard() {
   return (
     <Card>
       <CardHeader icon="sync" title={t('today.syncTitle')} />
+      <View style={styles.net} accessibilityLiveRegion="polite">
+        <View style={[styles.dot, { backgroundColor: connection === 'online' ? colors.good : connection === 'unknown' ? colors.border : colors.orange }]} />
+        <Body style={styles.grow}>{t(`net.${connection}`)}</Body>
+      </View>
       <Body muted>{unsynced > 0 ? t('today.unsynced', { count: unsynced }) : t('today.allSynced')}</Body>
       {awaitingAi > 0 && <Body muted>{t('today.awaitingAi', { count: awaitingAi })}</Body>}
       <Body muted>{lastSyncAt ? t('today.lastSync', { time: formatTime(lastSyncAt) }) : t('today.neverSynced')}</Body>
@@ -135,6 +139,8 @@ export function ReadingItem({ task }: { task: Task }) {
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
+  net: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.sm },
+  dot: { width: 10, height: 10, borderRadius: 5 },
   status: { marginBottom: space.sm },
   reviewHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   why: { flexDirection: 'row', gap: space.sm, marginTop: space.md, padding: space.md, borderRadius: 8, backgroundColor: colors.infoSoft },
