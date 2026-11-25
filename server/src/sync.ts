@@ -16,9 +16,30 @@ import {
   type SyncRequest,
   type Task,
 } from '@orleu/core';
+import type { AiClient } from './ai/client';
+import { AI_MAX_SCORE, gradeOpenAnswer } from './ai/grade';
 import type { ProcessedEntry, Storage } from './storage';
 
 export const DEFAULT_PACK_SIZE = 5;
+
+/**
+ * AI grading inside /sync is synchronous and bounded, so a sync over a weak
+ * connection still fits the client timeout (30 s): at most AI_MAX_PER_SYNC
+ * answers per request, graded in parallel, AI_SYNC_TIMEOUT_MS each, no retry
+ * inside the request. Whatever is not graded stays `pending` and is retried
+ * on the next sync.
+ */
+export const AI_MAX_PER_SYNC = 4;
+export const AI_SYNC_TIMEOUT_MS = 12_000;
+
+export interface SyncAiDeps {
+  client: AiClient;
+  maxPerSync?: number;
+  timeoutMs?: number;
+  retries?: number;
+  /** Called when the AI could not grade an entry (it stays pending). */
+  onFailed?: (entryId: string, reason: string) => void;
+}
 
 export interface SyncDeps {
   storage: Storage;
@@ -31,6 +52,12 @@ export interface SyncDeps {
   newId?: () => string;
   /** Called for entries that were dropped (unknown pack, foreign task, wrong answer type). */
   onRejected?: (entry: AnswerLogEntry, reason: string) => void;
+  /**
+   * AI grader for open answers. Without it open answers stay `pending`.
+   * Never pass a mock here in production: a missing key must mean "pending",
+   * not a fake grade.
+   */
+  ai?: SyncAiDeps;
 }
 
 /** One sync at a time per student, so two parallel requests cannot double-apply. */
@@ -56,8 +83,14 @@ async function withStudentLock<T>(studentId: string, fn: () => Promise<T>): Prom
  * 3. Closed entries: re-check with the key from the server's copy of the pack
  *    (an issued pack from storage, or a fixed pack such as the diagnostic),
  *    update the profile. Open entries: store as `pending` for the AI.
- * 4. If anything new was applied: bump the profile version once and build a
- *    new pack. Otherwise return the latest pack unchanged.
+ * 4. AI step (if configured): grade pending open answers of this student,
+ *    new ones and those left from earlier syncs, oldest first, within the
+ *    per-sync limit. A valid AiGrade marks the review `checked` and is
+ *    applied to the profile as score/10; anything else leaves it `pending`.
+ * 5. If new entries were accepted: bump the profile version once and build a
+ *    new pack. If only old answers got graded: bump the version and keep the
+ *    current pack (the student may be in the middle of it). Otherwise return
+ *    everything unchanged.
  */
 export function processSync(request: SyncRequest, deps: SyncDeps): Promise<SyncResponse> {
   return withStudentLock(request.studentId, () => processSyncUnlocked(request, deps));
@@ -137,6 +170,44 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
     }
   }
 
+  // AI step: newly accepted open answers plus those left pending earlier.
+  const regraded: ProcessedEntry[] = [];
+  if (deps.ai) {
+    const fromEarlier = await storage.getPendingOpen(studentId);
+    const fromNow = newlyProcessed.filter((p) => p.kind === 'open');
+    const queue = [...fromEarlier, ...fromNow]
+      .sort((a, b) => Date.parse(a.entry.answeredAt) - Date.parse(b.entry.answeredAt))
+      .slice(0, deps.ai.maxPerSync ?? AI_MAX_PER_SYNC);
+
+    const ai = deps.ai;
+    const outcomes = await Promise.all(
+      queue.map(async (item) => {
+        const task = (await getPack(item.entry.packId))?.tasks.find((t) => t.id === item.entry.taskId);
+        if (!task) return { item, task: null, outcome: null };
+        const outcome = await gradeOpenAnswer(item.entry, task, ai.client, {
+          timeoutMs: ai.timeoutMs ?? AI_SYNC_TIMEOUT_MS,
+          retries: ai.retries ?? 0,
+        });
+        return { item, task, outcome };
+      }),
+    );
+
+    // Applied in answer order, so the profile does not depend on which call returned first.
+    for (const { item, task, outcome } of outcomes) {
+      if (!task || !outcome?.ok) {
+        ai.onFailed?.(item.entry.id, task ? (outcome?.ok === false ? outcome.reason : 'error') : 'task not found');
+        continue;
+      }
+      const answeredAt = new Date(Math.min(Date.parse(item.entry.answeredAt), now.getTime()));
+      profile = applyAnswerToProfile(profile, task, { score: outcome.grade.score, maxScore: AI_MAX_SCORE }, answeredAt);
+      const review: Review = { entryId: item.entry.id, taskId: task.id, status: 'checked', grade: outcome.grade };
+      const updated: ProcessedEntry = { ...item, review };
+      const i = newlyProcessed.findIndex((p) => p.entry.id === item.entry.id);
+      if (i >= 0) newlyProcessed[i] = updated;
+      else regraded.push(updated);
+    }
+  }
+
   let pack: Pack | null;
   if (newlyProcessed.length > 0) {
     profile = { ...profile, version: profile.version + 1, updatedAt: now.toISOString() };
@@ -145,7 +216,15 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
       id: newId(),
       exclude: answeredTaskIds,
     });
-    await storage.commitSync({ profile, entries: newlyProcessed, pack });
+    await storage.commitSync({ profile, entries: [...newlyProcessed, ...regraded], pack });
+  } else if (regraded.length > 0) {
+    profile = { ...profile, version: profile.version + 1, updatedAt: now.toISOString() };
+    await storage.commitSync({ profile, entries: regraded, pack: null });
+    pack = await storage.getLatestPack(studentId);
+    if (!pack) {
+      pack = buildPack(profile, pool, deps.packSize ?? DEFAULT_PACK_SIZE, { now, id: newId(), exclude: answeredTaskIds });
+      await storage.commitSync({ profile, entries: [], pack });
+    }
   } else {
     pack = await storage.getLatestPack(studentId);
     if (!pack) {
@@ -155,10 +234,16 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
   }
 
   const reviewsById = new Map<string, Review>();
-  for (const p of [...processed.values(), ...newlyProcessed]) {
+  for (const p of [...processed.values(), ...newlyProcessed, ...regraded]) {
     if (p.review && p.studentId === studentId) reviewsById.set(p.entry.id, p.review);
   }
-  const reviews = uniqueEntries.flatMap((e) => reviewsById.get(e.id) ?? []);
+  // Reviews for the entries in this request, plus any graded now even if the
+  // client did not resend them (the client merges reviews by entry id).
+  const requested = new Set(uniqueEntries.map((e) => e.id));
+  const reviews = [
+    ...uniqueEntries.flatMap((e) => reviewsById.get(e.id) ?? []),
+    ...regraded.filter((p) => !requested.has(p.entry.id)).flatMap((p) => (p.review ? [p.review] : [])),
+  ];
 
   return SyncResponse.parse({ profile, reviews, pack });
 }

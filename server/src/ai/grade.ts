@@ -3,6 +3,8 @@ import type { AiClient, ChatMessage } from './client';
 
 export const AI_TIMEOUT_MS = 20_000;
 export const AI_RETRIES = 1;
+/** AiGrade.score is out of 10; the profile model takes it as score / AI_MAX_SCORE. */
+export const AI_MAX_SCORE = 10;
 
 export type GradeOutcome =
   | { ok: true; grade: AiGrade; attempts: number }
