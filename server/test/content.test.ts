@@ -9,25 +9,79 @@ describe('content', () => {
     for (const task of tasks) expect(Task.safeParse(task).success, task.id).toBe(true);
   });
 
-  it('has 12 Russian mcq_text tasks over the 3 reading skills', () => {
+  it('has enough mcq_text tasks per skill, spread over difficulty', () => {
     const mcq = tasks.filter((t) => t.format === 'mcq_text' && t.lang === 'ru');
-    expect(mcq).toHaveLength(12);
+    expect(mcq.length).toBeGreaterThanOrEqual(30);
     expect(skills.map((s) => s.id).sort()).toEqual(['read.comprehension', 'read.critical', 'read.locate']);
     for (const skill of skills) {
       const own = mcq.filter((t) => t.skillIds.includes(skill.id));
-      expect(own.length, skill.id).toBeGreaterThanOrEqual(3);
-      expect(new Set(own.map((t) => t.difficulty)).size, `${skill.id} difficulties`).toBeGreaterThan(1);
+      expect(own.length, skill.id).toBeGreaterThanOrEqual(8);
+      const d = own.map((t) => t.difficulty);
+      expect(Math.min(...d), `${skill.id} has easy tasks`).toBeLessThanOrEqual(0.3);
+      expect(Math.max(...d), `${skill.id} has hard tasks`).toBeGreaterThanOrEqual(0.75);
+      expect(new Set(d).size, `${skill.id} difficulties`).toBeGreaterThanOrEqual(6);
     }
   });
 
-  it('does not always put the right answer in the same position', () => {
-    const keys = new Set(tasks.flatMap((t) => (t.format === 'mcq_text' ? [t.answerKey] : [])));
-    expect(keys.size).toBeGreaterThanOrEqual(3);
+  it('has every reading format several times and every skill in every closed format family', () => {
+    const count = (f: string) => tasks.filter((t) => t.format === f).length;
+    expect(count('find_error')).toBeGreaterThanOrEqual(6);
+    expect(count('who_said_what')).toBeGreaterThanOrEqual(6);
+    expect(count('zhumbak')).toBeGreaterThanOrEqual(5);
+    for (const s of skills) {
+      expect(tasks.some((t) => t.format === 'find_error' && t.skillIds.includes(s.id)), `find_error ${s.id}`).toBe(true);
+    }
+  });
+
+  it('spreads right answers over positions, so guessing one letter does not work', () => {
+    for (const format of ['mcq_text', 'find_error', 'who_said_what'] as const) {
+      const closed = tasks.filter((t) => t.format === format);
+      const positions = closed.map((t) => {
+        if (t.format === 'find_error' || t.format === 'math_find_error') return t.options.findIndex((o) => o.id === t.errorLocation);
+        if (t.format === 'mcq_text' || t.format === 'who_said_what') return t.options.findIndex((o) => o.id === t.answerKey);
+        return -1;
+      });
+      expect(new Set(positions).size, format).toBeGreaterThanOrEqual(3);
+      const top = Math.max(...[0, 1, 2, 3, 4].map((p) => positions.filter((x) => x === p).length));
+      expect(top / closed.length, `${format}: share of the most common position`).toBeLessThanOrEqual(0.45);
+    }
+  });
+
+  it('keeps tasks readable and well-formed', () => {
+    const norm = (x: string) => x.toLowerCase().replace(/\s+/g, ' ').trim();
+    const bodies = new Set<string>();
+    for (const t of tasks) {
+      // Language load: a reading task for grades 7–9 fits on one phone screen.
+      expect(t.body.length, `${t.id} body length`).toBeLessThanOrEqual(700);
+      expect(t.explanation.length, `${t.id} explanation`).toBeGreaterThanOrEqual(30);
+      expect(bodies.has(norm(t.body)), `${t.id} repeats another body`).toBe(false);
+      bodies.add(norm(t.body));
+      expect(t.lang).toBe('ru');
+      if ('options' in t) {
+        const texts = t.options.map((o) => norm(o.text));
+        expect(new Set(texts).size, `${t.id} options differ`).toBe(texts.length);
+        if (t.format === 'mcq_text') expect(t.options, t.id).toHaveLength(4);
+      }
+    }
+  });
+
+  it('keeps ids in the naming scheme', () => {
+    const scheme: Record<string, RegExp> = {
+      mcq_text: /^ru\.read\.(comp|loc|crit)\.\d{3}$/,
+      find_error: /^ru\.read\.fe\.\d{3}$/,
+      who_said_what: /^ru\.read\.who\.\d{3}$/,
+      zhumbak: /^ru\.read\.zhumbak\.\d{3}$/,
+    };
+    const prefix: Record<string, string> = { comp: 'read.comprehension', loc: 'read.locate', crit: 'read.critical' };
+    for (const t of tasks) {
+      expect(t.id, t.id).toMatch(scheme[t.format]!);
+      if (t.format === 'mcq_text') expect(t.skillIds[0], t.id).toBe(prefix[t.id.split('.')[2]!]);
+    }
   });
 
   it('has zhumbaks with rubrics at different difficulties, covering every skill', () => {
     const zh = tasks.filter((t) => t.format === 'zhumbak');
-    expect(zh.length).toBeGreaterThanOrEqual(3);
+    expect(zh.length).toBeGreaterThanOrEqual(6);
     for (const t of zh) expect(t.format === 'zhumbak' && t.rubric.criteria.length, t.id).toBeGreaterThan(0);
     expect(new Set(zh.map((t) => t.difficulty)).size).toBe(zh.length);
     for (const s of skills) expect(zh.some((t) => t.skillIds.includes(s.id)), s.id).toBe(true);
