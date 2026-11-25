@@ -15,7 +15,7 @@ describe('studentStats', () => {
     const yesterday = new Date(2026, 10, 24, 12);
     const user = await registerStudent(store, { name: 'Аян', grade: 8, lang: 'ru' }, SKILLS, yesterday);
     const pack = (await store.loadPack())!;
-    const library = zhumbakPack(user.studentId);
+    const library = zhumbakPack(user.studentId, 'ru');
     for (const [i, task] of pack.tasks.entries()) {
       const id = 'options' in task ? task.options[0]!.id : '';
       await submitAnswer(store, pack, task, answerFor(task, { kind: 'option', id })!, i < 4 ? yesterday : now);

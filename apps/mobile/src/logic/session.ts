@@ -10,6 +10,7 @@ import {
   type Answer,
   type AnswerLogEntry,
   type CheckResult,
+  type Lang,
   type CriterionResult,
   type OfflineAnswerResult,
   type Pack,
@@ -20,7 +21,7 @@ import {
   type Task,
 } from '@orleu/core';
 import type { AppStore, StudentUser } from '../storage/appStore';
-import { diagnosticPack } from '../content/bundled';
+import { DIAGNOSTICS, diagnosticPack } from '../content/bundled';
 import { uuidv4 } from '../ids';
 
 /**
@@ -192,6 +193,20 @@ export function aiReviews(log: readonly AnswerLogEntry[], reviews: readonly Revi
 }
 
 /**
+ * Switches the language of the interface and of the tasks. New tasks come
+ * with the next sync; a diagnostic without answers is swapped right away,
+ * because it needs no network.
+ */
+export async function switchLanguage(store: AppStore, lang: Lang): Promise<void> {
+  const user = await store.loadUser();
+  if (!user || user.lang === lang) return;
+  await store.saveUser({ ...user, lang });
+  const pack = await store.loadPack();
+  const untouched = (await store.readLog()).length === 0;
+  if (untouched && pack && Object.values(DIAGNOSTICS).some((d) => d.id === pack.id)) await store.savePack(diagnosticPack(user.studentId, lang));
+}
+
+/**
  * Registration: a new immutable studentId, a provisional profile and the
  * bundled diagnostic as the first pack. Works fully offline.
  */
@@ -219,6 +234,6 @@ export async function registerStudent(
       now,
     ),
   );
-  await store.savePack(diagnosticPack(user.studentId));
+  await store.savePack(diagnosticPack(user.studentId, user.lang));
   return user;
 }

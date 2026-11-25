@@ -22,8 +22,11 @@ describe('i18n', () => {
     for (const [key, value] of Object.entries(ru)) expect(value.length, key).toBeGreaterThan(0);
   });
 
-  it('falls back to ru when kk is empty and fills placeholders', () => {
-    expect(translate('kk', 'profile.note')).toBe(ru['profile.note']);
+  it('every kk string is filled', () => {
+    for (const [key, value] of Object.entries(kk)) expect(value.length, key).toBeGreaterThan(0);
+  });
+
+  it('fills placeholders', () => {
     expect(translate('ru', 'task.counter', { n: 2, total: 8 })).toBe('Задание 2 из 8');
     expect(translate('kk', 'today.greeting', { name: 'Ерлан' })).toBe('Сәлем, Ерлан!');
   });

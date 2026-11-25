@@ -41,7 +41,7 @@ describe('AppStore', () => {
     const kv = new MemoryKeyValueStore();
     const store = new AppStore(kv);
     const profile = createProfile(user.studentId, ['read.locate'], new Date(user.createdAt));
-    const pack = diagnosticPack(user.studentId);
+    const pack = diagnosticPack(user.studentId, 'ru');
     await store.saveUser(user);
     await store.saveProfile(profile);
     await store.savePack(pack);

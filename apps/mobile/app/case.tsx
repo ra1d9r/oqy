@@ -26,7 +26,8 @@ export default function Case() {
 
   if (!ready) return <Loading />;
   if (!user) return <Redirect href="/onboarding" />;
-  const pack = zhumbakPack(user.studentId);
+  // The case keeps its own language, whatever the interface is switched to.
+  const pack = zhumbakPack(user.studentId, id?.startsWith('kk.') ? 'kk' : 'ru');
   const view = zhumbakCases(pack.tasks, log, reviews).find((c) => c.task.id === id);
   if (!view) return <Redirect href="/zhumbak" />;
 

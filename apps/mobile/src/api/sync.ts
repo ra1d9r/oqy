@@ -14,7 +14,7 @@ import {
   type SyncRequest,
   type Task,
 } from '@orleu/core';
-import { diagnosticPack } from '../content/bundled';
+import { BUNDLED_TASKS } from '../content/bundled';
 import type { AppStore } from '../storage/appStore';
 
 /**
@@ -67,7 +67,7 @@ export async function syncNow(store: AppStore, opts: SyncOptions = {}): Promise<
   let batches = syncBatches(entriesToSend(await store.readLog(), await store.loadSyncedIds(), await store.loadReviews()));
   let whole = false;
   for (let i = 0; ; i++) {
-    const request = await buildSyncRequest(store, user.studentId, batches[i]!);
+    const request: SyncRequest = { ...(await buildSyncRequest(store, user.studentId, batches[i]!)), lang: user.lang };
     const reply = await post(request, opts);
     if ('status' in reply) return reply;
     if (reply.profile.version < request.profileVersion && !whole) {
@@ -77,7 +77,7 @@ export async function syncNow(store: AppStore, opts: SyncOptions = {}): Promise<
       sent = 0;
       continue;
     }
-    const profile = await apply(store, user.studentId, request, reply);
+    const profile = await apply(store, request, reply);
     sent += request.log.length;
     if (i + 1 >= batches.length) {
       await store.saveLastSyncAt((opts.now ?? (() => new Date()))());
@@ -118,13 +118,13 @@ async function post(request: SyncRequest, opts: SyncOptions): Promise<SyncRespon
   return parsed.data;
 }
 
-async function apply(store: AppStore, studentId: string, request: SyncRequest, { profile: fromServer, pack, reviews }: SyncResponse): Promise<Profile> {
+async function apply(store: AppStore, request: SyncRequest, { profile: fromServer, pack, reviews }: SyncResponse): Promise<Profile> {
   // Answers the server profile does not include yet: given while this sync was
   // in flight, or waiting in a later batch. They go on top, so the screen does
   // not step back. Entries synced earlier are already in the server profile.
   const seen = new Set([...(await store.loadSyncedIds()), ...request.log.map((e) => e.id)]);
   const late = (await store.readLog()).filter((e) => !seen.has(e.id));
-  const known = [...((await store.loadPack())?.tasks ?? []), ...pack.tasks, ...diagnosticPack(studentId).tasks];
+  const known = [...((await store.loadPack())?.tasks ?? []), ...pack.tasks, ...BUNDLED_TASKS];
   const profile = applyLateAnswers(fromServer, late, known);
   await store.saveProfile(profile);
   await store.savePack(pack);
