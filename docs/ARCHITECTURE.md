@@ -52,6 +52,17 @@
 
 Команды: `npm test`, `npm run typecheck`, `npm run demo:sync`, `npm run server`, `npm run ai:check -w @orleu/server` (реальный DeepSeek, если в `.env` есть ключ).
 
+## Клиент (`apps/mobile`)
+
+- **Навигация:** expo-router, маршруты-файлы в `app/`. Один и тот же код на Android и в веб-экспорте (`output: static`, у каждого экрана свой URL).
+- **Хранилище:** `AppStore` (`src/storage/appStore.ts`) реализует `LocalStore` из ядра поверх AsyncStorage (на вебе это localStorage). Лог только дописывается. Отправленные записи отмечаются отдельным набором id, сам лог не переписывается.
+- **Регистрация и диагностика без сети.** `studentId` (UUID) создаётся на устройстве. Диагностика — фиксированный пакет `content/packs/diagnostic.ru.json`: он вшит в приложение, и сервер его знает (`fixedPacks`), поэтому принимает такие ответы без выдачи пакета. Пока сети нет, профиль считается на устройстве теми же функциями ядра. После синхронизации его заменяет серверный, и значения совпадают.
+- **`syncNow()`** (`src/api/sync.ts`) отправляет весь лог. Применяет ответ только после проверки схемой `SyncResponse`. Без сети возвращает `offline` и ничего не меняет.
+- **Повтор пройденного пакета** проверяется локально, в лог не пишется и профиль не меняет.
+- **Имя ученика** остаётся на устройстве. На сервер уходит только `studentId`.
+
+Клиент: `npm run web -w @orleu/mobile` (dev), `npm run export:web -w @orleu/mobile` и `npm run serve:web -w @orleu/mobile` (сборка для жюри). Адрес сервера задаётся в `EXPO_PUBLIC_API_URL` в `apps/mobile/.env`, по умолчанию `http://localhost:8787`.
+
 ## Контракты
 
 Все в [`packages/core/src/contracts.ts`](../packages/core/src/contracts.ts), типы выводятся через `z.infer`:
