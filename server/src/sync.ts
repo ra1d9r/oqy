@@ -8,6 +8,7 @@ import {
   packCandidates,
   createProfile,
   isClosedTask,
+  isLibrary,
   newId as defaultNewId,
   resolveFixedPack,
   type FixedPackDefinition,
@@ -89,7 +90,8 @@ async function withStudentLock<T>(studentId: string, fn: () => Promise<T>): Prom
  * 1. Load (or create) the profile. The server copy is the truth;
  *    request.profileVersion is accepted as information only for now.
  * 2. Drop entries already processed (by UUID), duplicates inside the request,
- *    and a second answer to the same task of the same pack.
+ *    a second answer to the same task of the same pack, and a second answer
+ *    to the same open task in any pack.
  * 3. Closed entries: re-check with the key from the server's copy of the pack
  *    (an issued pack from storage, or a fixed pack such as the diagnostic),
  *    update the profile. Open entries: store as `pending` for the AI.
@@ -166,6 +168,11 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
       deps.onRejected?.(entry, 'task already answered in this pack');
       continue;
     }
+    // The same zhumbak may be in a lesson pack and in the library: it counts once.
+    if (!isClosedTask(task) && answeredTaskIds.has(task.id)) {
+      deps.onRejected?.(entry, 'open task already answered');
+      continue;
+    }
     answeredInPack.add(key);
     answeredTaskIds.add(task.id);
     // Client clock is not trusted to be in the future.
@@ -222,8 +229,10 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
 
   // Work in progress is never taken away: the unanswered tasks of the pack on
   // the device (as the client reports it, else the latest issued one) go first
-  // into any new pack. A pack id of another student is ignored.
-  const reported = request.currentPackId ? await getPack(request.currentPackId) : null;
+  // into any new pack. A pack id of another student is ignored, and so is a
+  // library: it is not work in progress.
+  const library = deps.fixedPacks?.some((d) => d.id === request.currentPackId && isLibrary(d)) ?? false;
+  const reported = request.currentPackId && !library ? await getPack(request.currentPackId) : null;
   const current = reported?.studentId === studentId ? reported : await storage.getLatestPack(studentId);
   const keep = current ? current.tasks.filter((t) => !answeredTaskIds.has(t.id)) : [];
   const nextPack = async (): Promise<Pack> => {

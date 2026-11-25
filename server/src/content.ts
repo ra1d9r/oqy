@@ -17,7 +17,7 @@ export interface Content {
  * Loads content/skills.json and every content/tasks/*.json file (each an
  * array of tasks). Everything is validated by the shared schemas; task ids
  * must be unique and every skill a task refers to must exist. Fixed packs
- * from content/packs/*.json must refer to existing closed tasks.
+ * from content/packs/*.json must refer to existing tasks of the right kind.
  */
 export function loadContent(dir: string = DEFAULT_CONTENT_DIR): Content {
   const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));

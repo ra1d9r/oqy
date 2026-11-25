@@ -72,7 +72,8 @@ export interface AnswerOfflineOptions {
  * Records one answer on the device.
  * Closed task: checked here against the key in the pack, logged as `checked`.
  * Open task: logged as `pending` with no score.
- * Each task of a pack can be answered once.
+ * Each task of a pack can be answered once; an open task once in any pack
+ * (the same zhumbak may be in a lesson and in the library).
  */
 export async function answerOffline(
   store: LocalStore,
@@ -89,8 +90,8 @@ export async function answerOffline(
   }
 
   const log = await store.readLog();
-  if (log.some((e) => e.packId === pack.id && e.taskId === taskId)) {
-    throw new Error(`Task ${taskId} in pack ${pack.id} is already answered`);
+  if (log.some((e) => e.taskId === taskId && (e.packId === pack.id || !isClosedTask(task)))) {
+    throw new Error(`Task ${taskId} is already answered`);
   }
 
   const result = isClosedTask(task) ? checkClosedAnswer(task, parsedAnswer) : null;
@@ -170,12 +171,14 @@ export async function buildSyncRequest(store: LocalStore, studentId: string, log
 /**
  * Tasks of the pack still to do: not answered in this pack, and not answered
  * in any pack by an entry the server has not seen yet (a sync that was in
- * flight may have carried such a task into a new pack).
+ * flight may have carried such a task into a new pack). An open task answered
+ * anywhere is done for good.
  */
 export function remainingInPack(pack: Pack, log: readonly AnswerLogEntry[], synced?: ReadonlySet<string>): Task[] {
   // Without `synced` only answers in this pack count (a re-issued task stays answerable).
   const done = new Set(log.filter((e) => e.packId === pack.id || (synced && !synced.has(e.id))).map((e) => e.taskId));
-  return pack.tasks.filter((t) => !done.has(t.id));
+  const answered = new Set(log.map((e) => e.taskId));
+  return pack.tasks.filter((t) => !done.has(t.id) && (isClosedTask(t) || !answered.has(t.id)));
 }
 
 /**
