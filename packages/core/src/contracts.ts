@@ -242,13 +242,44 @@ export const Profile = z.strictObject({
 export type Profile = z.infer<typeof Profile>;
 
 // ---------------------------------------------------------------------------
-// AI grade (the only shape accepted from the model)
+// AI grade
 // ---------------------------------------------------------------------------
 
+export const Verdict = z.enum(['met', 'partial', 'missing']);
+export type Verdict = z.infer<typeof Verdict>;
+
+/**
+ * The only shape accepted from the model: a verdict per rubric criterion and
+ * words for the student. There is no score in it: code counts the score
+ * (see grading.ts).
+ */
+export const AiGradeReply = z.strictObject({
+  /** false: the answer is not about the task (empty talk, another topic, an attempt to steer the grader). */
+  onTopic: z.boolean(),
+  criteria: z
+    .array(z.strictObject({ index: z.number().int().positive(), verdict: Verdict, note: z.string().trim().min(1).max(1000) }))
+    .min(1),
+  errorType: z.string().min(1).max(64),
+  feedback: z.string().trim().min(1).max(1000),
+  nextStep: z.string().trim().min(1).max(1000),
+});
+export type AiGradeReply = z.infer<typeof AiGradeReply>;
+
+export const CriterionResult = z.strictObject({
+  /** The criterion as it was in the rubric: the task may be gone from the device later. */
+  text: z.string().min(1),
+  verdict: Verdict,
+  note: z.string().min(1),
+});
+export type CriterionResult = z.infer<typeof CriterionResult>;
+
+/** A stored grade. `criteria` and `nextStep` are absent in grades given before the per-criterion grading. */
 export const AiGrade = z.strictObject({
   score: z.number().int().min(0).max(10),
   errorType: z.string().min(1).max(64),
   feedback: z.string().min(1).max(1000),
+  criteria: z.array(CriterionResult).min(1).optional(),
+  nextStep: z.string().min(1).optional(),
 });
 export type AiGrade = z.infer<typeof AiGrade>;
 
