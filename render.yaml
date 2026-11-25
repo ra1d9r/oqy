@@ -1,0 +1,28 @@
+# Render Blueprint: one web service (API /sync + the web app on the same address) and a free Postgres.
+# Dashboard → New → Blueprint → this repository. DEEPSEEK_API_KEY is asked for once, in the dashboard.
+services:
+  - type: web
+    name: orleu-literacy
+    runtime: node
+    plan: free
+    region: frankfurt
+    # Dev dependencies are needed: tsx runs the server, Expo builds the web app.
+    # RENDER_EXTERNAL_URL (https://<name>.onrender.com) is known at build time; the web app calls /sync there.
+    buildCommand: npm ci --include=dev && EXPO_PUBLIC_API_URL=$RENDER_EXTERNAL_URL npm run build:web
+    startCommand: npm run server
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: orleu-db
+          property: connectionString
+      - key: DEEPSEEK_API_KEY
+        sync: false
+
+databases:
+  - name: orleu-db
+    plan: free
+    region: frankfurt

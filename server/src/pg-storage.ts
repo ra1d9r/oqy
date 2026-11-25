@@ -1,0 +1,70 @@
+import { MemoryStorage, Snapshot, emptySnapshot, type SyncCommit } from './storage';
+
+/** The only thing the adapter needs from a Postgres client. */
+export type Query = (sql: string, params?: unknown[]) => Promise<{ rows: { data: unknown }[] }>;
+
+const KEY = 'main';
+
+/**
+ * TLS for Postgres: Render's internal address (host without a domain, e.g.
+ * dpg-abc123-a) and localhost go without it; an external host uses it.
+ * An explicit sslmode in the URL wins (pg reads it itself).
+ */
+export function pgSsl(url: string): { rejectUnauthorized: false } | undefined {
+  const parsed = new URL(url);
+  if (parsed.searchParams.has('sslmode')) return undefined;
+  const host = parsed.hostname;
+  const internal = !host.includes('.') || host === '127.0.0.1';
+  return internal ? undefined : { rejectUnauthorized: false };
+}
+
+
+/**
+ * Keeps the whole server state in memory (MemoryStorage) and mirrors it into
+ * one JSONB row in Postgres after every commit. On start the row is loaded.
+ *
+ * Why: on Render's free plan the disk is wiped when the instance restarts or
+ * sleeps, so db.json would lose the packs and answers. The state is small
+ * (a hackathon demo), so one row is enough. Writes run one after another and
+ * always write the latest state, so a slow write never overwrites a newer one.
+ */
+export class PgSnapshotStorage extends MemoryStorage {
+  private chain: Promise<void> = Promise.resolve();
+
+  private constructor(
+    private readonly query: Query,
+    initial: Snapshot,
+  ) {
+    super(initial);
+  }
+
+  static async open(query: Query): Promise<PgSnapshotStorage> {
+    await query('CREATE TABLE IF NOT EXISTS app_state (key text PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())');
+    const { rows } = await query('SELECT data FROM app_state WHERE key = $1', [KEY]);
+    const initial = rows[0] ? Snapshot.parse(rows[0].data) : emptySnapshot();
+    return new PgSnapshotStorage(query, initial);
+  }
+
+  /** Waits until everything written so far is in the database. */
+  flush(): Promise<void> {
+    return this.chain;
+  }
+
+  protected override persist(): void {
+    this.chain = this.chain
+      .catch(() => undefined)
+      .then(async () => {
+        await this.query(
+          'INSERT INTO app_state (key, data, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()',
+          [KEY, JSON.stringify(this.data)],
+        );
+      });
+    this.chain.catch((err: unknown) => console.error('Postgres write failed:', err));
+  }
+
+  /** A sync answers only after its result is stored, so a restart cannot lose an acknowledged answer. */
+  override async commitSync(commit: SyncCommit): Promise<void> {
+    await super.commitSync(commit);
+    await this.flush();
+  }
+}

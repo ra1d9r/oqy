@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "demo:sync": "npm run demo:sync -w @orleu/server",
-    "server": "npm run start -w @orleu/server"
+    "server": "npm run start -w @orleu/server",
+    "build:web": "npm run export:web -w @orleu/mobile"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

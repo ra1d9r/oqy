@@ -47,15 +47,15 @@ export interface Storage {
   commitSync(commit: SyncCommit): Promise<void>;
 }
 
-const Snapshot = z.strictObject({
+export const Snapshot = z.strictObject({
   profiles: z.record(z.string(), Profile),
   packs: z.record(z.string(), Pack),
   latestPack: z.record(z.string(), z.string()),
   processed: z.record(z.string(), ProcessedEntry),
 });
-type Snapshot = z.infer<typeof Snapshot>;
+export type Snapshot = z.infer<typeof Snapshot>;
 
-const emptySnapshot = (): Snapshot => ({ profiles: {}, packs: {}, latestPack: {}, processed: {} });
+export const emptySnapshot = (): Snapshot => ({ profiles: {}, packs: {}, latestPack: {}, processed: {} });
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 export class MemoryStorage implements Storage {
