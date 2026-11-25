@@ -27,3 +27,22 @@ Pods/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Expo / React Native
+.expo/
+.expo-shared/
+web-build/
+dist-web/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+
+# Локальные данные сервера (JSON-хранилище)
+server/data/
