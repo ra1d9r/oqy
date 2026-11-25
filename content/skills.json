@@ -1,0 +1,5 @@
+[
+  { "id": "read.comprehension", "module": "reading", "title": "Понимание текста", "topic": "Чтение" },
+  { "id": "read.locate", "module": "reading", "title": "Поиск информации", "topic": "Чтение" },
+  { "id": "read.critical", "module": "reading", "title": "Критическое чтение", "topic": "Чтение" }
+]
