@@ -1,0 +1,153 @@
+import {
+  ANSWER_TYPE_BY_FORMAT,
+  MAX_FREE_TEXT,
+  answerOffline,
+  applyAnswerToProfile,
+  checkClosedAnswer,
+  createProfile,
+  isClosedTask,
+  type Answer,
+  type AnswerLogEntry,
+  type CheckResult,
+  type OfflineAnswerResult,
+  type Pack,
+  type Profile,
+  type Review,
+  type Skill,
+  type SkillState,
+  type Task,
+} from '@orleu/core';
+import type { AppStore, StudentUser } from '../storage/appStore';
+import { diagnosticPack } from '../content/bundled';
+import { uuidv4 } from '../ids';
+
+/**
+ * Screen-independent logic of solving tasks. The screens only collect a
+ * Selection and render what these functions return.
+ */
+
+/** What the student did on screen: tapped an option/fragment or typed text. */
+export type Selection = { kind: 'option'; id: string } | { kind: 'text'; text: string };
+
+/** Turns a selection into the Answer the task format expects, or null if it does not fit / is empty. */
+export function answerFor(task: Task, selection: Selection): Answer | null {
+  const type = ANSWER_TYPE_BY_FORMAT[task.format];
+  if (type === 'free_text') {
+    if (selection.kind !== 'text') return null;
+    const text = selection.text.trim().slice(0, MAX_FREE_TEXT);
+    return text ? { type, text } : null;
+  }
+  if (selection.kind !== 'option' || !('options' in task) || !task.options.some((o) => o.id === selection.id)) {
+    return null;
+  }
+  return type === 'choice' ? { type, optionId: selection.id } : { type, location: selection.id };
+}
+
+export function answeredTaskIds(pack: Pack, log: readonly AnswerLogEntry[]): Set<string> {
+  return new Set(log.filter((e) => e.packId === pack.id).map((e) => e.taskId));
+}
+
+/** Tasks of the pack not answered yet, in pack order. */
+export function remainingTasks(pack: Pack, log: readonly AnswerLogEntry[]): Task[] {
+  const done = answeredTaskIds(pack, log);
+  return pack.tasks.filter((t) => !done.has(t.id));
+}
+
+export function packProgress(pack: Pack, log: readonly AnswerLogEntry[]) {
+  return { answered: answeredTaskIds(pack, log).size, total: pack.tasks.length };
+}
+
+/**
+ * Lesson / diagnostic answer: checked on the device, appended to the log,
+ * and (for closed tasks) applied to the provisional local profile with the
+ * same core function the server uses. The server's profile replaces it at
+ * the next sync.
+ */
+export async function submitAnswer(
+  store: AppStore,
+  pack: Pack,
+  task: Task,
+  answer: Answer,
+  now: Date = new Date(),
+): Promise<{ outcome: OfflineAnswerResult; profile: Profile | null }> {
+  const outcome = await answerOffline(store, pack, task.id, answer, { now, newId: uuidv4 });
+  let profile = await store.loadProfile();
+  if (outcome.result && profile) {
+    profile = applyAnswerToProfile(profile, task, outcome.result, now);
+    await store.saveProfile(profile);
+  }
+  return { outcome, profile };
+}
+
+/**
+ * Second pass over a finished pack ("practice"): checked locally for
+ * feedback only. Nothing is logged and the profile is not touched, so it
+ * cannot inflate mastery.
+ */
+export function checkPractice(task: Task, answer: Answer): CheckResult | null {
+  return isClosedTask(task) ? checkClosedAnswer(task, answer) : null;
+}
+
+export function shuffled<T>(items: readonly T[], random: () => number = Math.random): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
+
+export const masteryPercent = (mastery: number) => Math.round(Math.max(0, Math.min(1, mastery)) * 100);
+
+/** Weakest skills first (ties by catalog order). */
+export function weakestSkills(profile: Profile, skills: readonly Skill[], n = 3): { skill: Skill; state: SkillState }[] {
+  return skills
+    .flatMap((skill) => {
+      const state = profile.skills.find((s) => s.skillId === skill.id);
+      return state ? [{ skill, state }] : [];
+    })
+    .sort((a, b) => a.state.mastery - b.state.mastery)
+    .slice(0, n);
+}
+
+export function unsyncedCount(log: readonly AnswerLogEntry[], synced: ReadonlySet<string>): number {
+  return log.filter((e) => !synced.has(e.id)).length;
+}
+
+/** Open answers that have no AI grade yet. */
+export function awaitingAiCount(log: readonly AnswerLogEntry[], reviews: readonly Review[]): number {
+  const checked = new Set(reviews.filter((r) => r.status === 'checked').map((r) => r.entryId));
+  return log.filter((e) => e.status === 'pending' && !checked.has(e.id)).length;
+}
+
+/**
+ * Registration: a new immutable studentId, a provisional profile and the
+ * bundled diagnostic as the first pack. Works fully offline.
+ */
+export async function registerStudent(
+  store: AppStore,
+  input: Pick<StudentUser, 'name' | 'grade' | 'lang'>,
+  skills: readonly Skill[],
+  now: Date = new Date(),
+): Promise<StudentUser> {
+  const existing = await store.loadUser();
+  if (existing) return existing;
+  const user: StudentUser = {
+    studentId: uuidv4(),
+    name: input.name.trim(),
+    grade: input.grade,
+    lang: input.lang,
+    createdAt: now.toISOString(),
+    diagnostic: 'pending',
+  };
+  await store.saveUser(user);
+  await store.saveProfile(
+    createProfile(
+      user.studentId,
+      skills.map((s) => s.id),
+      now,
+    ),
+  );
+  await store.savePack(diagnosticPack(user.studentId));
+  return user;
+}

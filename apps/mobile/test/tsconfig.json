@@ -1,0 +1,9 @@
+{
+  // Tests run in Node (vitest) and drive the real server app in-process.
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": [".", "../src/storage", "../src/api", "../src/logic", "../src/content", "../src/ids.ts"]
+}
