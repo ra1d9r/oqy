@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { Task } from '@orleu/core';
+import { loadContent } from '../src/content';
+
+describe('content', () => {
+  const { skills, tasks } = loadContent();
+
+  it('every task passes the Task schema', () => {
+    for (const task of tasks) expect(Task.safeParse(task).success, task.id).toBe(true);
+  });
+
+  it('has 12 Russian mcq_text tasks over the 3 reading skills', () => {
+    const mcq = tasks.filter((t) => t.format === 'mcq_text' && t.lang === 'ru');
+    expect(mcq).toHaveLength(12);
+    expect(skills.map((s) => s.id).sort()).toEqual(['read.comprehension', 'read.critical', 'read.locate']);
+    for (const skill of skills) {
+      const own = mcq.filter((t) => t.skillIds.includes(skill.id));
+      expect(own.length, skill.id).toBeGreaterThanOrEqual(3);
+      expect(new Set(own.map((t) => t.difficulty)).size, `${skill.id} difficulties`).toBeGreaterThan(1);
+    }
+  });
+
+  it('does not always put the right answer in the same position', () => {
+    const keys = new Set(tasks.flatMap((t) => (t.format === 'mcq_text' ? [t.answerKey] : [])));
+    expect(keys.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('has one zhumbak with a rubric', () => {
+    const zh = tasks.filter((t) => t.format === 'zhumbak');
+    expect(zh).toHaveLength(1);
+    expect(zh[0]!.format === 'zhumbak' && zh[0]!.rubric.criteria.length).toBeGreaterThan(0);
+  });
+});

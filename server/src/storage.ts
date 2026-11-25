@@ -1,0 +1,130 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { z } from 'zod';
+import { AnswerLogEntry, Pack, Profile, Review } from '@orleu/core';
+
+/**
+ * A log entry the server has already handled. Stored under the entry UUID:
+ * that is what makes /sync idempotent.
+ */
+export const ProcessedEntry = z.strictObject({
+  studentId: z.string(),
+  entry: AnswerLogEntry,
+  kind: z.enum(['closed', 'open']),
+  /** Server-side score for closed tasks (the client's localScore is not trusted). */
+  score: z.number().nullable(),
+  /** Review state for open tasks; null for closed ones. */
+  review: Review.nullable(),
+  processedAt: z.string(),
+});
+export type ProcessedEntry = z.infer<typeof ProcessedEntry>;
+
+export interface SyncCommit {
+  profile: Profile;
+  entries: ProcessedEntry[];
+  /** New pack to issue, or null to keep the current one. */
+  pack: Pack | null;
+}
+
+/**
+ * Everything the server persists. The Supabase adapter (later) must make
+ * `commitSync` a single transaction.
+ */
+export interface Storage {
+  getProfile(studentId: string): Promise<Profile | null>;
+  saveProfile(profile: Profile): Promise<void>;
+  getPack(packId: string): Promise<Pack | null>;
+  getLatestPack(studentId: string): Promise<Pack | null>;
+  savePack(pack: Pack): Promise<void>;
+  getProcessed(entryIds: readonly string[]): Promise<Map<string, ProcessedEntry>>;
+  /** (packId, taskId) of every processed answer of this student. */
+  getAnswered(studentId: string): Promise<{ packId: string; taskId: string }[]>;
+  commitSync(commit: SyncCommit): Promise<void>;
+}
+
+const Snapshot = z.strictObject({
+  profiles: z.record(z.string(), Profile),
+  packs: z.record(z.string(), Pack),
+  latestPack: z.record(z.string(), z.string()),
+  processed: z.record(z.string(), ProcessedEntry),
+});
+type Snapshot = z.infer<typeof Snapshot>;
+
+const emptySnapshot = (): Snapshot => ({ profiles: {}, packs: {}, latestPack: {}, processed: {} });
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+export class MemoryStorage implements Storage {
+  protected data: Snapshot;
+
+  constructor(initial: Snapshot = emptySnapshot()) {
+    this.data = clone(initial);
+  }
+
+  /** Called after every write; the file adapter overrides it. */
+  protected persist(): void {}
+
+  async getProfile(studentId: string) {
+    const p = this.data.profiles[studentId];
+    return p ? clone(p) : null;
+  }
+
+  async saveProfile(profile: Profile) {
+    this.data.profiles[profile.studentId] = clone(profile);
+    this.persist();
+  }
+
+  async getPack(packId: string) {
+    const p = this.data.packs[packId];
+    return p ? clone(p) : null;
+  }
+
+  async getLatestPack(studentId: string) {
+    const id = this.data.latestPack[studentId];
+    return id ? this.getPack(id) : null;
+  }
+
+  async savePack(pack: Pack) {
+    this.data.packs[pack.id] = clone(pack);
+    this.data.latestPack[pack.studentId] = pack.id;
+    this.persist();
+  }
+
+  async getProcessed(entryIds: readonly string[]) {
+    const found = new Map<string, ProcessedEntry>();
+    for (const id of entryIds) {
+      const p = this.data.processed[id];
+      if (p) found.set(id, clone(p));
+    }
+    return found;
+  }
+
+  async getAnswered(studentId: string) {
+    return Object.values(this.data.processed)
+      .filter((p) => p.studentId === studentId)
+      .map((p) => ({ packId: p.entry.packId, taskId: p.entry.taskId }));
+  }
+
+  async commitSync({ profile, entries, pack }: SyncCommit) {
+    this.data.profiles[profile.studentId] = clone(profile);
+    for (const e of entries) this.data.processed[e.entry.id] = clone(e);
+    if (pack) {
+      this.data.packs[pack.id] = clone(pack);
+      this.data.latestPack[pack.studentId] = pack.id;
+    }
+    this.persist();
+  }
+}
+
+/** Same as MemoryStorage, but the whole state is mirrored into one JSON file. */
+export class JsonFileStorage extends MemoryStorage {
+  constructor(private readonly path: string) {
+    super(existsSync(path) ? Snapshot.parse(JSON.parse(readFileSync(path, 'utf8'))) : emptySnapshot());
+  }
+
+  protected override persist(): void {
+    mkdirSync(dirname(this.path), { recursive: true });
+    const tmp = `${this.path}.tmp`;
+    writeFileSync(tmp, JSON.stringify(this.data, null, 2));
+    renameSync(tmp, this.path);
+  }
+}
