@@ -62,7 +62,7 @@ async function setup() {
     skills.map((s) => s.id),
     T0,
   );
-  const pack = buildPack(profile, tasks, 5, { now: T0 });
+  const pack = buildPack(profile, tasks, 5, { now: T0, ensureOpen: false }) // closed-only loop;
   await storage.saveProfile(profile);
   await storage.savePack(pack);
 
@@ -214,3 +214,50 @@ describe('pack -> offline answers -> log -> /sync -> profile -> new pack', () =>
   });
 });
 
+
+describe('a sync never takes away unanswered tasks', () => {
+  it('carries the unanswered rest of the current pack to the front of the new one', async () => {
+    const { pack, device, sync } = await setup();
+    for (const [i, task] of pack.tasks.slice(0, 2).entries()) {
+      await answerOffline(device, pack, task.id, correctAnswer(task), { now: new Date(T0.getTime() + (i + 1) * 60_000) });
+    }
+    const request = await buildSyncRequest(device, STUDENT);
+    expect(request.currentPackId).toBe(pack.id);
+
+    const res = SyncResponse.parse((await sync(request)).json);
+    const rest = pack.tasks.slice(2).map((t) => t.id);
+    const ids = res.pack.tasks.map((t) => t.id);
+    expect(res.pack.id).not.toBe(pack.id);
+    expect(ids.slice(0, rest.length)).toEqual(rest);
+    expect(ids).toHaveLength(5);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const t of pack.tasks.slice(0, 2)) expect(ids).not.toContain(t.id);
+    // The free slot goes to a zhumbak, so every pack has an AI-graded task.
+    expect(res.pack.tasks.at(-1)!.format).toBe('zhumbak');
+  });
+
+  it('keeps a skipped diagnostic as the first lesson of a new student', async () => {
+    const { sync } = await setup();
+    const newcomer = 'stu-skipped-diag';
+    const diag = resolveFixedPack(fixedPacks[0]!, tasks, newcomer);
+    const device = new MemoryLocalStore();
+    await device.savePack(diag);
+
+    const res = SyncResponse.parse((await sync(await buildSyncRequest(device, newcomer))).json);
+    expect(res.pack.tasks.map((t) => t.id)).toEqual(diag.tasks.map((t) => t.id));
+  });
+
+  it('ignores a pack id that belongs to another student', async () => {
+    const { storage, pack, device, sync } = await setup();
+    const foreign: Pack = { ...pack, id: 'pack-of-someone-else', studentId: 'stu-other' };
+    await storage.savePack(foreign);
+    await storage.savePack(pack); // the student's own pack stays the latest one
+    const task = pack.tasks[0]!;
+    await answerOffline(device, pack, task.id, correctAnswer(task), { now: T0 });
+
+    const request = { ...(await buildSyncRequest(device, STUDENT)), currentPackId: foreign.id };
+    const res = SyncResponse.parse((await sync(request)).json);
+    // Falls back to the student's own latest pack: its unanswered tasks come first.
+    expect(res.pack.tasks.slice(0, 4).map((t) => t.id)).toEqual(pack.tasks.slice(1).map((t) => t.id));
+  });
+});

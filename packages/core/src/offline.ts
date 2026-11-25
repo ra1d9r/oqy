@@ -124,9 +124,11 @@ export function packScoreOf(log: readonly AnswerLogEntry[], pack: Pack): ScoreRe
  */
 export async function buildSyncRequest(store: LocalStore, studentId: string): Promise<SyncRequest> {
   const profile = await store.loadProfile();
+  const pack = await store.loadPack();
   return {
     studentId,
     profileVersion: profile?.version ?? 0,
     log: [...(await store.readLog())],
+    ...(pack ? { currentPackId: pack.id } : {}),
   };
 }

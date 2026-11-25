@@ -208,27 +208,32 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
     }
   }
 
+  // Work in progress is never taken away: the unanswered tasks of the pack on
+  // the device (as the client reports it, else the latest issued one) go first
+  // into any new pack. A pack id of another student is ignored.
+  const reported = request.currentPackId ? await getPack(request.currentPackId) : null;
+  const current = reported?.studentId === studentId ? reported : await storage.getLatestPack(studentId);
+  const keep = current ? current.tasks.filter((t) => !answeredTaskIds.has(t.id)) : [];
+  const nextPack = () =>
+    buildPack(profile, pool, deps.packSize ?? DEFAULT_PACK_SIZE, { now, id: newId(), exclude: answeredTaskIds, keep });
+
   let pack: Pack | null;
   if (newlyProcessed.length > 0) {
     profile = { ...profile, version: profile.version + 1, updatedAt: now.toISOString() };
-    pack = buildPack(profile, pool, deps.packSize ?? DEFAULT_PACK_SIZE, {
-      now,
-      id: newId(),
-      exclude: answeredTaskIds,
-    });
+    pack = nextPack();
     await storage.commitSync({ profile, entries: [...newlyProcessed, ...regraded], pack });
   } else if (regraded.length > 0) {
     profile = { ...profile, version: profile.version + 1, updatedAt: now.toISOString() };
     await storage.commitSync({ profile, entries: regraded, pack: null });
     pack = await storage.getLatestPack(studentId);
     if (!pack) {
-      pack = buildPack(profile, pool, deps.packSize ?? DEFAULT_PACK_SIZE, { now, id: newId(), exclude: answeredTaskIds });
+      pack = nextPack();
       await storage.commitSync({ profile, entries: [], pack });
     }
   } else {
     pack = await storage.getLatestPack(studentId);
     if (!pack) {
-      pack = buildPack(profile, pool, deps.packSize ?? DEFAULT_PACK_SIZE, { now, id: newId() });
+      pack = nextPack();
       await storage.commitSync({ profile, entries: [], pack });
     }
   }

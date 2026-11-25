@@ -25,10 +25,12 @@ describe('content', () => {
     expect(keys.size).toBeGreaterThanOrEqual(3);
   });
 
-  it('has one zhumbak with a rubric', () => {
+  it('has zhumbaks with rubrics at different difficulties, covering every skill', () => {
     const zh = tasks.filter((t) => t.format === 'zhumbak');
-    expect(zh).toHaveLength(1);
-    expect(zh[0]!.format === 'zhumbak' && zh[0]!.rubric.criteria.length).toBeGreaterThan(0);
+    expect(zh.length).toBeGreaterThanOrEqual(3);
+    for (const t of zh) expect(t.format === 'zhumbak' && t.rubric.criteria.length, t.id).toBeGreaterThan(0);
+    expect(new Set(zh.map((t) => t.difficulty)).size).toBe(zh.length);
+    for (const s of skills) expect(zh.some((t) => t.skillIds.includes(s.id)), s.id).toBe(true);
   });
 
   it('has an 8-task closed diagnostic covering every skill', () => {

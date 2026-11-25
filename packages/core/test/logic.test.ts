@@ -171,3 +171,50 @@ describe('selectNextTasks / buildPack', () => {
     expect(pack.tasks).toHaveLength(2);
   });
 });
+
+describe('buildPack: kept tasks and the open-task slot', () => {
+  const mk = (id: string, skill: string, difficulty: number): Task => ({
+    ...validTasks.mcq_text,
+    id,
+    skillIds: [skill],
+    difficulty,
+  });
+  const open = (id: string, difficulty: number): Task => ({ ...validTasks.zhumbak, id, skillIds: ['A'], difficulty });
+  const closed = [mk('a1', 'A', 0.3), mk('a2', 'A', 0.4), mk('a3', 'A', 0.5), mk('a4', 'A', 0.6), mk('a5', 'A', 0.45)];
+  const profile = createProfile('s', ['A'], NOW);
+  const isOpen = (t: Task) => t.format === 'zhumbak' || t.format === 'retelling';
+
+  it('reserves the last slot for the open task closest to the target', () => {
+    const pool = [...closed, open('z-hard', 0.9), open('z-fit', 0.45)];
+    const pack = buildPack(profile, pool, 4, { now: NOW });
+    expect(pack.tasks).toHaveLength(4);
+    expect(pack.tasks.filter(isOpen).map((t) => t.id)).toEqual(['z-fit']);
+    expect(pack.tasks.at(-1)!.id).toBe('z-fit');
+  });
+
+  it('never repeats an answered open task and can be switched off', () => {
+    const pool = [...closed, open('z1', 0.4)];
+    expect(buildPack(profile, pool, 4, { now: NOW, exclude: new Set(['z1']) }).tasks.some(isOpen)).toBe(false);
+    expect(buildPack(profile, pool, 4, { now: NOW, ensureOpen: false }).tasks.some(isOpen)).toBe(false);
+  });
+
+  it('puts kept tasks first, does not duplicate them and fills the rest', () => {
+    const keep = [closed[3]!, closed[0]!];
+    const pack = buildPack(profile, [...closed, open('z1', 0.4)], 4, { now: NOW, keep });
+    const ids = pack.tasks.map((t) => t.id);
+    expect(ids.slice(0, 2)).toEqual(['a4', 'a1']);
+    expect(ids).toHaveLength(4);
+    expect(new Set(ids).size).toBe(4);
+    expect(ids.at(-1)).toBe('z1');
+  });
+
+  it('keeps every unanswered task even when they are more than the pack size', () => {
+    const pack = buildPack(profile, [...closed, open('z1', 0.4)], 2, { now: NOW, keep: closed.slice(0, 3) });
+    expect(pack.tasks.map((t) => t.id)).toEqual(['a1', 'a2', 'a3']);
+  });
+
+  it('does not add a second open task when a kept one is open', () => {
+    const pack = buildPack(profile, [...closed, open('z1', 0.4), open('z2', 0.5)], 4, { now: NOW, keep: [open('z1', 0.4)] });
+    expect(pack.tasks.filter(isOpen).map((t) => t.id)).toEqual(['z1']);
+  });
+});

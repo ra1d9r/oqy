@@ -256,6 +256,12 @@ export const SyncRequest = z.strictObject({
   studentId: Id,
   profileVersion: z.number().int().nonnegative(),
   log: z.array(AnswerLogEntry).max(1000),
+  /**
+   * The pack on the device right now (an issued pack or the diagnostic).
+   * Its unanswered tasks are carried into the next pack. Optional, so older
+   * clients stay valid; without it the server uses the latest issued pack.
+   */
+  currentPackId: Id.optional(),
 });
 export type SyncRequest = z.infer<typeof SyncRequest>;
 

@@ -1,4 +1,4 @@
-import type { Pack, Profile, SkillState, Task } from './contracts';
+import { isClosedTask, type Pack, type Profile, type SkillState, type Task } from './contracts';
 import { getSkillState } from './profile';
 import { isDue } from './schedule';
 import { newId } from './ids';
@@ -80,17 +80,73 @@ export function selectNextTasks(
   return chosen;
 }
 
-export interface BuildPackOptions extends SelectOptions {
-  id?: string;
+/**
+ * The fresh open task (zhumbak, retelling) whose difficulty is closest to
+ * the student's target on its skills (mean of mastery - TARGET_OFFSET).
+ * Open tasks already answered (in `exclude`) are never repeated: the AI
+ * grade would otherwise count twice.
+ */
+export function pickOpenTask(
+  profile: Profile,
+  pool: readonly Task[],
+  opts: SelectOptions = {},
+): Task | undefined {
+  const now = opts.now ?? new Date();
+  const exclude = opts.exclude ?? new Set<string>();
+  let best: { task: Task; gap: number } | undefined;
+  for (const task of pool) {
+    if (isClosedTask(task) || exclude.has(task.id)) continue;
+    const target =
+      task.skillIds.reduce((sum, id) => sum + Math.max(0, getSkillState(profile, id, now).mastery - TARGET_OFFSET), 0) /
+      task.skillIds.length;
+    const gap = Math.abs(task.difficulty - target);
+    if (!best || gap < best.gap || (gap === best.gap && task.id < best.task.id)) best = { task, gap };
+  }
+  return best?.task;
 }
 
+export interface BuildPackOptions extends SelectOptions {
+  id?: string;
+  /**
+   * Tasks to keep at the start of the pack, in order: the unanswered rest of
+   * the student's current pack, so a sync never takes away work in progress.
+   * They count towards n; if there are more than n, the pack is just them.
+   */
+  keep?: readonly Task[];
+  /**
+   * Reserve one slot for a fresh open task (zhumbak) if the pack would have
+   * none. Open tasks are the ones the AI grades, so every pack trains the
+   * full read -> reason -> explain loop. Default true.
+   */
+  ensureOpen?: boolean;
+}
+
+/**
+ * Builds the next pack: kept tasks first, then adaptive picks of closed tasks
+ * for the free slots (selectNextTasks), with the last free slot given to one
+ * fresh open task when the pack has none. Open tasks enter only through that
+ * slot: at most one per pack (they take the longest and cost an AI call), and
+ * an answered one is never repeated.
+ */
 export function buildPack(profile: Profile, pool: readonly Task[], n: number, opts: BuildPackOptions = {}): Pack {
   const now = opts.now ?? new Date();
+  const keep = opts.keep ?? [];
+  const keptIds = new Set(keep.map((t) => t.id));
+  const candidates = pool.filter((t) => !keptIds.has(t.id));
+  const free = Math.max(0, n - keep.length);
+
+  let picked = selectNextTasks(profile, candidates.filter(isClosedTask), free, { ...opts, now });
+  const hasOpen = [...keep, ...picked].some((t) => !isClosedTask(t));
+  if ((opts.ensureOpen ?? true) && free > 0 && !hasOpen) {
+    const open = pickOpenTask(profile, candidates, { ...opts, now });
+    if (open) picked = [...picked.slice(0, free - 1), open];
+  }
+
   return {
     id: opts.id ?? newId(),
     studentId: profile.studentId,
     createdAt: now.toISOString(),
     profileVersion: profile.version,
-    tasks: selectNextTasks(profile, pool, n, { ...opts, now }),
+    tasks: [...keep, ...picked],
   };
 }
