@@ -8,14 +8,17 @@
  * - Pages and the manifest: a cache per build. Pages are network first with a
  *   short wait, so a deploy shows up at once and a dead network does not hang.
  * - /sync, /health, other origins and non-GET requests are never touched.
- * - No skipWaiting: an open tab keeps its own bundles until it is closed, so
- *   cleaning up in `activate` cannot remove files it still needs.
+ * - A new worker takes over at once, so offline never serves an older app over
+ *   data a newer one has written. Bundles of the previous build stay for tabs
+ *   that are still open on it.
  */
 const VERSION = '__VERSION__';
 const PAGES = __PAGES__;
 const HASHED = __HASHED__;
 
 const STATIC_CACHE = 'orleu-static';
+/** Not a real file: the bundle list of the active build, kept in the static cache. */
+const BUILD_KEY = '/__build.json';
 const PAGE_CACHE = `orleu-pages-${VERSION}`;
 const PAGE_WAIT_MS = 2500;
 const DOWNLOADS_AT_ONCE = 4;
@@ -39,9 +42,11 @@ async function cleanUp() {
   for (const name of await caches.keys()) {
     if (name.startsWith('orleu-pages-') && name !== PAGE_CACHE) await caches.delete(name);
   }
-  const keep = new Set(HASHED.map((u) => new URL(u, self.location.origin).href));
   const cache = await caches.open(STATIC_CACHE);
+  const previous = (await (await cache.match(BUILD_KEY))?.json()) ?? [];
+  const keep = new Set([BUILD_KEY, ...HASHED, ...previous].map((u) => new URL(u, self.location.origin).href));
   for (const req of await cache.keys()) if (!keep.has(req.url)) await cache.delete(req);
+  await cache.put(BUILD_KEY, new Response(JSON.stringify(HASHED)));
 }
 
 async function cachedPage(path) {
@@ -78,7 +83,7 @@ async function hashedFile(request) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    Promise.all([addMissing(STATIC_CACHE, HASHED), addMissing(PAGE_CACHE, PAGES, { cache: 'no-cache' })]),
+    Promise.all([addMissing(STATIC_CACHE, HASHED), addMissing(PAGE_CACHE, PAGES, { cache: 'no-cache' })]).then(() => self.skipWaiting()),
   );
 });
 

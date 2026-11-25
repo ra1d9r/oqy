@@ -108,6 +108,8 @@ function startWorker(dist: string, caches = new FakeCaches()) {
     location: { origin: ORIGIN },
     navigator: { onLine: true },
     clients: { claim: async () => undefined },
+    skipped: 0,
+    skipWaiting: async () => void self.skipped++,
     addEventListener: (type: string, fn: Handler) => void (handlers[type] = fn),
   };
   const fetchFake = async (r: string | FakeRequest): Promise<Response> => {
@@ -117,7 +119,7 @@ function startWorker(dist: string, caches = new FakeCaches()) {
     if (net.mode === 'off' || net.failing.has(path)) throw new TypeError('Failed to fetch');
     return new Response(`network ${path}`);
   };
-  runInNewContext(renderServiceWorker(dist, template), { self, caches, fetch: fetchFake, URL, setTimeout, clearTimeout });
+  runInNewContext(renderServiceWorker(dist, template), { self, caches, fetch: fetchFake, Response, URL, setTimeout, clearTimeout });
 
   const lifecycle = async (type: 'install' | 'activate') => {
     let work: Promise<unknown> = Promise.resolve();
@@ -203,19 +205,33 @@ describe('service worker', () => {
     expect(retry.net.requests).not.toContain('/_expo/static/js/web/entry-abc.js');
   });
 
-  it('an update downloads only changed bundles and then drops the old ones', async () => {
+  it('an update downloads only changed bundles and takes over at once', async () => {
     const old = startWorker(makeDist());
     await old.boot();
     const next = startWorker(makeDist({ '_expo/static/js/web/session-new.js': 'v2', 'today.html': html('v2') }), old.caches);
     await next.lifecycle('install');
-    const bundles = next.net.requests.filter((p) => p.startsWith('/_expo/'));
-    expect(bundles).toEqual(['/_expo/static/js/web/session-new.js']);
-    // Until the old tabs are closed, their files are still there.
-    expect(await old.caches.match('/_expo/static/js/web/session-def.js')).toBeDefined();
-
-    const third = startWorker(makeDist({ '_expo/static/js/web/third.js': 'v3' }), old.caches);
-    await third.boot();
-    expect(await old.caches.match('/_expo/static/js/web/session-new.js')).toBeUndefined();
+    expect(next.net.requests.filter((p) => p.startsWith('/_expo/'))).toEqual(['/_expo/static/js/web/session-new.js']);
+    expect(next.self.skipped).toBe(1);
+    await next.lifecycle('activate');
     expect((await old.caches.keys()).filter((n) => n.startsWith('orleu-pages-'))).toHaveLength(1);
+  });
+
+  it('does not take over while the download is incomplete', async () => {
+    const sw = startWorker(makeDist());
+    sw.net.failing.add('/session');
+    await expect(sw.lifecycle('install')).rejects.toThrow();
+    expect(sw.self.skipped).toBe(0);
+  });
+
+  it('keeps the bundles of the previous build for open tabs and drops older ones', async () => {
+    const bundle = (n: number) => `/_expo/static/js/web/only-${n}.js`;
+    const build = (n: number) => makeDist({ [bundle(n).slice(1)]: `v${n}` });
+    const first = startWorker(build(1));
+    await first.boot();
+    const kept = async () => (await Promise.all([1, 2, 3].map((n) => first.caches.match(bundle(n))))).map((r) => !!r);
+    await startWorker(build(2), first.caches).boot();
+    expect(await kept()).toEqual([true, true, false]);
+    await startWorker(build(3), first.caches).boot();
+    expect(await kept()).toEqual([false, true, true]);
   });
 });
