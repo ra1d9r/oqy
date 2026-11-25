@@ -1,4 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // No Node or DOM globals: core must run unchanged in React Native.
+    "types": []
+  },
   "include": ["src", "test"]
 }
