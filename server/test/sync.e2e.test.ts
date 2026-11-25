@@ -19,7 +19,8 @@ import { createApp } from '../src/app';
 import { loadContent } from '../src/content';
 import { MemoryStorage } from '../src/storage';
 
-const { tasks, skills, fixedPacks } = loadContent();
+const { tasks: all, skills, fixedPacks } = loadContent();
+const tasks = all.filter((t) => t.lang === 'ru');
 const T0 = new Date('2026-11-25T08:00:00.000Z');
 const SYNC_AT = new Date('2026-11-25T14:00:00.000Z');
 const STUDENT = 'stu-e2e';
@@ -49,7 +50,7 @@ async function setup() {
   const rejected: string[] = [];
   const app = createApp({
     storage,
-    pool: tasks,
+    pool: all,
     skills,
     fixedPacks,
     now: () => SYNC_AT,
@@ -191,7 +192,7 @@ describe('pack -> offline answers -> log -> /sync -> profile -> new pack', () =>
     const { storage, sync, rejected } = await setup();
     const newcomer = 'stu-new-offline';
     const registeredAt = new Date('2026-11-25T07:00:00.000Z');
-    const diag = resolveFixedPack(fixedPacks[0]!, tasks, newcomer);
+    const diag = resolveFixedPack(fixedPacks.find((p) => p.id === 'diagnostic-ru-v1')!, tasks, newcomer);
 
     // Device: registration, provisional profile, diagnostic, all without the server.
     const device = new MemoryLocalStore();
@@ -239,7 +240,7 @@ describe('a sync never takes away unanswered tasks', () => {
   it('keeps a skipped diagnostic as the first lesson of a new student', async () => {
     const { sync } = await setup();
     const newcomer = 'stu-skipped-diag';
-    const diag = resolveFixedPack(fixedPacks[0]!, tasks, newcomer);
+    const diag = resolveFixedPack(fixedPacks.find((p) => p.id === 'diagnostic-ru-v1')!, tasks, newcomer);
     const device = new MemoryLocalStore();
     await device.savePack(diag);
 

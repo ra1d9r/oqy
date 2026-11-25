@@ -310,6 +310,8 @@ export const SyncRequest = z.strictObject({
    * clients stay valid; without it the server uses the latest issued pack.
    */
   currentPackId: Id.optional(),
+  /** Language the student learns in. Optional, so older clients stay valid: Russian without it. */
+  lang: Lang.optional(),
 });
 export type SyncRequest = z.infer<typeof SyncRequest>;
 

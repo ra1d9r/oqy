@@ -3,10 +3,11 @@ import { Task, isClosedTask } from '@orleu/core';
 import { loadContent } from '../src/content';
 
 describe('content', () => {
-  const { skills, tasks, fixedPacks } = loadContent();
+  const { skills, tasks: all, fixedPacks } = loadContent();
+  const tasks = all.filter((t) => t.lang === 'ru');
 
   it('every task passes the Task schema', () => {
-    for (const task of tasks) expect(Task.safeParse(task).success, task.id).toBe(true);
+    for (const task of all) expect(Task.safeParse(task).success, task.id).toBe(true);
   });
 
   it('has enough mcq_text tasks per skill, spread over difficulty', () => {
@@ -94,5 +95,55 @@ describe('content', () => {
     for (const t of diagTasks) expect(isClosedTask(t), t.id).toBe(true);
     for (const s of skills) expect(diagTasks.some((t) => t.skillIds.includes(s.id)), s.id).toBe(true);
     expect(new Set(diagTasks.map((t) => t.format))).toEqual(new Set(['mcq_text', 'who_said_what', 'find_error']));
+  });
+});
+
+describe('Kazakh content', () => {
+  const { skills, tasks: all, fixedPacks } = loadContent();
+  const kk = all.filter((t) => t.lang === 'kk');
+  const ru = new Map(all.filter((t) => t.lang === 'ru').map((t) => [t.id, t]));
+  const original = (id: string) => ru.get(id.replace(/^kk\./, 'ru.'));
+  const keyOf = (t: (typeof all)[number]) => ('answerKey' in t ? t.answerKey : 'errorLocation' in t ? t.errorLocation : null);
+
+  it('is a translation: same skills, difficulty, options and key as the Russian task with the same number', () => {
+    expect(kk.length).toBeGreaterThanOrEqual(24);
+    for (const t of kk) {
+      const o = original(t.id);
+      expect(o, t.id).toBeDefined();
+      const facts = (x: (typeof all)[number]) => ({
+        format: x.format,
+        skillIds: x.skillIds,
+        difficulty: x.difficulty,
+        options: 'options' in x ? x.options.map((y) => y.id) : null,
+        key: keyOf(x),
+        criteria: 'rubric' in x ? x.rubric.criteria.length : null,
+      });
+      expect(facts(t), t.id).toEqual(facts(o!));
+    }
+  });
+
+  it('is in Kazakh, with no Russian text left over', () => {
+    for (const t of kk) {
+      const text = [t.body, t.question, t.explanation, ...('options' in t ? t.options.map((o) => o.text) : t.rubric.criteria)].join(' ');
+      expect(text, t.id).toMatch(/[әғқңөұүһі]/i);
+      expect(text, t.id).not.toMatch(/(^|[\s«(])(что|это|как|его|она|они|или|если|потому|был|была|на)([\s,.»)]|$)/i);
+      expect(t.body.length, t.id).toBeLessThanOrEqual(700);
+    }
+  });
+
+  it('has every format and skill, and right answers in different places', () => {
+    expect(new Set(kk.map((t) => t.format))).toEqual(new Set(['mcq_text', 'find_error', 'who_said_what', 'zhumbak']));
+    for (const s of skills) expect(kk.filter((t) => t.skillIds.includes(s.id)).length, s.id).toBeGreaterThanOrEqual(5);
+    for (const format of ['mcq_text', 'find_error', 'who_said_what']) {
+      const places = kk.filter((t) => t.format === format).map((t) => ('options' in t ? t.options.findIndex((o) => o.id === keyOf(t)) : -1));
+      expect(new Set(places).size, format).toBeGreaterThanOrEqual(3);
+      expect(Math.max(...[0, 1, 2, 3].map((p) => places.filter((x) => x === p).length)) / places.length, format).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it('has its own diagnostic and library', () => {
+    const of = (id: string) => fixedPacks.find((p) => p.id === id)!;
+    expect(of('diagnostic-kk-v1').taskIds).toEqual(of('diagnostic-ru-v1').taskIds.map((id) => id.replace(/^ru\./, 'kk.')));
+    expect([...of('zhumbaktar-kk-v1').taskIds].sort()).toEqual(kk.filter((t) => t.format === 'zhumbak').map((t) => t.id).sort());
   });
 });

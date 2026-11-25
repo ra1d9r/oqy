@@ -16,7 +16,8 @@ import { MemoryStorage } from '../src/storage';
 import type { SyncAiDeps } from '../src/sync';
 import { replyWithScore } from './grade-reply';
 
-const { tasks, skills } = loadContent();
+const { tasks: all, skills } = loadContent();
+const tasks = all.filter((t) => t.lang === 'ru');
 const T0 = new Date('2026-11-25T08:00:00.000Z');
 const SYNC_AT = new Date('2026-11-25T14:00:00.000Z');
 const STUDENT = 'stu-ai';
@@ -34,7 +35,7 @@ async function setup(ai: SyncAiDeps | undefined, packTasks: Task[] = [ZHUMBAK]) 
   const failed: string[] = [];
   const app = createApp({
     storage,
-    pool: tasks,
+    pool: all,
     skills,
     now: () => SYNC_AT,
     // These tests are about grading; the AI pack choice has its own tests (sync.choice.test.ts).
@@ -197,7 +198,7 @@ describe('/sync grades open answers with the AI', () => {
 
     // A request with an empty log (for example, a reinstalled app) still triggers the retry.
     const res = await (async () => {
-      const app = createApp({ storage, pool: tasks, skills, now: () => SYNC_AT, ai: { client, choosePack: false } });
+      const app = createApp({ storage, pool: all, skills, now: () => SYNC_AT, ai: { client, choosePack: false } });
       const r = await app.request('/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

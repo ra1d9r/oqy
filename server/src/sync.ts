@@ -6,6 +6,8 @@ import {
   checkClosedAnswer,
   mergePackChoice,
   packCandidates,
+  hasFreshOwn,
+  withTranslations,
   createProfile,
   isClosedTask,
   isLibrary,
@@ -13,6 +15,7 @@ import {
   resolveFixedPack,
   type FixedPackDefinition,
   type AnswerLogEntry,
+  type Lang,
   type Pack,
   type Review,
   type Skill,
@@ -229,6 +232,13 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
     }
   }
 
+  // The student's language decides what is selected; fixed packs resolve from the whole pool.
+  const lang: Lang = request.lang ?? 'ru';
+  const own = pool.filter((t) => t.lang === lang);
+  const other = pool.filter((t) => t.lang !== lang);
+  // A solved task is solved in both languages.
+  const done = withTranslations(answeredTaskIds);
+
   // Work in progress is never taken away: the unanswered tasks of the pack on
   // the device (as the client reports it, else the latest issued one) go first
   // into any new pack. A pack id of another student is ignored, and so is a
@@ -236,16 +246,30 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
   const library = deps.fixedPacks?.some((d) => d.id === request.currentPackId && isLibrary(d)) ?? false;
   const reported = request.currentPackId && !library ? await getPack(request.currentPackId) : null;
   const current = reported?.studentId === studentId ? reported : await storage.getLatestPack(studentId);
-  const keep = current ? current.tasks.filter((t) => !answeredTaskIds.has(t.id)) : [];
+  // Tasks in the other language give way after the student has switched, as long as there is something new in the chosen one.
+  const freshOwn = hasFreshOwn(own, done, current);
+  const keep = current ? current.tasks.filter((t) => !answeredTaskIds.has(t.id) && (t.lang === lang || !freshOwn)) : [];
   const nextPack = async (): Promise<Pack> => {
     const n = deps.packSize ?? DEFAULT_PACK_SIZE;
-    const selection = { now, exclude: answeredTaskIds, keep, ...(deps.random ? { random: deps.random } : {}) };
-    const fallback: Pack = { ...buildPack(profile, pool, n, { ...selection, id: newId() }), selectedBy: 'code' };
+    const selection = { now, exclude: done, keep, ...(deps.random ? { random: deps.random } : {}) };
+    // New tasks in the own language, then new ones in the other, and only then repeats.
+    const fresh = (tasks: readonly Task[], except: ReadonlySet<string>) => tasks.filter((t) => !done.has(t.id) && !except.has(t.id));
+    const ownPack = buildPack(profile, fresh(own, new Set()), n, { ...selection, id: newId() });
+    const fill = (tasks: readonly Task[], have: readonly Task[]) =>
+      n > have.length
+        ? buildPack(profile, tasks, n - have.length, { ...selection, keep: [], ensureOpen: have.every(isClosedTask) }).tasks
+        : [];
+    const others = fill(fresh(other, withTranslations(ownPack.tasks.map((t) => t.id))), ownPack.tasks);
+    const unique = [...ownPack.tasks, ...others];
+    const repeats = fill(own.filter((t) => isClosedTask(t) && !unique.some((u) => u.id === t.id)), unique);
+    const fallback: Pack = { ...ownPack, tasks: [...unique, ...repeats], selectedBy: 'code' };
     const ai = deps.ai;
     const free = n - keep.length;
     if (!ai || ai.choosePack === false || free <= 0) return fallback;
 
-    const candidates = packCandidates(profile, pool, selection);
+    // The AI chooses within the own language; code has already added the other one if it was needed.
+    const candidates = packCandidates(profile, own, selection);
+    if (candidates.length === 0) return fallback;
     // Latest answers including this sync's ones (not stored yet), newest first.
     const byEntry = new Map((await storage.getRecent(studentId, RECENT_ANSWERS)).map((p) => [p.entry.id, p]));
     for (const p of [...newlyProcessed, ...regraded]) byEntry.set(p.entry.id, p);
@@ -253,7 +277,6 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
       .sort((a, b) => Date.parse(b.entry.answeredAt) - Date.parse(a.entry.answeredAt))
       .slice(0, RECENT_ANSWERS);
 
-    const lang = (keep[0] ?? fallback.tasks[0])?.lang ?? 'ru';
     const outcome = await chooseTasks(
       { lang, freeSlots: free, profile, skills, recent, kept: keep, candidates, pool, suggested: fallback.tasks.slice(keep.length), now },
       ai.client,
@@ -287,7 +310,9 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
     }
   } else {
     pack = await storage.getLatestPack(studentId);
-    if (!pack) {
+    // After a switch of the language the pack changes without any new answers.
+    const switched = pack?.tasks.some((t) => t.lang !== lang && !answeredTaskIds.has(t.id)) && hasFreshOwn(own, done, pack);
+    if (!pack || switched) {
       pack = await nextPack();
       await storage.commitSync({ profile, entries: [], pack });
     }
