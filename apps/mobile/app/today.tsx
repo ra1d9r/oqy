@@ -4,6 +4,7 @@ import { Redirect, router } from 'expo-router';
 import { SLOW_SYNC_HINT_MS } from '../src/api/sync';
 import { SKILLS } from '../src/content/bundled';
 import { aiReviews, awaitingAiCount, packProgress, unsyncedCount, weakestSkills } from '../src/logic/session';
+import { useOfflineReady } from '../src/pwa/offlineReady';
 import { useApp } from '../src/state/AppState';
 import { Avatar, Body, Button, Card, Gap, Heading, Notice, Screen, colors, space } from '../src/ui/kit';
 import { SkillRow } from '../src/ui/SkillRow';
@@ -32,6 +33,7 @@ function useSlowFlag(active: boolean, afterMs: number): boolean {
 export default function Today() {
   const app = useApp();
   const { user, profile, pack, log, synced, reviews, lastSyncAt, t, lang, syncing, lastSync } = app;
+  const offlineReady = useOfflineReady();
   const slowSync = useSlowFlag(syncing, SLOW_SYNC_HINT_MS);
   if (!user) return <Redirect href="/onboarding" />;
 
@@ -107,6 +109,7 @@ export default function Today() {
         <Body muted>{unsynced > 0 ? t('today.unsynced', { count: unsynced }) : t('today.allSynced')}</Body>
         {awaitingAi > 0 && <Body muted>{t('today.awaitingAi', { count: awaitingAi })}</Body>}
         <Body muted>{lastSyncAt ? t('today.lastSync', { time: formatTime(lastSyncAt) }) : t('today.neverSynced')}</Body>
+        {offlineReady && <Body muted>{t('today.offlineReady')}</Body>}
         {slowSync && <Notice text={t('sync.slow')} />}
         {lastSync === 'ok' && <Notice tone="good" text={t('sync.ok')} />}
         {lastSync === 'offline' && <Notice text={t('sync.offline')} />}

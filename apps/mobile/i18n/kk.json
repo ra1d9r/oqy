@@ -43,6 +43,7 @@
   "today.reviewAnswer": "Сенің жауабың: «{text}»",
   "today.lastSync": "Соңғы синхрондау: {time}",
   "today.neverSynced": "Синхрондау әлі болған жоқ",
+  "today.offlineReady": "Қосымша құрылғыда сақталды, интернетсіз де ашылады.",
   "today.profile": "Менің профилім",
 
   "sync.button": "Синхрондау",

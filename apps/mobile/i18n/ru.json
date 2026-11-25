@@ -43,6 +43,7 @@
   "today.reviewAnswer": "Твой ответ: «{text}»",
   "today.lastSync": "Последняя синхронизация: {time}",
   "today.neverSynced": "Синхронизации ещё не было",
+  "today.offlineReady": "Приложение сохранено на устройстве и откроется без интернета.",
   "today.profile": "Мой профиль",
 
   "sync.button": "Синхронизировать",

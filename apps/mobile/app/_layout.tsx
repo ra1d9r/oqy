@@ -1,6 +1,8 @@
+import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { registerOffline } from '../src/pwa/offlineReady';
 import { AppStateProvider } from '../src/state/AppState';
 import { deviceStore } from '../src/storage/device';
 import { colors } from '../src/ui/kit';
@@ -10,6 +12,10 @@ import { colors } from '../src/ui/kit';
  * web export (each screen also gets a URL for the jury link).
  */
 export default function RootLayout() {
+  useEffect(() => {
+    void registerOffline();
+  }, []);
+
   return (
     <SafeAreaProvider>
       <AppStateProvider store={deviceStore}>
