@@ -19,6 +19,8 @@ type Mode = 'lesson' | 'diagnostic' | 'practice';
  * After each answer a background sync starts: when the phone is online the
  * server re-grades, the AI chooses new tasks for the pack, and the next pick
  * already uses them; offline nothing changes and the lesson goes on.
+ * The lesson length is fixed at the start (tasks left then), so an online
+ * lesson, where every answer brings a new task, still ends.
  * Diagnostic and practice keep a fixed queue.
  */
 export default function Session() {
@@ -32,6 +34,7 @@ export default function Session() {
   // Lesson: the current task and the pack it was taken from; tasks done in this session.
   const [current, setCurrent] = useState<{ task: Task; pack: Pack } | null>(null);
   const [lessonOver, setLessonOver] = useState(false);
+  const [lessonLength, setLessonLength] = useState<number | null>(null);
   const [done, setDone] = useState<string[]>([]);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [shown, setShown] = useState<ShownResult | null>(null);
@@ -46,16 +49,21 @@ export default function Session() {
   // Lesson: pick the next task whenever there is none on screen.
   useEffect(() => {
     if (!ready || mode !== 'lesson' || current || lessonOver || !pack) return;
-    const next = nextTaskInPack(profile, pack, log, synced, { skip: new Set(done) });
+    const length = lessonLength ?? remainingTasks(pack, log, synced).length;
+    if (lessonLength === null) setLessonLength(length);
+    const next = done.length < length ? nextTaskInPack(profile, pack, log, synced, { skip: new Set(done) }) : undefined;
     if (next) setCurrent({ task: next, pack });
     else setLessonOver(true);
-  }, [ready, mode, current, lessonOver, pack, profile, log, synced, done]);
+  }, [ready, mode, current, lessonOver, lessonLength, pack, profile, log, synced, done]);
 
-  const leftAfterCurrent = useMemo(() => {
-    if (mode !== 'lesson' || !pack) return 0;
+  // The counter: the fixed length, or fewer if the pack runs out first.
+  const lessonTotal = useMemo(() => {
+    if (mode !== 'lesson' || !pack || lessonLength === null) return 0;
     const skip = new Set(done);
-    return remainingTasks(pack, log, synced).filter((t) => !skip.has(t.id) && t.id !== current?.task.id).length;
-  }, [mode, pack, log, synced, done, current]);
+    const left = remainingTasks(pack, log, synced).filter((t) => !skip.has(t.id) && t.id !== current?.task.id).length;
+    const inProgress = current && !done.includes(current.task.id) ? 1 : 0;
+    return Math.min(lessonLength, done.length + inProgress + left);
+  }, [mode, pack, log, synced, done, current, lessonLength]);
 
   if (ready && !user) return <Redirect href="/onboarding" />;
   if (ready && !pack) return <Redirect href="/today" />;
@@ -175,7 +183,7 @@ export default function Session() {
         <Text style={styles.mode}>{modeTitle}</Text>
         <Text style={styles.counter}>
           {mode === 'lesson'
-            ? t('task.counter', { n: done.length + (shown ? 0 : 1), total: done.length + (shown ? 0 : 1) + leftAfterCurrent })
+            ? t('task.counter', { n: done.length + (shown ? 0 : 1), total: lessonTotal })
             : t('task.counter', { n: index + 1, total: queue!.length })}
         </Text>
       </View>
