@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Answer, AnswerLogEntry, Lang, OfflineAnswerResult, Pack, Profile, Review, Task } from '@orleu/core';
+import type { AchievementId, Answer, AnswerLogEntry, Lang, OfflineAnswerResult, Pack, Profile, Review, Task } from '@orleu/core';
 import { syncNow, type SyncOutcome } from '../api/sync';
 import { SKILLS } from '../content/bundled';
 import { translate, type MessageKey, type Params } from '../i18n';
 import { uuidv4 } from '../ids';
 import { awaitingAiCount, pendingWork, registerStudent, submitAnswer } from '../logic/session';
+import { studentStats } from '../logic/stats';
 import type { AppStore, StudentUser } from '../storage/appStore';
 import { AutoSync } from '../sync/autoSync';
 import { probe, type Connection } from '../sync/connectivity';
@@ -49,7 +50,7 @@ interface AppState extends Snapshot {
 export type Activity = 'lesson' | 'diagnostic' | 'practice' | 'case' | null;
 export interface AppNotice {
   id: string;
-  event: SyncEvent;
+  event: SyncEvent | { kind: 'achievement'; id: AchievementId };
 }
 
 const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null };
@@ -170,6 +171,17 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
       auto.stop();
     };
   }, [ready, auto]);
+
+  // Achievements are counted, not stored: a new one is the difference with the last look.
+  const earnedRef = useRef<ReadonlySet<AchievementId> | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    const earned = new Set(studentStats(snapshot.log, snapshot.reviews, snapshot.pack).achievements.filter((a) => a.done).map((a) => a.id));
+    const before = earnedRef.current;
+    earnedRef.current = earned;
+    const fresh = before ? [...earned].filter((id) => !before.has(id)) : [];
+    if (fresh.length) setNotices((old) => [...old, ...fresh.map((id) => ({ id: uuidv4(), event: { kind: 'achievement' as const, id } }))]);
+  }, [ready, snapshot]);
 
   const sync = useCallback<AppState['sync']>(async () => {
     const out = await runSync();

@@ -14,6 +14,9 @@ export const colors = {
   navy: '#274779',
   /** Bars and graphics only: too light for text. */
   teal: '#55AAB1',
+  calendar: '#B5DADD',
+  /** Icons of what is not earned yet. */
+  faint: '#A3A9B5',
   orange: '#CC4D00',
   orangeSoft: '#FDEEE7',
   good: '#2B7349',
