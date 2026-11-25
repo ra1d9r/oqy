@@ -8,6 +8,12 @@ import { Id, isClosedTask, type Pack, type Task } from './contracts';
  */
 export const FixedPackDefinition = z.strictObject({
   id: Id,
+  /**
+   * closed (default): a set to work through, e.g. the diagnostic; only closed
+   * tasks, so it is checked offline. library: open tasks to pick from in any
+   * order; it is never the current pack of a lesson.
+   */
+  kind: z.enum(['closed', 'library']).optional(),
   taskIds: z.array(Id).min(1),
 });
 export type FixedPackDefinition = z.infer<typeof FixedPackDefinition>;
@@ -15,13 +21,15 @@ export type FixedPackDefinition = z.infer<typeof FixedPackDefinition>;
 /** Fixed packs exist from the start, so they carry a constant creation date. */
 export const FIXED_PACK_CREATED_AT = '2026-01-01T00:00:00.000Z';
 
-/** Turns a definition into a Pack for one student. Only closed tasks are allowed. */
+export const isLibrary = (def: FixedPackDefinition) => def.kind === 'library';
+
+/** Turns a definition into a Pack for one student. A library holds only open tasks, any other pack only closed ones. */
 export function resolveFixedPack(def: FixedPackDefinition, pool: readonly Task[], studentId: string): Pack {
   const byId = new Map(pool.map((t) => [t.id, t]));
   const tasks = def.taskIds.map((id) => {
     const task = byId.get(id);
     if (!task) throw new Error(`Fixed pack ${def.id} refers to unknown task ${id}`);
-    if (!isClosedTask(task)) throw new Error(`Fixed pack ${def.id}: task ${id} must be closed`);
+    if (isClosedTask(task) === isLibrary(def)) throw new Error(`Fixed pack ${def.id}: task ${id} must be ${isLibrary(def) ? 'open' : 'closed'}`);
     return task;
   });
   return { id: def.id, studentId, createdAt: FIXED_PACK_CREATED_AT, profileVersion: 0, tasks };

@@ -1,0 +1,16 @@
+{
+  "id": "zhumbaktar-ru-v1",
+  "kind": "library",
+  "taskIds": [
+    "ru.read.zhumbak.007",
+    "ru.read.zhumbak.004",
+    "ru.read.zhumbak.002",
+    "ru.read.zhumbak.010",
+    "ru.read.zhumbak.003",
+    "ru.read.zhumbak.005",
+    "ru.read.zhumbak.009",
+    "ru.read.zhumbak.001",
+    "ru.read.zhumbak.008",
+    "ru.read.zhumbak.006"
+  ]
+}
