@@ -3,13 +3,14 @@
     "name": "Orleu Reading",
     "slug": "orleu-reading",
     "version": "0.1.0",
+    "scheme": "orleu",
     "orientation": "portrait",
-    "platforms": [
-      "android",
-      "web"
-    ],
-    "plugins": [
-      "expo-router"
-    ]
+    "userInterfaceStyle": "light",
+    "platforms": ["android", "web"],
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": ["expo-router"]
   }
 }
