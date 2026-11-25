@@ -1,0 +1,276 @@
+/**
+ * Data contracts shared by the client, the server and the AI proxy.
+ *
+ * These zod schemas are the single source of truth: every TypeScript type
+ * is derived with `z.infer`, and the same schemas validate content files,
+ * sync payloads and AI responses. All objects are strict (unknown keys are
+ * rejected) so that malformed data fails loudly instead of leaking through.
+ */
+import { z } from 'zod';
+
+// ---------------------------------------------------------------------------
+// Primitives
+// ---------------------------------------------------------------------------
+
+export const Id = z.string().min(1).max(128);
+export const IsoDateTime = z.iso.datetime({ offset: true });
+
+export const Lang = z.enum(['ru', 'kk']);
+export type Lang = z.infer<typeof Lang>;
+
+export const ModuleName = z.enum(['reading', 'math']);
+export type ModuleName = z.infer<typeof ModuleName>;
+
+export const TaskFormat = z.enum([
+  'mcq_text',
+  'find_error',
+  'who_said_what',
+  'zhumbak',
+  'retelling',
+  'math_find_error',
+]);
+export type TaskFormat = z.infer<typeof TaskFormat>;
+
+/** Closed formats are checked by code on the device; open ones by AI at sync. */
+export const CLOSED_FORMATS = ['mcq_text', 'find_error', 'who_said_what', 'math_find_error'] as const;
+export const OPEN_FORMATS = ['zhumbak', 'retelling'] as const;
+
+// ---------------------------------------------------------------------------
+// Skill
+// ---------------------------------------------------------------------------
+
+export const Skill = z.strictObject({
+  id: Id,
+  module: ModuleName,
+  title: z.string().min(1),
+  topic: z.string().min(1),
+});
+export type Skill = z.infer<typeof Skill>;
+
+// ---------------------------------------------------------------------------
+// Task
+// ---------------------------------------------------------------------------
+
+/**
+ * A selectable item. For choice formats it is an answer option; for
+ * find-error formats it is a fragment of the text (a sentence or a solution
+ * step) that the student can tap.
+ */
+export const Option = z.strictObject({
+  id: Id,
+  text: z.string().min(1),
+});
+export type Option = z.infer<typeof Option>;
+
+const Options = z
+  .array(Option)
+  .min(2)
+  .refine((opts) => new Set(opts.map((o) => o.id)).size === opts.length, {
+    message: 'option ids must be unique',
+  });
+
+/** Criteria the AI uses to grade an open answer on a 0-10 scale. */
+export const Rubric = z.strictObject({
+  criteria: z.array(z.string().min(1)).min(1),
+});
+export type Rubric = z.infer<typeof Rubric>;
+
+const taskBaseShape = {
+  id: Id,
+  lang: Lang,
+  module: ModuleName,
+  skillIds: z.array(Id).min(1),
+  /**
+   * Hidden difficulty on the same 0..1 scale as skill mastery
+   * (0 = trivial, 1 = hardest). Never shown to the student.
+   */
+  difficulty: z.number().min(0).max(1),
+  body: z.string().min(1),
+  question: z.string().min(1),
+  explanation: z.string().min(1),
+  version: z.number().int().positive(),
+};
+
+/** Pick one option; `answerKey` is the id of the correct option. */
+const choiceTask = <F extends 'mcq_text' | 'who_said_what'>(format: F) =>
+  z
+    .strictObject({
+      ...taskBaseShape,
+      format: z.literal(format),
+      options: Options,
+      answerKey: Id,
+    })
+    .refine((t) => t.options.some((o) => o.id === t.answerKey), {
+      message: 'answerKey must reference an option id',
+      path: ['answerKey'],
+    });
+
+/** Tap the wrong fragment; `errorLocation` is the id of that fragment. */
+const findErrorTask = <F extends 'find_error' | 'math_find_error'>(format: F) =>
+  z
+    .strictObject({
+      ...taskBaseShape,
+      format: z.literal(format),
+      options: Options,
+      errorLocation: Id,
+    })
+    .refine((t) => t.options.some((o) => o.id === t.errorLocation), {
+      message: 'errorLocation must reference an option id',
+      path: ['errorLocation'],
+    });
+
+/** Free-text answer graded by AI against the rubric. */
+const openTask = <F extends 'zhumbak' | 'retelling'>(format: F) =>
+  z.strictObject({
+    ...taskBaseShape,
+    format: z.literal(format),
+    rubric: Rubric,
+  });
+
+export const McqTextTask = choiceTask('mcq_text');
+export const WhoSaidWhatTask = choiceTask('who_said_what');
+export const FindErrorTask = findErrorTask('find_error');
+export const MathFindErrorTask = findErrorTask('math_find_error');
+export const ZhumbakTask = openTask('zhumbak');
+export const RetellingTask = openTask('retelling');
+
+export const Task = z.discriminatedUnion('format', [
+  McqTextTask,
+  FindErrorTask,
+  WhoSaidWhatTask,
+  ZhumbakTask,
+  RetellingTask,
+  MathFindErrorTask,
+]);
+export type Task = z.infer<typeof Task>;
+export type ChoiceTask = Extract<Task, { format: 'mcq_text' | 'who_said_what' }>;
+export type FindErrorTaskT = Extract<Task, { format: 'find_error' | 'math_find_error' }>;
+export type ClosedTask = ChoiceTask | FindErrorTaskT;
+export type OpenTask = Extract<Task, { format: 'zhumbak' | 'retelling' }>;
+
+export function isClosedTask(task: Task): task is ClosedTask {
+  return (CLOSED_FORMATS as readonly string[]).includes(task.format);
+}
+
+// ---------------------------------------------------------------------------
+// Pack
+// ---------------------------------------------------------------------------
+
+export const Pack = z.strictObject({
+  id: Id,
+  studentId: Id,
+  createdAt: IsoDateTime,
+  profileVersion: z.number().int().nonnegative(),
+  tasks: z.array(Task),
+});
+export type Pack = z.infer<typeof Pack>;
+
+// ---------------------------------------------------------------------------
+// Answers and the append-only log
+// ---------------------------------------------------------------------------
+
+export const MAX_FREE_TEXT = 4000;
+
+export const Answer = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('choice'), optionId: Id }),
+  z.strictObject({ type: z.literal('free_text'), text: z.string().min(1).max(MAX_FREE_TEXT) }),
+  z.strictObject({ type: z.literal('error_ref'), location: Id }),
+]);
+export type Answer = z.infer<typeof Answer>;
+
+/** Which answer type each format expects. */
+export const ANSWER_TYPE_BY_FORMAT = {
+  mcq_text: 'choice',
+  who_said_what: 'choice',
+  find_error: 'error_ref',
+  math_find_error: 'error_ref',
+  zhumbak: 'free_text',
+  retelling: 'free_text',
+} as const satisfies Record<TaskFormat, Answer['type']>;
+
+export const EntryStatus = z.enum(['pending', 'checked']);
+export type EntryStatus = z.infer<typeof EntryStatus>;
+
+/**
+ * One answer in the local log. The log is append-only: entries are never
+ * edited or removed on the device. `id` is a UUID and is the idempotency
+ * key on the server.
+ */
+export const AnswerLogEntry = z.strictObject({
+  id: z.uuid(),
+  taskId: Id,
+  packId: Id,
+  answer: Answer,
+  answeredAt: IsoDateTime,
+  mode: z.enum(['online', 'offline']),
+  /** Score from the on-device check; null for open tasks. */
+  localScore: z.number().min(0).nullable(),
+  status: EntryStatus,
+});
+export type AnswerLogEntry = z.infer<typeof AnswerLogEntry>;
+
+// ---------------------------------------------------------------------------
+// Profile
+// ---------------------------------------------------------------------------
+
+export const SkillState = z.strictObject({
+  skillId: Id,
+  /** Estimated skill level, 0..1. */
+  mastery: z.number().min(0).max(1),
+  /** How unsure the estimate is, 0..1 (1 = we know nothing yet). */
+  uncertainty: z.number().min(0).max(1),
+  nextReviewAt: IsoDateTime,
+  /** SM-2 ease factor, >= 1.3. */
+  ease: z.number().min(1.3),
+  /** SM-2: number of successful reviews in a row. */
+  repetitions: z.number().int().nonnegative(),
+  /** SM-2: current interval in days (0 before the first review). */
+  intervalDays: z.number().int().nonnegative(),
+});
+export type SkillState = z.infer<typeof SkillState>;
+
+export const Profile = z.strictObject({
+  studentId: Id,
+  skills: z.array(SkillState),
+  version: z.number().int().nonnegative(),
+  updatedAt: IsoDateTime,
+});
+export type Profile = z.infer<typeof Profile>;
+
+// ---------------------------------------------------------------------------
+// AI grade (the only shape accepted from the model)
+// ---------------------------------------------------------------------------
+
+export const AiGrade = z.strictObject({
+  score: z.number().int().min(0).max(10),
+  errorType: z.string().min(1).max(64),
+  feedback: z.string().min(1).max(1000),
+});
+export type AiGrade = z.infer<typeof AiGrade>;
+
+// ---------------------------------------------------------------------------
+// Sync
+// ---------------------------------------------------------------------------
+
+export const SyncRequest = z.strictObject({
+  studentId: Id,
+  profileVersion: z.number().int().nonnegative(),
+  log: z.array(AnswerLogEntry).max(1000),
+});
+export type SyncRequest = z.infer<typeof SyncRequest>;
+
+/** Review of an open answer. `grade` stays null until the AI has checked it. */
+export const Review = z.strictObject({
+  entryId: z.uuid(),
+  taskId: Id,
+  status: EntryStatus,
+  grade: AiGrade.nullable(),
+});
+export type Review = z.infer<typeof Review>;
+
+export const SyncResponse = z.strictObject({
+  profile: Profile,
+  reviews: z.array(Review),
+  pack: Pack,
+});
+export type SyncResponse = z.infer<typeof SyncResponse>;
