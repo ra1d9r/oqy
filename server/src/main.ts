@@ -13,6 +13,7 @@ const app = createApp({
   storage,
   pool: content.tasks,
   skills: content.skills,
+  fixedPacks: content.fixedPacks,
   onRejected: (entry, reason) => console.warn(`rejected entry ${entry.id}: ${reason}`),
 });
 

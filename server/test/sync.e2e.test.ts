@@ -7,6 +7,9 @@ import {
   buildSyncRequest,
   createProfile,
   isClosedTask,
+  applyAnswerToProfile,
+  checkClosedAnswer,
+  resolveFixedPack,
   type Answer,
   type Pack,
   type SyncRequest,
@@ -16,7 +19,7 @@ import { createApp } from '../src/app';
 import { loadContent } from '../src/content';
 import { MemoryStorage } from '../src/storage';
 
-const { tasks, skills } = loadContent();
+const { tasks, skills, fixedPacks } = loadContent();
 const T0 = new Date('2026-11-25T08:00:00.000Z');
 const SYNC_AT = new Date('2026-11-25T14:00:00.000Z');
 const STUDENT = 'stu-e2e';
@@ -48,6 +51,7 @@ async function setup() {
     storage,
     pool: tasks,
     skills,
+    fixedPacks,
     now: () => SYNC_AT,
     onRejected: (_e, reason) => rejected.push(reason),
   });
@@ -182,4 +186,31 @@ describe('pack -> offline answers -> log -> /sync -> profile -> new pack', () =>
     const res = await app.request('/sync', { method: 'POST', body: '{oops', headers: { 'Content-Type': 'application/json' } });
     expect(res.status).toBe(400);
   });
+
+  it('accepts the fixed diagnostic answered offline by a brand-new student', async () => {
+    const { storage, sync, rejected } = await setup();
+    const newcomer = 'stu-new-offline';
+    const registeredAt = new Date('2026-11-25T07:00:00.000Z');
+    const diag = resolveFixedPack(fixedPacks[0]!, tasks, newcomer);
+
+    // Device: registration, provisional profile, diagnostic, all without the server.
+    const device = new MemoryLocalStore();
+    let local = createProfile(newcomer, skills.map((s) => s.id), registeredAt);
+    for (const [i, task] of diag.tasks.entries()) {
+      const answer = i % 2 === 0 ? correctAnswer(task) : wrongAnswer(task);
+      const at = new Date(registeredAt.getTime() + (i + 1) * 60_000);
+      await answerOffline(device, diag, task.id, answer, { now: at });
+      local = applyAnswerToProfile(local, task, checkClosedAnswer(task, answer), at);
+    }
+
+    const res = SyncResponse.parse((await sync(await buildSyncRequest(device, newcomer))).json);
+    expect(rejected).toEqual([]);
+    expect(res.profile.version).toBe(1);
+    const mastery = (p: { skills: { skillId: string; mastery: number }[] }) =>
+      Object.fromEntries(p.skills.map((s) => [s.skillId, s.mastery]));
+    expect(mastery(res.profile)).toEqual(mastery(local));
+    for (const t of res.pack.tasks) expect(diag.tasks.some((d) => d.id === t.id), t.id).toBe(false);
+    expect(await storage.getPack(diag.id)).toBeNull();
+  });
 });
+

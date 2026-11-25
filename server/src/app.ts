@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { SyncRequest } from '@orleu/core';
 import { processSync, type SyncDeps } from './sync';
@@ -9,6 +10,9 @@ const MAX_BODY_BYTES = 1024 * 1024;
 /** Thin HTTP layer: parse, validate, delegate to pure-ish services. */
 export function createApp(deps: SyncDeps) {
   const app = new Hono();
+
+  // The web build is served from another origin. No cookies are used, so any origin is fine.
+  app.use('*', cors({ origin: '*', allowMethods: ['GET', 'POST'], allowHeaders: ['Content-Type'] }));
 
   app.get('/health', (c) => c.json({ ok: true }));
 

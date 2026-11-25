@@ -1,0 +1,28 @@
+import { z } from 'zod';
+import { Id, isClosedTask, type Pack, type Task } from './contracts';
+
+/**
+ * A pack defined in content (same for every student), e.g. the starting
+ * diagnostic. The device ships it, so a new student can take it without
+ * network; the server knows the same definition and accepts its answers.
+ */
+export const FixedPackDefinition = z.strictObject({
+  id: Id,
+  taskIds: z.array(Id).min(1),
+});
+export type FixedPackDefinition = z.infer<typeof FixedPackDefinition>;
+
+/** Fixed packs exist from the start, so they carry a constant creation date. */
+export const FIXED_PACK_CREATED_AT = '2026-01-01T00:00:00.000Z';
+
+/** Turns a definition into a Pack for one student. Only closed tasks are allowed. */
+export function resolveFixedPack(def: FixedPackDefinition, pool: readonly Task[], studentId: string): Pack {
+  const byId = new Map(pool.map((t) => [t.id, t]));
+  const tasks = def.taskIds.map((id) => {
+    const task = byId.get(id);
+    if (!task) throw new Error(`Fixed pack ${def.id} refers to unknown task ${id}`);
+    if (!isClosedTask(task)) throw new Error(`Fixed pack ${def.id}: task ${id} must be closed`);
+    return task;
+  });
+  return { id: def.id, studentId, createdAt: FIXED_PACK_CREATED_AT, profileVersion: 0, tasks };
+}

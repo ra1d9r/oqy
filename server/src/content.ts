@@ -1,20 +1,23 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { Skill, Task } from '@orleu/core';
+import { FixedPackDefinition, Skill, Task, resolveFixedPack } from '@orleu/core';
 
 export const DEFAULT_CONTENT_DIR = fileURLToPath(new URL('../../content', import.meta.url));
 
 export interface Content {
   skills: Skill[];
   tasks: Task[];
+  /** Packs defined in content/packs/*.json (e.g. the diagnostic). */
+  fixedPacks: FixedPackDefinition[];
 }
 
 /**
  * Loads content/skills.json and every content/tasks/*.json file (each an
  * array of tasks). Everything is validated by the shared schemas; task ids
- * must be unique and every skill a task refers to must exist.
+ * must be unique and every skill a task refers to must exist. Fixed packs
+ * from content/packs/*.json must refer to existing closed tasks.
  */
 export function loadContent(dir: string = DEFAULT_CONTENT_DIR): Content {
   const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
@@ -39,5 +42,14 @@ export function loadContent(dir: string = DEFAULT_CONTENT_DIR): Content {
       if (!skillIds.has(skillId)) throw new Error(`Task ${task.id} refers to unknown skill ${skillId}`);
     }
   }
-  return { skills, tasks };
+  const packsDir = join(dir, 'packs');
+  const fixedPacks = existsSync(packsDir)
+    ? readdirSync(packsDir)
+        .filter((f) => f.endsWith('.json'))
+        .sort()
+        .map((file) => FixedPackDefinition.parse(readJson(join(packsDir, file))))
+    : [];
+  for (const def of fixedPacks) resolveFixedPack(def, tasks, 'validation');
+
+  return { skills, tasks, fixedPacks };
 }

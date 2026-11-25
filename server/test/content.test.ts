@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Task } from '@orleu/core';
+import { Task, isClosedTask } from '@orleu/core';
 import { loadContent } from '../src/content';
 
 describe('content', () => {
-  const { skills, tasks } = loadContent();
+  const { skills, tasks, fixedPacks } = loadContent();
 
   it('every task passes the Task schema', () => {
     for (const task of tasks) expect(Task.safeParse(task).success, task.id).toBe(true);
@@ -29,5 +29,14 @@ describe('content', () => {
     const zh = tasks.filter((t) => t.format === 'zhumbak');
     expect(zh).toHaveLength(1);
     expect(zh[0]!.format === 'zhumbak' && zh[0]!.rubric.criteria.length).toBeGreaterThan(0);
+  });
+
+  it('has an 8-task closed diagnostic covering every skill', () => {
+    const diag = fixedPacks.find((p) => p.id === 'diagnostic-ru-v1')!;
+    expect(diag.taskIds).toHaveLength(8);
+    const diagTasks = diag.taskIds.map((id) => tasks.find((t) => t.id === id)!);
+    for (const t of diagTasks) expect(isClosedTask(t), t.id).toBe(true);
+    for (const s of skills) expect(diagTasks.some((t) => t.skillIds.includes(s.id)), s.id).toBe(true);
+    expect(new Set(diagTasks.map((t) => t.format))).toEqual(new Set(['mcq_text', 'who_said_what', 'find_error']));
   });
 });

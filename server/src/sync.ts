@@ -7,6 +7,8 @@ import {
   createProfile,
   isClosedTask,
   newId as defaultNewId,
+  resolveFixedPack,
+  type FixedPackDefinition,
   type AnswerLogEntry,
   type Pack,
   type Review,
@@ -22,6 +24,8 @@ export interface SyncDeps {
   storage: Storage;
   pool: readonly Task[];
   skills: readonly Skill[];
+  /** Content-defined packs (same for everyone), accepted without being issued. */
+  fixedPacks?: readonly FixedPackDefinition[];
   packSize?: number;
   now?: () => Date;
   newId?: () => string;
@@ -49,7 +53,8 @@ async function withStudentLock<T>(studentId: string, fn: () => Promise<T>): Prom
  *    request.profileVersion is accepted as information only for now.
  * 2. Drop entries already processed (by UUID), duplicates inside the request,
  *    and a second answer to the same task of the same pack.
- * 3. Closed entries: re-check with the key from the server's copy of the pack,
+ * 3. Closed entries: re-check with the key from the server's copy of the pack
+ *    (an issued pack from storage, or a fixed pack such as the diagnostic),
  *    update the profile. Open entries: store as `pending` for the AI.
  * 4. If anything new was applied: bump the profile version once and build a
  *    new pack. Otherwise return the latest pack unchanged.
@@ -64,23 +69,30 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
   const newId = deps.newId ?? defaultNewId;
   const { studentId } = request;
 
-  let profile =
-    (await storage.getProfile(studentId)) ??
-    createProfile(
-      studentId,
-      skills.map((s) => s.id),
-      now,
-    );
-
   const uniqueEntries = [...new Map(request.log.map((e) => [e.id, e])).values()];
   const processed = await storage.getProcessed(uniqueEntries.map((e) => e.id));
   const fresh = uniqueEntries
     .filter((e) => !processed.has(e.id))
     .sort((a, b) => Date.parse(a.answeredAt) - Date.parse(b.answeredAt));
 
+  // A student seen for the first time gets a profile dated at their first
+  // answer (not at sync time), so offline answers count as SM-2 reviews and
+  // the result matches the provisional profile the device computed.
+  const firstAnswerAt = fresh[0] ? Math.min(Date.parse(fresh[0].answeredAt), now.getTime()) : now.getTime();
+  let profile =
+    (await storage.getProfile(studentId)) ??
+    createProfile(
+      studentId,
+      skills.map((s) => s.id),
+      new Date(firstAnswerAt),
+    );
+
   const packCache = new Map<string, Pack | null>();
   const getPack = async (id: string) => {
-    if (!packCache.has(id)) packCache.set(id, await storage.getPack(id));
+    if (!packCache.has(id)) {
+      const fixed = deps.fixedPacks?.find((d) => d.id === id);
+      packCache.set(id, fixed ? resolveFixedPack(fixed, pool, studentId) : await storage.getPack(id));
+    }
     return packCache.get(id) ?? null;
   };
 

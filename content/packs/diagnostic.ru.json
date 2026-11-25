@@ -1,0 +1,13 @@
+{
+  "id": "diagnostic-ru-v1",
+  "taskIds": [
+    "ru.read.loc.001",
+    "ru.read.comp.001",
+    "ru.read.crit.001",
+    "ru.read.who.001",
+    "ru.read.fe.001",
+    "ru.read.loc.003",
+    "ru.read.comp.003",
+    "ru.read.crit.003"
+  ]
+}
