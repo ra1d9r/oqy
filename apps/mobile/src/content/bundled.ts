@@ -13,7 +13,7 @@ import whoSaidJson from '../../../../content/tasks/reading.who_said_what.ru.json
  */
 export const SKILLS: readonly Skill[] = z.array(Skill).parse(skillsJson);
 export const DIAGNOSTIC: FixedPackDefinition = FixedPackDefinition.parse(diagnosticJson);
-const BUNDLED_TASKS: readonly Task[] = z.array(Task).parse([...mcqJson, ...findErrorJson, ...whoSaidJson]);
+export const BUNDLED_TASKS: readonly Task[] = z.array(Task).parse([...mcqJson, ...findErrorJson, ...whoSaidJson]);
 
 export function diagnosticPack(studentId: string): Pack {
   return resolveFixedPack(DIAGNOSTIC, BUNDLED_TASKS, studentId);

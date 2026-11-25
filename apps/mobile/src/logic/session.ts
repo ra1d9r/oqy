@@ -100,6 +100,13 @@ export function shuffled<T>(items: readonly T[], random: () => number = Math.ran
 
 export const masteryPercent = (mastery: number) => Math.round(Math.max(0, Math.min(1, mastery)) * 100);
 
+/** Nothing answered for this skill yet: its mastery is only the starting guess. */
+export const isMeasured = (state: SkillState) => state.uncertainty < 1;
+
+/** Fewer than about four answers: the percentage can still move a lot. */
+export const LITTLE_DATA_UNCERTAINTY = 0.6;
+export const hasLittleData = (state: SkillState) => state.uncertainty > LITTLE_DATA_UNCERTAINTY;
+
 /** Weakest skills first (ties by catalog order). */
 export function weakestSkills(profile: Profile, skills: readonly Skill[], n = 3): { skill: Skill; state: SkillState }[] {
   return skills
@@ -119,6 +126,24 @@ export function unsyncedCount(log: readonly AnswerLogEntry[], synced: ReadonlySe
 export function awaitingAiCount(log: readonly AnswerLogEntry[], reviews: readonly Review[]): number {
   const checked = new Set(reviews.filter((r) => r.status === 'checked').map((r) => r.entryId));
   return log.filter((e) => e.status === 'pending' && !checked.has(e.id)).length;
+}
+
+export const TITLE_CHARS = 70;
+
+/** First sentence of the text, shortened to one or two lines. */
+export function taskTitle(task: Pick<Task, 'body'>): string {
+  const text = task.body.replace(/\s+/g, ' ').trim();
+  const first = /^.+?[.!?…](?=[»"]?(\s|$))[»"]?/.exec(text)?.[0] ?? text;
+  if (first.length <= TITLE_CHARS) return first;
+  const cut = first.slice(0, TITLE_CHARS - 1);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), TITLE_CHARS / 2)).trimEnd()}…`;
+}
+
+/** Tasks the student has answered in any pack, latest first, as far as their texts are on the device. */
+export function readingTasks(log: readonly AnswerLogEntry[], known: readonly Task[]): Task[] {
+  const byId = new Map(known.map((t) => [t.id, t]));
+  const latestFirst = [...log].sort((a, b) => Date.parse(b.answeredAt) - Date.parse(a.answeredAt));
+  return [...new Set(latestFirst.map((e) => e.taskId))].flatMap((id) => byId.get(id) ?? []);
 }
 
 export interface AiReviewView {

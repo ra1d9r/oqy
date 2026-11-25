@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { Redirect } from 'expo-router';
 import type { Lang } from '@orleu/core';
 import { translate } from '../src/i18n';
 import { useApp } from '../src/state/AppState';
@@ -12,7 +12,7 @@ const LANGS: Lang[] = ['ru', 'kk'];
 
 /** Registration + short questionnaire. Works offline; the id is made on the device. */
 export default function Onboarding() {
-  const { register } = useApp();
+  const { ready, user, register } = useApp();
   const [name, setName] = useState('');
   const [grade, setGrade] = useState<StudentUser['grade'] | null>(null);
   const [lang, setLang] = useState<Lang>('ru');
@@ -27,12 +27,13 @@ export default function Onboarding() {
     setBusy(true);
     try {
       await register({ name: name.trim(), grade, lang });
-      router.replace('/diagnostic');
+      // The redirect below takes the new student on.
     } finally {
       setBusy(false);
     }
   };
 
+  if (ready && user) return <Redirect href="/" />;
   return (
     <Screen footer={<Button title={t('onboarding.submit')} onPress={submit} disabled={!canSubmit} />}>
       <Title>{t('onboarding.title')}</Title>
@@ -76,7 +77,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   input: {
     minHeight: 54,
-    borderRadius: 12,
+    borderRadius: 8,
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.surface,

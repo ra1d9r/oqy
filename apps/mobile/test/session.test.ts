@@ -1,19 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { isClosedTask, type Pack, type Task } from '@orleu/core';
+import { applyAnswerToProfile, createProfile, isClosedTask, type Pack, type Task } from '@orleu/core';
 import { loadContent } from '../../../server/src/content';
 import { SKILLS, diagnosticPack } from '../src/content/bundled';
 import {
   ANSWER_PREVIEW_CHARS,
+  TITLE_CHARS,
   aiReviews,
   answerFor,
   awaitingAiCount,
   checkPractice,
+  hasLittleData,
+  isMeasured,
   masteryPercent,
   packProgress,
+  readingTasks,
   registerStudent,
   remainingTasks,
   shuffled,
   submitAnswer,
+  taskTitle,
   unsyncedCount,
   weakestSkills,
 } from '../src/logic/session';
@@ -182,5 +187,47 @@ describe('aiReviews', () => {
     const log = ids.map((id, i) => entry(id, i, `ответ ${i}`));
     const reviews = ids.map((id) => ({ entryId: id, taskId: 'zh', status: 'checked' as const, grade: grade(5) }));
     expect(aiReviews(log, reviews, 2)).toHaveLength(2);
+  });
+});
+
+describe('reading list and titles', () => {
+  const entry = (taskId: string, packId: string, answeredAt: string) =>
+    ({ id: crypto.randomUUID(), taskId, packId, answer: { type: 'choice', optionId: 'a' }, answeredAt, mode: 'offline', localScore: 1, status: 'checked' }) as const;
+
+  it('keeps texts of earlier packs, latest first, once each, and skips texts that are not on the device', () => {
+    const [a, b] = tasks;
+    const log = [
+      entry(a!.id, 'p1', '2026-11-25T08:00:00.000Z'),
+      entry(b!.id, 'p2', '2026-11-25T09:00:00.000Z'),
+      entry('gone', 'p2', '2026-11-25T09:30:00.000Z'),
+      entry(a!.id, 'p3', '2026-11-25T10:00:00.000Z'),
+    ];
+    expect(readingTasks(log, tasks).map((t) => t.id)).toEqual([a!.id, b!.id]);
+    expect(readingTasks([], tasks)).toEqual([]);
+  });
+
+  it('titles a text by its first sentence, one or two lines long', () => {
+    expect(taskTitle({ body: 'В пятницу шёл дождь. Занятия отменили.' })).toBe('В пятницу шёл дождь.');
+    expect(taskTitle({ body: 'Он сказал: «Приду!» И не пришёл.' })).toBe('Он сказал: «Приду!»');
+    expect(taskTitle({ body: 'Цена 3.5 тенге за лист. Дорого.' })).toBe('Цена 3.5 тенге за лист.');
+    expect(taskTitle({ body: 'Без точки' })).toBe('Без точки');
+    for (const t of tasks) {
+      expect(taskTitle(t).length, t.id).toBeGreaterThan(5);
+      expect(taskTitle(t).length, t.id).toBeLessThanOrEqual(TITLE_CHARS);
+    }
+  });
+
+  it('shows no percentage before the first answer and marks it as rough for the first few', () => {
+    let profile = createProfile('s', ['read.comprehension'], T0);
+    const task = tasks.find((t) => t.skillIds.includes('read.comprehension'))!;
+    const flags: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const s = profile.skills[0]!;
+      flags.push(!isMeasured(s) ? 'none' : hasLittleData(s) ? 'little' : 'ok');
+      profile = applyAnswerToProfile(profile, task, { score: 1, maxScore: 1 }, T0);
+    }
+    expect(flags[0]).toBe('none');
+    expect(flags.slice(1, 4)).toEqual(['little', 'little', 'little']);
+    expect(flags[4]).toBe('ok');
   });
 });
