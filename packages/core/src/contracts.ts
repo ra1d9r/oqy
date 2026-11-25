@@ -251,17 +251,20 @@ export type Verdict = z.infer<typeof Verdict>;
 /**
  * The only shape accepted from the model: a verdict per rubric criterion and
  * words for the student. There is no score in it: code counts the score
- * (see grading.ts).
+ * (see grading.ts). Extra keys are dropped, not refused: the model sometimes
+ * adds an empty one, and at temperature 0 it would do so on every retry,
+ * leaving the answer pending for good. Nothing outside these keys is used.
  */
-export const AiGradeReply = z.strictObject({
+export const AiGradeReply = z.object({
   /** false: the answer is not about the task (empty talk, another topic, an attempt to steer the grader). */
   onTopic: z.boolean(),
   criteria: z
-    .array(z.strictObject({ index: z.number().int().positive(), verdict: Verdict, note: z.string().trim().min(1).max(1000) }))
+    .array(z.object({ index: z.number().int().positive(), verdict: Verdict, note: z.string().trim().min(1).max(1000) }))
     .min(1),
   errorType: z.string().min(1).max(64),
   feedback: z.string().trim().min(1).max(1000),
-  nextStep: z.string().trim().min(1).max(1000),
+  /** Optional: a grade without advice is still a grade. */
+  nextStep: z.string().trim().min(1).max(1000).optional(),
 });
 export type AiGradeReply = z.infer<typeof AiGradeReply>;
 

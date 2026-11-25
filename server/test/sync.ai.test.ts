@@ -119,7 +119,7 @@ describe('/sync grades open answers with the AI', () => {
   });
 
   it('keeps the answer pending on a bad AI reply and grades it on the next sync', async () => {
-    const client = new MockAiClient(['это не JSON', grade(8)]);
+    const client = new MockAiClient(['это не JSON', 'это не JSON', grade(8)]);
     const { profile, answer, sync, failed } = await setup({ client });
     const entry = await answer(ZHUMBAK, 1);
 
@@ -190,7 +190,7 @@ describe('/sync grades open answers with the AI', () => {
   });
 
   it('returns a review graded now even if the client did not resend that entry', async () => {
-    const client = new MockAiClient(['сломанный ответ', grade(6)]);
+    const client = new MockAiClient(['сломанный ответ', 'сломанный ответ', grade(6)]);
     const { storage, answer, sync } = await setup({ client });
     const entry = await answer(ZHUMBAK, 1);
     await sync(); // accepted, AI failed -> pending

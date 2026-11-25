@@ -36,6 +36,6 @@ export function gradeFromReply(reply: AiGradeReply, rubric: Rubric): AiGrade | n
     errorType: reply.onTopic ? reply.errorType : 'off_topic',
     feedback: reply.feedback,
     criteria,
-    nextStep: clip(reply.nextStep),
+    ...(reply.nextStep ? { nextStep: clip(reply.nextStep) } : {}),
   };
 }

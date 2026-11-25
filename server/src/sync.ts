@@ -29,8 +29,8 @@ export const DEFAULT_PACK_SIZE = 5;
 /**
  * AI grading inside /sync is synchronous and bounded, so a sync over a weak
  * connection still fits the client timeout (40 s): at most AI_MAX_PER_SYNC
- * answers per request, graded in parallel, AI_SYNC_TIMEOUT_MS each, no retry
- * inside the request. Whatever is not graded stays `pending` and is retried
+ * answers per request, graded in parallel, AI_SYNC_TIMEOUT_MS each with the
+ * retry included. Whatever is not graded stays `pending` and is retried
  * on the next sync.
  */
 export const AI_MAX_PER_SYNC = 4;
@@ -205,7 +205,9 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
         if (!task) return { item, task: null, outcome: null };
         const outcome = await gradeOpenAnswer(item.entry, task, ai.client, {
           timeoutMs: ai.timeoutMs ?? AI_SYNC_TIMEOUT_MS,
-          retries: ai.retries ?? 0,
+          // A reply in a wrong shape is usually fine on the second try; both fit the same time.
+          budgetMs: ai.timeoutMs ?? AI_SYNC_TIMEOUT_MS,
+          retries: ai.retries ?? 1,
         });
         return { item, task, outcome };
       }),

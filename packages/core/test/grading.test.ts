@@ -71,6 +71,14 @@ describe('gradeFromReply', () => {
     expect(grade.criteria!.every((c) => c.verdict === 'missing')).toBe(true);
   });
 
+  it('grades a reply without advice', () => {
+    const { nextStep: _drop, ...rest } = reply(['met', 'met', 'met', 'met']);
+    const grade = gradeFromReply(AiGradeReply.parse(rest), rubric)!;
+    expect(grade.score).toBe(10);
+    expect('nextStep' in grade).toBe(false);
+    expect(AiGrade.safeParse(grade).success).toBe(true);
+  });
+
   it('shortens long notes instead of losing the grade', () => {
     const long = 'очень длинное пояснение '.repeat(30);
     const r = reply(['met', 'met', 'met', 'met'], { nextStep: long });
@@ -82,16 +90,19 @@ describe('gradeFromReply', () => {
 });
 
 describe('AiGradeReply', () => {
-  it('has no score: the model cannot set it', () => {
-    expect(AiGradeReply.safeParse({ ...reply(['met']), score: 10 }).success).toBe(false);
+  it('drops extra keys, so a score from the model has no effect', () => {
+    const r = reply(['missing', 'missing', 'missing', 'missing']);
+    const raw = { ...r, score: 10, criteria: r.criteria.map((c) => ({ ...c, verdict_note: '' })) };
+    const parsed = AiGradeReply.parse(raw);
+    expect(parsed).toEqual(r);
+    expect(gradeFromReply(parsed, rubric)!.score).toBe(0);
   });
 
-  it('is strict about verdicts and fields', () => {
+  it('is strict about verdicts and the fields it needs', () => {
     const r = reply(['met']);
     expect(AiGradeReply.safeParse(r).success).toBe(true);
     expect(AiGradeReply.safeParse({ ...r, criteria: [{ index: 1, verdict: 'excellent', note: 'x' }] }).success).toBe(false);
     expect(AiGradeReply.safeParse({ ...r, criteria: [{ index: 1, verdict: 'met', note: ' ' }] }).success).toBe(false);
-    expect(AiGradeReply.safeParse({ ...r, criteria: [{ index: 1, verdict: 'met', note: 'x', bonus: 1 }] }).success).toBe(false);
     expect(AiGradeReply.safeParse({ ...r, criteria: [] }).success).toBe(false);
     const { onTopic: _drop, ...rest } = r;
     expect(AiGradeReply.safeParse(rest).success).toBe(false);

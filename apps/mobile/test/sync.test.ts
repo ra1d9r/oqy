@@ -222,7 +222,7 @@ describe('syncNow sends only what is needed', () => {
 
   it('a grade whose reply was lost arrives with the next sync', async () => {
     const { store } = await studentWithDiagnostic();
-    const ai = new MockAiClient([new Error('busy'), replyWithScore(8)]);
+    const ai = new MockAiClient([new Error('busy'), new Error('busy'), replyWithScore(8)]);
     const server = recording(ai);
     await syncNow(store, server.opts);
     const pack = (await store.loadPack())!;
@@ -238,7 +238,7 @@ describe('syncNow sends only what is needed', () => {
     // Graded: not sent any more.
     await syncNow(store, server.opts);
     expect(server.requests.at(-1)!.log).toEqual([]);
-    expect(ai.calls).toHaveLength(2);
+    expect(ai.calls).toHaveLength(3);
   });
 
   it('after a server reset the whole log goes once, and the diagnostic survives', async () => {
