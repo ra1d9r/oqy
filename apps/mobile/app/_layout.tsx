@@ -5,7 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { registerOffline } from '../src/pwa/offlineReady';
 import { AppStateProvider } from '../src/state/AppState';
 import { deviceStore } from '../src/storage/device';
-import { colors } from '../src/ui/kit';
+import { colors } from '../src/ui/theme';
 
 /**
  * expo-router: file-based routes that work the same on Android and in the

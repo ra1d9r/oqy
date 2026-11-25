@@ -160,12 +160,12 @@ export function ResultView({ task, result, t }: { task: Task; result: ShownResul
 
 const styles = StyleSheet.create({
   meta: { marginBottom: space.md },
-  format: { fontSize: 15, fontWeight: '700', color: colors.primary, textTransform: 'uppercase', letterSpacing: 0.6 },
+  format: { fontSize: 15, fontWeight: '700', color: colors.primary, },
   skills: { fontSize: 15, color: colors.muted, marginTop: 2 },
   question: { fontSize: 19, lineHeight: 26, fontWeight: '700', color: colors.text, marginBottom: space.md },
   input: {
     minHeight: 160,
-    borderRadius: 12,
+    borderRadius: 8,
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.surface,

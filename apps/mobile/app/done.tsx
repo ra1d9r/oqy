@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { Redirect, router } from 'expo-router';
 import { useApp } from '../src/state/AppState';
-import { Body, Button, Card, Gap, Notice, Screen, Title } from '../src/ui/kit';
+import { Body, Button, Card, Gap, Loading, Notice, Screen, Title } from '../src/ui/kit';
+import { goHome } from '../src/ui/nav';
 
 /** The pack on the phone is fully answered and there is no network yet. */
 export default function Done() {
-  const { user, pack, t } = useApp();
+  const { ready, user, pack, t } = useApp();
   const [waiting, setWaiting] = useState(false);
+  if (!ready) return <Loading />;
   if (!user) return <Redirect href="/onboarding" />;
 
   return (
-    <Screen footer={<Button kind="ghost" title={t('common.toToday')} onPress={() => router.replace('/today')} />}>
+    <Screen footer={<Button kind="ghost" title={t('common.toToday')} onPress={goHome} />}>
       <Title>{t('done.title')}</Title>
       <Body muted>{t('done.body')}</Body>
       <Gap />
@@ -19,7 +21,7 @@ export default function Done() {
         <Body muted>{t('done.replayNote')}</Body>
       </Card>
       <Card>
-        <Button kind="secondary" title={t('done.materials')} onPress={() => router.push('/materials')} />
+        <Button kind="secondary" title={t('done.materials')} onPress={() => router.dismissTo('/learning')} />
       </Card>
       <Card>
         <Button kind="secondary" title={t('done.wait')} onPress={() => setWaiting(true)} />

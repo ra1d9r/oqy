@@ -1,7 +1,7 @@
 import { Redirect, router } from 'expo-router';
 import { DIAGNOSTIC } from '../src/content/bundled';
 import { useApp } from '../src/state/AppState';
-import { Body, Button, Card, Gap, Screen, Title } from '../src/ui/kit';
+import { Body, Button, Card, Gap, Loading, Screen, Title } from '../src/ui/kit';
 
 /**
  * Starting diagnostic: the bundled fixed pack. Its answers set the initial
@@ -9,20 +9,20 @@ import { Body, Button, Card, Gap, Screen, Title } from '../src/ui/kit';
  * the same pack as the first lesson.
  */
 export default function Diagnostic() {
-  const { user, t, updateUser } = useApp();
+  const { ready, user, t, updateUser } = useApp();
+  if (!ready) return <Loading />;
   if (!user) return <Redirect href="/onboarding" />;
+  if (user.diagnostic !== 'pending') return <Redirect href="/" />;
 
-  const skip = async () => {
-    await updateUser({ diagnostic: 'skipped' });
-    router.replace('/today');
-  };
+  // The redirect above takes the student on.
+  const skip = () => updateUser({ diagnostic: 'skipped' });
 
   return (
     <Screen
       footer={
         <>
           <Button title={t('diagnostic.start')} onPress={() => router.push('/session?mode=diagnostic')} />
-          <Button title={t('diagnostic.skip')} kind="ghost" onPress={skip} />
+          <Button title={t('diagnostic.skip')} kind="ghost" onPress={() => void skip()} />
         </>
       }
     >

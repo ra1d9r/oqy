@@ -9,7 +9,7 @@ export default function Html({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
-        <meta name="theme-color" content="#F5F4EF" />
+        <meta name="theme-color" content="#FBFAF9" />
         <meta name="description" content="Функциональная грамотность для 7–9 классов. Работает без интернета." />
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="icon" href="/icons/icon-192.png" />

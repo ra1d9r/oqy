@@ -25,10 +25,29 @@
   "diagnostic.doneTitle": "Проверка пройдена",
   "diagnostic.doneBody": "Теперь на главном экране видно, над чем стоит поработать.",
 
+  "tabs.panel": "Панель",
+  "tabs.learning": "Обучение",
+  "tabs.zhumbak": "Жумбактар",
+  "tabs.progress": "Прогресс",
+
+  "panel.weakEmpty": "Реши несколько заданий, и здесь появится, над чем поработать.",
+  "panel.allReviews": "Все разборы",
+
+  "progress.lowData": "мало данных",
+  "progress.noData": "нет данных",
+  "progress.historyTitle": "История разборов ИИ",
+  "progress.historyEmpty": "Здесь появятся разборы твоих открытых ответов.",
+
+  "zhumbak.introTitle": "Загадки-расследования",
+  "zhumbak.intro": "Прочитай рассказ, найди, что в нём не сходится, и объясни почему. Ответ проверит ИИ, когда появится сеть.",
+  "zhumbak.inPack": "Среди заданий на телефоне есть жумбак.",
+  "zhumbak.none": "Новый жумбак придёт, когда решишь текущие задания и синхронизируешься.",
+
   "today.greeting": "Привет, {name}!",
   "today.weakTitle": "Над чем поработать",
   "today.start": "Начать занятие",
   "today.continue": "Продолжить занятие",
+  "today.whatNext": "Что дальше",
   "today.packTitle": "Задания на телефоне",
   "today.packStatus": "Решено {answered} из {total}",
   "today.packDone": "Все задания пакета решены",

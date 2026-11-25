@@ -1,31 +1,13 @@
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-/**
- * Small UI kit. Light theme only, system fonts, large touch targets
- * (>= 52 px), no animations: it has to stay smooth on cheap phones.
- */
-export const colors = {
-  bg: '#F5F4EF',
-  surface: '#FFFFFF',
-  text: '#1D1C1A',
-  muted: '#5C5850',
-  border: '#DEDAD0',
-  primary: '#1E5D55',
-  primaryPressed: '#174943',
-  onPrimary: '#FFFFFF',
-  primarySoft: '#E2EEEB',
-  good: '#2B7349',
-  goodSoft: '#E3F1E8',
-  warn: '#8A5A12',
-  warnSoft: '#F7EEDC',
-  info: '#3B4A6B',
-  infoSoft: '#E9EDF5',
-  track: '#E7E3DA',
-} as const;
+import { Icon } from './Icon';
+import type { IconName } from './icons';
+import { COLUMN_WIDTH, colors, space } from './theme';
 
-export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
+/** Small UI kit: large touch targets (>= 48 px), no animations, so it stays smooth on cheap phones. */
+export { colors, space };
 
 export function Screen({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
   return (
@@ -39,6 +21,15 @@ export function Screen({ children, footer }: { children: ReactNode; footer?: Rea
         </View>
       ) : null}
     </SafeAreaView>
+  );
+}
+
+/** Shown until the device storage is read: redirecting earlier would send a registered student to registration. */
+export function Loading() {
+  return (
+    <View style={styles.loading}>
+      <ActivityIndicator color={colors.primary} size="large" />
+    </View>
   );
 }
 
@@ -56,6 +47,23 @@ export function Heading({ children }: { children: ReactNode }) {
       {children}
     </Text>
   );
+}
+
+/** Card title with its icon. */
+export function CardHeader({ icon, title }: { icon: IconName; title: string }) {
+  return (
+    <View style={styles.cardHeader}>
+      <Icon name={icon} color={colors.navy} />
+      <Text style={[styles.heading, styles.cardHeaderText]} accessibilityRole="header">
+        {title}
+      </Text>
+    </View>
+  );
+}
+
+/** Small caption above or beside a value. */
+export function Kicker({ children }: { children: ReactNode }) {
+  return <Text style={styles.kicker}>{children}</Text>;
 }
 
 export function Body({ children, muted, style }: { children: ReactNode; muted?: boolean; style?: object }) {
@@ -88,7 +96,7 @@ export function Button({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
+      aria-disabled={!!disabled}
       style={({ pressed }) => [
         styles.button,
         kind === 'primary' && { backgroundColor: pressed ? colors.primaryPressed : colors.primary },
@@ -124,7 +132,8 @@ export function Choice({
       onPress={onPress}
       disabled={disabled || !onPress}
       accessibilityRole="radio"
-      accessibilityState={{ selected: !!selected, disabled: !!disabled }}
+      aria-checked={!!selected}
+      aria-disabled={!!disabled}
       style={[styles.choice, selected && styles.choiceSelected, toneStyle]}
     >
       <View style={[styles.marker, selected && styles.markerSelected]}>
@@ -140,7 +149,7 @@ export function Pill({ text, onPress, selected }: { text: string; onPress: () =>
     <Pressable
       onPress={onPress}
       accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      aria-checked={selected}
       style={[styles.pill, selected && styles.pillSelected]}
     >
       <Text style={[styles.pillText, selected && { color: colors.onPrimary }]}>{text}</Text>
@@ -148,11 +157,11 @@ export function Pill({ text, onPress, selected }: { text: string; onPress: () =>
   );
 }
 
-export function ProgressBar({ value }: { value: number }) {
+export function ProgressBar({ value, tone = 'primary' }: { value: number; tone?: 'primary' | 'teal' }) {
   const pct = Math.max(0, Math.min(100, value));
   return (
-    <View style={styles.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: pct }}>
-      <View style={[styles.fill, { width: `${pct}%` }]} />
+    <View style={styles.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}>
+      <View style={[styles.fill, { width: `${pct}%`, backgroundColor: colors[tone] }]} />
     </View>
   );
 }
@@ -167,7 +176,7 @@ export function Notice({ text, tone = 'info' }: { text: string; tone?: 'info' | 
   );
 }
 
-const AVATAR_COLORS = ['#1E5D55', '#3B4A6B', '#7A4E2D', '#5B4B7A', '#2E6B7A', '#6B5B2E'];
+const AVATAR_COLORS = ['#274779', '#0057D9', '#2F6F75', '#5B4B7A', '#A33E00', '#3B4A6B'];
 
 /** Initials on a colour picked from the student id: no photos, no network. */
 export function Avatar({ name, seed, size = 56 }: { name: string; seed: string; size?: number }) {
@@ -192,8 +201,9 @@ export const Gap = ({ size = space.lg }: { size?: number }) => <View style={{ he
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
   scroll: { paddingHorizontal: space.lg + 4, paddingVertical: space.xl },
-  column: { width: '100%', maxWidth: 640, alignSelf: 'center' },
+  column: { width: '100%', maxWidth: COLUMN_WIDTH, alignSelf: 'center' },
   footer: {
     paddingHorizontal: space.lg + 4,
     paddingVertical: space.md,
@@ -203,20 +213,23 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 26, lineHeight: 32, fontWeight: '700', color: colors.text, marginBottom: space.sm },
   heading: { fontSize: 19, lineHeight: 25, fontWeight: '700', color: colors.text, marginBottom: space.sm },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.md },
+  cardHeaderText: { flex: 1, marginBottom: 0 },
+  kicker: { fontSize: 13, lineHeight: 18, fontWeight: '700', color: colors.muted },
   body: { fontSize: 17, lineHeight: 25, color: colors.text },
   muted: { color: colors.muted },
   label: { fontSize: 15, fontWeight: '600', color: colors.muted, marginBottom: space.sm, letterSpacing: 0.2 },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: 8,
     padding: space.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: colors.border,
     marginBottom: space.lg,
   },
   button: {
     minHeight: 54,
-    borderRadius: 12,
+    borderRadius: 8,
     paddingHorizontal: space.lg,
     alignItems: 'center',
     justifyContent: 'center',
@@ -233,7 +246,7 @@ const styles = StyleSheet.create({
     minHeight: 56,
     paddingVertical: space.md,
     paddingHorizontal: space.md,
-    borderRadius: 12,
+    borderRadius: 8,
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -267,9 +280,9 @@ const styles = StyleSheet.create({
   },
   pillSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   pillText: { fontSize: 17, fontWeight: '600', color: colors.text },
-  track: { height: 10, borderRadius: 5, backgroundColor: colors.track, overflow: 'hidden' },
-  fill: { height: 10, borderRadius: 5, backgroundColor: colors.primary },
-  notice: { borderRadius: 12, padding: space.md, marginVertical: space.sm },
+  track: { height: 8, borderRadius: 4, backgroundColor: colors.track, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4 },
+  notice: { borderRadius: 8, padding: space.md, marginVertical: space.sm },
   noticeText: { fontSize: 16, lineHeight: 23 },
   avatar: { alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#FFFFFF', fontWeight: '700' },

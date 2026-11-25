@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { nextTaskInPack, packScoreOf, type Pack, type Task } from '@orleu/core';
 import { answerFor, checkPractice, remainingTasks, shuffled, type Selection } from '../src/logic/session';
 import { useApp } from '../src/state/AppState';
-import { Body, Button, Card, Gap, Screen, Title, colors, space } from '../src/ui/kit';
+import { Body, Button, Card, Gap, Loading, Screen, Title, colors, space } from '../src/ui/kit';
+import { goHome } from '../src/ui/nav';
 import { ResultView, TaskView, type ShownResult } from '../src/ui/TaskView';
 
 type Mode = 'lesson' | 'diagnostic' | 'practice';
@@ -66,15 +67,9 @@ export default function Session() {
   }, [mode, pack, log, synced, done, current, lessonLength]);
 
   if (ready && !user) return <Redirect href="/onboarding" />;
-  if (ready && !pack) return <Redirect href="/today" />;
+  if (ready && !pack) return <Redirect href="/" />;
   const loading = mode === 'lesson' ? !current && !lessonOver : !queue;
-  if (loading || !pack) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.primary} size="large" />
-      </View>
-    );
-  }
+  if (loading || !pack) return <Loading />;
   if (mode === 'lesson' ? lessonOver && done.length === 0 : queue!.length === 0) return <Redirect href="/done" />;
 
   const task = mode === 'lesson' ? current?.task : queue![index];
@@ -156,7 +151,7 @@ export default function Session() {
     const title =
       mode === 'diagnostic' ? t('diagnostic.doneTitle') : mode === 'practice' ? t('session.practiceFinished') : t('session.finished');
     return (
-      <Screen footer={<Button title={t('common.toToday')} onPress={() => router.replace('/today')} />}>
+      <Screen footer={<Button title={t('common.toToday')} onPress={goHome} />}>
         <Title>{title}</Title>
         <Gap />
         <Card>
@@ -191,13 +186,12 @@ export default function Session() {
       <TaskView key={`${task.id}-${mode === 'lesson' ? done.length : index}`} task={task} t={t} lang={lang} selection={selection} onSelect={setSelection} revealed={!!shown} />
       {shown && <ResultView task={task} result={shown} t={t} />}
       <Gap size={space.lg} />
-      {!shown && <Button kind="ghost" title={t('common.toToday')} onPress={() => router.replace('/today')} />}
+      {!shown && <Button kind="ghost" title={t('common.toToday')} onPress={goHome} />}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   mode: { fontSize: 20, fontWeight: '700', color: colors.text },
   counter: { fontSize: 16, color: colors.muted },

@@ -25,10 +25,29 @@
   "diagnostic.doneTitle": "Тексеру аяқталды",
   "diagnostic.doneBody": "Енді басты бетте неге көңіл бөлу керегі көрінеді.",
 
+  "tabs.panel": "Басты бет",
+  "tabs.learning": "Оқу",
+  "tabs.zhumbak": "Жұмбақтар",
+  "tabs.progress": "Нәтиже",
+
+  "panel.weakEmpty": "Бірнеше тапсырма шеш, сонда мұнда неге көңіл бөлу керегі шығады.",
+  "panel.allReviews": "Барлық талдау",
+
+  "progress.lowData": "дерек аз",
+  "progress.noData": "дерек жоқ",
+  "progress.historyTitle": "ЖИ талдауларының тарихы",
+  "progress.historyEmpty": "Мұнда ашық жауаптарыңның талдаулары шығады.",
+
+  "zhumbak.introTitle": "Жұмбақ-тергеулер",
+  "zhumbak.intro": "Әңгімені оқы, онда не сәйкес келмейтінін тап және себебін түсіндір. Желі пайда болғанда жауапты ЖИ тексереді.",
+  "zhumbak.inPack": "Телефондағы тапсырмалардың ішінде жұмбақ бар.",
+  "zhumbak.none": "Жаңа жұмбақ қазіргі тапсырмаларды шешіп, синхрондаған соң келеді.",
+
   "today.greeting": "Сәлем, {name}!",
   "today.weakTitle": "Неге көңіл бөлу керек",
   "today.start": "Сабақты бастау",
   "today.continue": "Сабақты жалғастыру",
+  "today.whatNext": "Әрі қарай не істейміз",
   "today.packTitle": "Телефондағы тапсырмалар",
   "today.packStatus": "{total} тапсырманың {answered} шешілді",
   "today.packDone": "Пакеттің барлық тапсырмасы шешілді",
