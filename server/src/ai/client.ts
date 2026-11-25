@@ -9,7 +9,8 @@ export interface ChatMessage {
  * work when `signal` is aborted.
  */
 export interface AiClient {
-  complete(messages: readonly ChatMessage[], opts: { signal: AbortSignal }): Promise<string>;
+  /** maxTokens: reply length limit; short by default (grades and choices), longer for content generation. */
+  complete(messages: readonly ChatMessage[], opts: { signal: AbortSignal; maxTokens?: number }): Promise<string>;
 }
 
 type Reply = string | Error | ((messages: readonly ChatMessage[]) => string | Promise<string>);
@@ -23,7 +24,7 @@ export class MockAiClient implements AiClient {
     this.replies = [...replies];
   }
 
-  async complete(messages: readonly ChatMessage[], opts: { signal: AbortSignal }): Promise<string> {
+  async complete(messages: readonly ChatMessage[], opts: { signal: AbortSignal; maxTokens?: number }): Promise<string> {
     this.calls.push([...messages]);
     const next = this.replies.shift();
     if (next === undefined) {

@@ -23,7 +23,7 @@ export class DeepSeekClient implements AiClient {
     if (!apiKey) throw new Error('DEEPSEEK_API_KEY is empty');
   }
 
-  async complete(messages: readonly ChatMessage[], opts: { signal: AbortSignal }): Promise<string> {
+  async complete(messages: readonly ChatMessage[], opts: { signal: AbortSignal; maxTokens?: number }): Promise<string> {
     const res = await fetch(`${this.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
       method: 'POST',
       signal: opts.signal,
@@ -35,7 +35,7 @@ export class DeepSeekClient implements AiClient {
         model: DEEPSEEK_MODEL,
         messages,
         temperature: 0,
-        max_tokens: 400,
+        max_tokens: opts.maxTokens ?? 400,
         response_format: { type: 'json_object' },
       }),
     });

@@ -46,3 +46,6 @@ yarn-error.log*
 
 # Локальные данные сервера (JSON-хранилище)
 server/data/
+
+# Черновики заданий от ИИ (content:generate), до проверки человеком
+content/drafts/
