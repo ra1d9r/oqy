@@ -59,9 +59,9 @@ export function parseGrade(raw: string): { ok: true; grade: AiGrade } | { ok: fa
   return parsed.success ? { ok: true, grade: parsed.data } : { ok: false, reason: 'invalid_schema' };
 }
 
-class TimeoutError extends Error {}
+export class TimeoutError extends Error {}
 
-async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+export async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {

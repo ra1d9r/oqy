@@ -41,6 +41,8 @@ export interface Storage {
   getAnswered(studentId: string): Promise<{ packId: string; taskId: string }[]>;
   /** Open answers of this student still waiting for an AI grade, oldest first. */
   getPendingOpen(studentId: string): Promise<ProcessedEntry[]>;
+  /** The student's latest processed answers, newest first (for the AI pack choice). */
+  getRecent(studentId: string, limit: number): Promise<ProcessedEntry[]>;
   /** Saves the commit. Entries are keyed by UUID, so re-saving an entry updates its review. */
   commitSync(commit: SyncCommit): Promise<void>;
 }
@@ -111,6 +113,14 @@ export class MemoryStorage implements Storage {
     return Object.values(this.data.processed)
       .filter((p) => p.studentId === studentId && p.kind === 'open' && p.review?.status === 'pending')
       .sort((a, b) => Date.parse(a.entry.answeredAt) - Date.parse(b.entry.answeredAt))
+      .map(clone);
+  }
+
+  async getRecent(studentId: string, limit: number) {
+    return Object.values(this.data.processed)
+      .filter((p) => p.studentId === studentId)
+      .sort((a, b) => Date.parse(b.entry.answeredAt) - Date.parse(a.entry.answeredAt))
+      .slice(0, limit)
       .map(clone);
   }
 

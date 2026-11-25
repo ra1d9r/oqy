@@ -162,6 +162,10 @@ export const Pack = z.strictObject({
   createdAt: IsoDateTime,
   profileVersion: z.number().int().nonnegative(),
   tasks: z.array(Task),
+  /** Who chose the new tasks: the AI (checked by code) or code alone. */
+  selectedBy: z.enum(['ai', 'code']).optional(),
+  /** Short note from the AI for the student: why these tasks. No levels or numbers. */
+  rationale: z.string().min(1).max(300).optional(),
 });
 export type Pack = z.infer<typeof Pack>;
 
@@ -247,6 +251,16 @@ export const AiGrade = z.strictObject({
   feedback: z.string().min(1).max(1000),
 });
 export type AiGrade = z.infer<typeof AiGrade>;
+
+/**
+ * The AI's choice for the next pack: ids from the candidates code offered,
+ * plus a short note for the student. Code checks every id before use.
+ */
+export const AiPackChoice = z.strictObject({
+  taskIds: z.array(Id).max(20),
+  rationale: z.string().min(1).max(300),
+});
+export type AiPackChoice = z.infer<typeof AiPackChoice>;
 
 // ---------------------------------------------------------------------------
 // Sync

@@ -4,6 +4,8 @@ import {
   applyAnswerToProfile,
   buildPack,
   checkClosedAnswer,
+  mergePackChoice,
+  packCandidates,
   createProfile,
   isClosedTask,
   newId as defaultNewId,
@@ -17,6 +19,7 @@ import {
   type Task,
 } from '@orleu/core';
 import type { AiClient } from './ai/client';
+import { AI_CHOICE_TIMEOUT_MS, RECENT_ANSWERS, chooseTasks, safeRationale } from './ai/choose';
 import { AI_MAX_SCORE, gradeOpenAnswer } from './ai/grade';
 import type { ProcessedEntry, Storage } from './storage';
 
@@ -39,6 +42,11 @@ export interface SyncAiDeps {
   retries?: number;
   /** Called when the AI could not grade an entry (it stays pending). */
   onFailed?: (entryId: string, reason: string) => void;
+  /** Let the AI choose the new tasks of a pack (default true). */
+  choosePack?: boolean;
+  choiceTimeoutMs?: number;
+  /** Called when the AI choice failed or was unusable; the code pack is used. */
+  onChoiceFailed?: (reason: string) => void;
 }
 
 export interface SyncDeps {
@@ -58,6 +66,8 @@ export interface SyncDeps {
    * not a fake grade.
    */
   ai?: SyncAiDeps;
+  /** Randomness for task selection, in [0, 1). Omit for deterministic packs (tests). */
+  random?: () => number;
 }
 
 /** One sync at a time per student, so two parallel requests cannot double-apply. */
@@ -88,7 +98,9 @@ async function withStudentLock<T>(studentId: string, fn: () => Promise<T>): Prom
  *    per-sync limit. A valid AiGrade marks the review `checked` and is
  *    applied to the profile as score/10; anything else leaves it `pending`.
  * 5. If new entries were accepted: bump the profile version once and build a
- *    new pack. If only old answers got graded: bump the version and keep the
+ *    new pack: unanswered tasks of the current pack first, then the free
+ *    slots chosen by the AI from candidates code narrowed down (mergePackChoice
+ *    checks every id), or by code alone if the AI is off or fails. If only old answers got graded: bump the version and keep the
  *    current pack (the student may be in the middle of it). Otherwise return
  *    everything unchanged.
  */
@@ -214,26 +226,58 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
   const reported = request.currentPackId ? await getPack(request.currentPackId) : null;
   const current = reported?.studentId === studentId ? reported : await storage.getLatestPack(studentId);
   const keep = current ? current.tasks.filter((t) => !answeredTaskIds.has(t.id)) : [];
-  const nextPack = () =>
-    buildPack(profile, pool, deps.packSize ?? DEFAULT_PACK_SIZE, { now, id: newId(), exclude: answeredTaskIds, keep });
+  const nextPack = async (): Promise<Pack> => {
+    const n = deps.packSize ?? DEFAULT_PACK_SIZE;
+    const selection = { now, exclude: answeredTaskIds, keep, ...(deps.random ? { random: deps.random } : {}) };
+    const fallback: Pack = { ...buildPack(profile, pool, n, { ...selection, id: newId() }), selectedBy: 'code' };
+    const ai = deps.ai;
+    const free = n - keep.length;
+    if (!ai || ai.choosePack === false || free <= 0) return fallback;
+
+    const candidates = packCandidates(profile, pool, selection);
+    // Latest answers including this sync's ones (not stored yet), newest first.
+    const byEntry = new Map((await storage.getRecent(studentId, RECENT_ANSWERS)).map((p) => [p.entry.id, p]));
+    for (const p of [...newlyProcessed, ...regraded]) byEntry.set(p.entry.id, p);
+    const recent = [...byEntry.values()]
+      .sort((a, b) => Date.parse(b.entry.answeredAt) - Date.parse(a.entry.answeredAt))
+      .slice(0, RECENT_ANSWERS);
+
+    const lang = (keep[0] ?? fallback.tasks[0])?.lang ?? 'ru';
+    const outcome = await chooseTasks(
+      { lang, freeSlots: free, profile, skills, recent, kept: keep, candidates, pool, suggested: fallback.tasks.slice(keep.length), now },
+      ai.client,
+      { timeoutMs: ai.choiceTimeoutMs ?? AI_CHOICE_TIMEOUT_MS },
+    );
+    if (!outcome.ok) {
+      ai.onChoiceFailed?.(outcome.reason);
+      return fallback;
+    }
+    const merged = mergePackChoice({ fallback, keep, candidates, chosenIds: outcome.choice.taskIds, n });
+    if (merged.accepted.length === 0) {
+      ai.onChoiceFailed?.('no valid ids');
+      return fallback;
+    }
+    const rationale = safeRationale(outcome.choice.rationale);
+    return { ...fallback, tasks: merged.tasks, selectedBy: 'ai', ...(rationale ? { rationale } : {}) };
+  };
 
   let pack: Pack | null;
   if (newlyProcessed.length > 0) {
     profile = { ...profile, version: profile.version + 1, updatedAt: now.toISOString() };
-    pack = nextPack();
+    pack = await nextPack();
     await storage.commitSync({ profile, entries: [...newlyProcessed, ...regraded], pack });
   } else if (regraded.length > 0) {
     profile = { ...profile, version: profile.version + 1, updatedAt: now.toISOString() };
     await storage.commitSync({ profile, entries: regraded, pack: null });
     pack = await storage.getLatestPack(studentId);
     if (!pack) {
-      pack = nextPack();
+      pack = await nextPack();
       await storage.commitSync({ profile, entries: [], pack });
     }
   } else {
     pack = await storage.getLatestPack(studentId);
     if (!pack) {
-      pack = nextPack();
+      pack = await nextPack();
       await storage.commitSync({ profile, entries: [], pack });
     }
   }

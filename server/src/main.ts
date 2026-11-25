@@ -15,7 +15,11 @@ const storage = new JsonFileStorage(fileURLToPath(new URL('../data/db.json', imp
 // it must never grade real students.
 const aiClient = createAiClientFromEnv();
 const ai = aiClient.real
-  ? { client: aiClient.client, onFailed: (id: string, reason: string) => console.warn(`AI could not grade ${id}: ${reason}`) }
+  ? {
+      client: aiClient.client,
+      onFailed: (id: string, reason: string) => console.warn(`AI could not grade ${id}: ${reason}`),
+      onChoiceFailed: (reason: string) => console.warn(`AI pack choice not used (${reason}), code pack instead`),
+    }
   : undefined;
 const app = createApp({
   storage,
@@ -24,10 +28,11 @@ const app = createApp({
   fixedPacks: content.fixedPacks,
   onRejected: (entry, reason) => console.warn(`rejected entry ${entry.id}: ${reason}`),
   ai,
+  random: Math.random,
 });
 
 const port = Number(process.env.PORT) || 8787;
 serve({ fetch: app.fetch, port }, (info) => {
   console.log(`Server on http://localhost:${info.port} (${content.tasks.length} tasks, ${content.skills.length} skills)`);
-  console.log(ai ? 'AI grading: DeepSeek' : 'AI grading: off (no DEEPSEEK_API_KEY), open answers stay pending');
+  console.log(ai ? 'AI: DeepSeek grades open answers and chooses pack tasks' : 'AI: off (no DEEPSEEK_API_KEY): open answers stay pending, packs are chosen by code');
 });

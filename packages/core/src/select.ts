@@ -9,10 +9,21 @@ import { newId } from './ids';
  */
 export const TARGET_OFFSET = 0.1;
 
+/**
+ * With a random source, a skill picks at random among the tasks whose
+ * difficulty is within JITTER of the best fit, so students with the same
+ * profile do not all get the same set. Without one, the pick is deterministic.
+ */
+export const JITTER = 0.1;
+
+const targetFor = (skill: SkillState) => Math.max(0, Math.min(1, skill.mastery - TARGET_OFFSET));
+
 export interface SelectOptions {
   now?: Date;
   /** Task ids the student already answered. Used only if the pool runs out. */
   exclude?: ReadonlySet<string>;
+  /** Returns a number in [0, 1). Omit for deterministic picks (tests, demo). */
+  random?: () => number;
 }
 
 /**
@@ -21,7 +32,8 @@ export interface SelectOptions {
  * 1. Skills are ordered: due for review first, then weakest mastery first,
  *    then by id (deterministic).
  * 2. Round-robin over that order: each skill takes the unused task that
- *    trains it with difficulty closest to its target.
+ *    trains it with difficulty closest to its target (with `random`: any
+ *    task within JITTER of that closest one).
  * 3. Tasks in `exclude` are used only when fresh tasks run out.
  */
 export function selectNextTasks(
@@ -54,7 +66,7 @@ export function selectNextTasks(
       progress = false;
       for (const skill of skills) {
         if (chosen.length >= n) break;
-        const target = Math.max(0, Math.min(1, skill.mastery - TARGET_OFFSET));
+        const target = targetFor(skill);
         let best: Task | undefined;
         for (const task of pool) {
           if (used.has(task.id) || !allowed(task) || !task.skillIds.includes(skill.skillId)) continue;
@@ -65,6 +77,19 @@ export function selectNextTasks(
           ) {
             best = task;
           }
+        }
+        if (best && opts.random) {
+          const bestGap = Math.abs(best.difficulty - target);
+          const near = pool
+            .filter(
+              (t) =>
+                !used.has(t.id) &&
+                allowed(t) &&
+                t.skillIds.includes(skill.skillId) &&
+                Math.abs(t.difficulty - target) <= bestGap + JITTER,
+            )
+            .sort((a, b) => (a.id < b.id ? -1 : 1));
+          best = near[Math.min(near.length - 1, Math.floor(opts.random() * near.length))] ?? best;
         }
         if (best) {
           chosen.push(best);
@@ -149,4 +174,129 @@ export function buildPack(profile: Profile, pool: readonly Task[], n: number, op
     profileVersion: profile.version,
     tasks: [...keep, ...picked],
   };
+}
+
+// ---------------------------------------------------------------------------
+// AI choice of the next pack (the AI picks ids, code checks and applies)
+// ---------------------------------------------------------------------------
+
+export interface CandidateOptions extends SelectOptions {
+  /** Tasks that stay in the pack anyway; never offered as candidates. */
+  keep?: readonly Task[];
+  /** Closed candidates per skill, closest to its target first. */
+  perSkill?: number;
+  /** Open candidates in total. */
+  openCount?: number;
+}
+
+/**
+ * Narrows the pool to what the AI may choose from: for each skill the
+ * fresh closed tasks closest to its target, plus the fresh open tasks closest
+ * to the student's level. Answered tasks are not offered. With `random` the
+ * list is shuffled, so the AI does not just take the first ids.
+ */
+export function packCandidates(profile: Profile, pool: readonly Task[], opts: CandidateOptions = {}): Task[] {
+  const now = opts.now ?? new Date();
+  const exclude = opts.exclude ?? new Set<string>();
+  const kept = new Set((opts.keep ?? []).map((t) => t.id));
+  const fresh = pool.filter((t) => !exclude.has(t.id) && !kept.has(t.id));
+  const skillIds = new Set<string>(profile.skills.map((s) => s.skillId));
+  for (const t of fresh) for (const id of t.skillIds) skillIds.add(id);
+
+  const byGap = (target: number) => (a: Task, b: Task) =>
+    Math.abs(a.difficulty - target) - Math.abs(b.difficulty - target) || (a.id < b.id ? -1 : 1);
+
+  const out = new Map<string, Task>();
+  for (const skillId of [...skillIds].sort()) {
+    const target = targetFor(getSkillState(profile, skillId, now));
+    fresh
+      .filter((t) => isClosedTask(t) && t.skillIds.includes(skillId))
+      .sort(byGap(target))
+      .slice(0, opts.perSkill ?? 4)
+      .forEach((t) => out.set(t.id, t));
+  }
+  const openTarget = (t: Task) =>
+    t.skillIds.reduce((sum, id) => sum + targetFor(getSkillState(profile, id, now)), 0) / t.skillIds.length;
+  fresh
+    .filter((t) => !isClosedTask(t))
+    .sort((a, b) => Math.abs(a.difficulty - openTarget(a)) - Math.abs(b.difficulty - openTarget(b)) || (a.id < b.id ? -1 : 1))
+    .slice(0, opts.openCount ?? 3)
+    .forEach((t) => out.set(t.id, t));
+
+  const list = [...out.values()];
+  if (opts.random) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(opts.random() * (i + 1));
+      [list[i], list[j]] = [list[j]!, list[i]!];
+    }
+  }
+  return list;
+}
+
+export interface PackChoiceInput {
+  /** The pack code built on its own (kept tasks first). Used to fill gaps. */
+  fallback: Pack;
+  keep: readonly Task[];
+  candidates: readonly Task[];
+  /** Ids the AI returned, in its order. */
+  chosenIds: readonly string[];
+  n: number;
+  ensureOpen?: boolean;
+}
+
+export interface PackChoiceResult {
+  tasks: Task[];
+  /** Ids from the AI that were used. */
+  accepted: string[];
+  /** Ids from the AI that were dropped: not a candidate, a repeat, a second open task, or over the limit. */
+  rejected: string[];
+}
+
+/**
+ * Applies the AI's choice under code rules:
+ * kept tasks first; then the AI's ids that are candidates, without repeats,
+ * at most one open task in the whole pack, up to the free slots; if the pack
+ * still has no open task and the fallback has one, it takes the last slot;
+ * free slots left are filled from the fallback, after the AI's picks (the
+ * AI's order is kept). The AI can only pick and order candidates, never add
+ * a task that code did not offer.
+ */
+export function mergePackChoice(input: PackChoiceInput): PackChoiceResult {
+  const free = Math.max(0, input.n - input.keep.length);
+  const byId = new Map(input.candidates.map((t) => [t.id, t]));
+  const taken = new Set(input.keep.map((t) => t.id));
+  let openCount = input.keep.filter((t) => !isClosedTask(t)).length;
+  const picked: Task[] = [];
+  const accepted: string[] = [];
+  const rejected: string[] = [];
+
+  for (const id of input.chosenIds) {
+    const task = byId.get(id);
+    const isOpen = task ? !isClosedTask(task) : false;
+    if (!task || taken.has(id) || picked.length >= free || (isOpen && openCount >= 1)) {
+      rejected.push(id);
+      continue;
+    }
+    taken.add(id);
+    picked.push(task);
+    accepted.push(id);
+    if (isOpen) openCount++;
+  }
+
+  const fallbackFree = input.fallback.tasks.filter((t) => !input.keep.some((k) => k.id === t.id));
+  const fallbackOpen = fallbackFree.find((t) => !isClosedTask(t) && !taken.has(t.id));
+  const addOpen = (input.ensureOpen ?? true) && openCount === 0 && fallbackOpen !== undefined;
+  // Closed tasks from the code pack fill the gaps; the open one, if needed, takes the last slot.
+  for (const t of fallbackFree) {
+    if (picked.length >= free - (addOpen ? 1 : 0)) break;
+    if (taken.has(t.id) || !isClosedTask(t)) continue;
+    picked.push(t);
+    taken.add(t.id);
+  }
+  if (addOpen && free > 0) {
+    if (picked.length >= free) picked.pop();
+    picked.push(fallbackOpen);
+  }
+
+  return { tasks: [...input.keep, ...picked], accepted, rejected };
 }

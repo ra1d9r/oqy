@@ -4,6 +4,8 @@ import {
   SM2,
   applyAnswerToProfile,
   buildPack,
+  mergePackChoice,
+  packCandidates,
   checkClosedAnswer,
   createProfile,
   expectedSuccess,
@@ -216,5 +218,80 @@ describe('buildPack: kept tasks and the open-task slot', () => {
   it('does not add a second open task when a kept one is open', () => {
     const pack = buildPack(profile, [...closed, open('z1', 0.4), open('z2', 0.5)], 4, { now: NOW, keep: [open('z1', 0.4)] });
     expect(pack.tasks.filter(isOpen).map((t) => t.id)).toEqual(['z1']);
+  });
+});
+
+describe('randomness and the AI choice of a pack', () => {
+  const mk = (id: string, skill: string, difficulty: number): Task => ({
+    ...validTasks.mcq_text,
+    id,
+    skillIds: [skill],
+    difficulty,
+  });
+  const open = (id: string, difficulty: number): Task => ({ ...validTasks.zhumbak, id, skillIds: ['A'], difficulty });
+  const closed = [mk('a1', 'A', 0.38), mk('a2', 'A', 0.4), mk('a3', 'A', 0.45), mk('a4', 'A', 0.9), mk('b1', 'B', 0.4), mk('b2', 'B', 0.42)];
+  const profile = createProfile('s', ['A', 'B'], NOW);
+  const seq = (...values: number[]) => {
+    let i = 0;
+    return () => values[i++ % values.length]!;
+  };
+
+  it('picks among near-equal tasks at random, never far ones', () => {
+    const seen = new Set<string>();
+    for (const r of [0, 0.34, 0.67, 0.99]) {
+      const [first] = selectNextTasks(profile, closed.filter((t) => t.skillIds[0] === 'A'), 1, { now: NOW, random: () => r });
+      seen.add(first!.id);
+    }
+    expect(seen).toEqual(new Set(['a1', 'a2', 'a3']));
+    expect(selectNextTasks(profile, closed, 1, { now: NOW })[0]!.id).toBe('a2'); // deterministic without random
+  });
+
+  it('offers fresh candidates per skill plus open tasks, never kept or answered ones', () => {
+    const pool = [...closed, open('z1', 0.4), open('z2', 0.9)];
+    const c = packCandidates(profile, pool, { now: NOW, exclude: new Set(['a2']), keep: [closed[0]!], perSkill: 2, openCount: 1 });
+    const ids = c.map((t) => t.id).sort();
+    expect(ids).toEqual(['a3', 'a4', 'b1', 'b2', 'z1']);
+    const shuffled = packCandidates(profile, pool, { now: NOW, random: seq(0.1, 0.9, 0.5) }).map((t) => t.id);
+    expect(new Set(shuffled)).toEqual(new Set(packCandidates(profile, pool, { now: NOW }).map((t) => t.id)));
+  });
+
+  const pool = [...closed, open('z1', 0.4), open('z2', 0.5)];
+  const keep = [closed[0]!];
+  const fallback = buildPack(profile, pool, 4, { now: NOW, id: 'p', keep });
+  const candidates = packCandidates(profile, pool, { now: NOW, keep });
+  const ids = (r: { tasks: Task[] }) => r.tasks.map((t) => t.id);
+
+  it('keeps kept tasks first and uses valid AI ids in the AI order', () => {
+    const r = mergePackChoice({ fallback, keep, candidates, chosenIds: ['b2', 'z2', 'a3'], n: 4 });
+    expect(ids(r)).toEqual(['a1', 'b2', 'z2', 'a3']);
+    expect(r.accepted).toEqual(['b2', 'z2', 'a3']);
+    expect(r.rejected).toEqual([]);
+  });
+
+  it('drops ids that are not candidates, repeats, kept tasks and a second open task', () => {
+    const r = mergePackChoice({ fallback, keep, candidates, chosenIds: ['nope', 'a1', 'b1', 'b1', 'z1', 'z2'], n: 4 });
+    expect(r.rejected).toEqual(['nope', 'a1', 'b1', 'z2']);
+    expect(ids(r).slice(0, 3)).toEqual(['a1', 'b1', 'z1']); // AI order kept, the fill goes after
+    expect(ids(r)).toHaveLength(4);
+    expect(r.tasks.filter((t) => t.format === 'zhumbak')).toHaveLength(1);
+    expect(new Set(ids(r)).size).toBe(4);
+  });
+
+  it('fills from the code pack when the AI picks too few, and adds an open task if none', () => {
+    const r = mergePackChoice({ fallback, keep, candidates, chosenIds: ['b2'], n: 4 });
+    expect(ids(r)).toHaveLength(4);
+    expect(ids(r).slice(0, 2)).toEqual(['a1', 'b2']);
+    expect(r.tasks.at(-1)!.format).toBe('zhumbak');
+  });
+
+  it('falls back to the code pack entirely on an empty or useless choice', () => {
+    expect(ids(mergePackChoice({ fallback, keep, candidates, chosenIds: [], n: 4 }))).toEqual(ids(fallback));
+    expect(ids(mergePackChoice({ fallback, keep, candidates, chosenIds: ['x', 'y'], n: 4 }))).toEqual(ids(fallback));
+  });
+
+  it('cuts the AI list at the free slots', () => {
+    const r = mergePackChoice({ fallback, keep, candidates, chosenIds: ['b1', 'b2', 'a3', 'a4', 'z1'], n: 3 });
+    expect(ids(r)).toHaveLength(3);
+    expect(r.tasks.filter((t) => t.format === 'zhumbak')).toHaveLength(1);
   });
 });
