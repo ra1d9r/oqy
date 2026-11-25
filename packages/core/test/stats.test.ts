@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ACHIEVEMENTS,
+  PERIOD_DAYS,
+  READING_FORMATS,
+  achievementsOf,
+  answersByDay,
+  localDay,
+  periodStats,
+  streakOf,
+  type AchievementId,
+  type AnswerLogEntry,
+  type DayOf,
+  type Review,
+  type TaskFormat,
+} from '../src';
+
+/** Astana: UTC+5, no clock changes. */
+const astana: DayOf = (at) => Math.floor((at.getTime() + 5 * 3_600_000) / 86_400_000);
+const TODAY = astana(new Date('2026-11-25T12:00:00+05:00'));
+const at = (daysAgo: number, time = '12:00:00') => {
+  const day = new Date((TODAY - daysAgo) * 86_400_000).toISOString().slice(0, 10);
+  return new Date(`${day}T${time}+05:00`).toISOString();
+};
+
+let n = 0;
+const entry = (answeredAt: string, patch: Partial<AnswerLogEntry> = {}): AnswerLogEntry => ({
+  id: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
+  taskId: 'mcq',
+  packId: 'p',
+  answer: { type: 'choice', optionId: 'a' },
+  answeredAt,
+  mode: 'online',
+  localScore: 1,
+  status: 'checked',
+  ...patch,
+});
+const zhumbak = (answeredAt: string) =>
+  entry(answeredAt, { taskId: 'zhumbak', answer: { type: 'free_text', text: 'ответ' }, localScore: null, status: 'pending' });
+const graded = (e: AnswerLogEntry, score: number): Review => ({
+  entryId: e.id,
+  taskId: e.taskId,
+  status: 'checked',
+  grade: { score, errorType: 'none', feedback: 'ок' },
+});
+const streak = (log: AnswerLogEntry[], today = TODAY) => streakOf(answersByDay(log, today, astana), today);
+
+describe('streak', () => {
+  it('counts days in a row, several answers a day once', () => {
+    expect(streak([entry(at(2)), entry(at(1)), entry(at(1, '18:00:00')), entry(at(0))])).toEqual({ current: 3, best: 3, todayDone: true });
+  });
+
+  it('stays alive today until the day ends, without counting today', () => {
+    expect(streak([entry(at(2)), entry(at(1))])).toEqual({ current: 2, best: 2, todayDone: false });
+  });
+
+  it('is lost after a missed day, the best one stays', () => {
+    const log = [entry(at(6)), entry(at(5)), entry(at(4)), entry(at(2))];
+    expect(streak(log)).toEqual({ current: 0, best: 3, todayDone: false });
+    expect(streak([...log, entry(at(0))])).toEqual({ current: 1, best: 3, todayDone: true });
+  });
+
+  it('follows the local midnight, not UTC', () => {
+    // 23:59 on the 24th and 00:01 on the 25th in Astana are both the 24th in UTC.
+    const log = [entry(at(1, '23:59:00')), entry(at(0, '00:01:00'))];
+    expect(streak(log)).toEqual({ current: 2, best: 2, todayDone: true });
+    expect(streak([entry(at(0, '00:01:00'))]).todayDone).toBe(true);
+  });
+
+  it('goes over the end of a month and of a year', () => {
+    const newYear = astana(new Date('2027-01-01T12:00:00+05:00'));
+    const log = ['2026-12-30', '2026-12-31', '2027-01-01'].map((d) => entry(`${d}T07:00:00.000Z`));
+    expect(streak(log, newYear).current).toBe(3);
+    const march = astana(new Date('2028-03-01T12:00:00+05:00'));
+    expect(streak(['2028-02-28', '2028-02-29', '2028-03-01'].map((d) => entry(`${d}T07:00:00.000Z`)), march).current).toBe(3);
+  });
+
+  it('ignores answers from the future and an empty log', () => {
+    expect(streak([entry(at(-1)), entry(at(-2))])).toEqual({ current: 0, best: 0, todayDone: false });
+    expect(streak([])).toEqual({ current: 0, best: 0, todayDone: false });
+  });
+
+  it('does not depend on the order of the log', () => {
+    expect(streak([entry(at(0)), entry(at(2)), entry(at(1))]).current).toBe(3);
+  });
+});
+
+describe('localDay', () => {
+  it('grows by one a day in the time zone of the device', () => {
+    const noon = (d: number) => new Date(2026, 9, d, 12);
+    for (let d = 1; d < 60; d++) expect(localDay(noon(d + 1)) - localDay(noon(d))).toBe(1);
+    expect(localDay(new Date(2026, 10, 25, 0, 0, 0))).toBe(localDay(new Date(2026, 10, 25, 23, 59, 59)));
+    expect(localDay(new Date(2026, 10, 26, 0, 0, 0))).toBe(localDay(new Date(2026, 10, 25, 23, 59, 59)) + 1);
+  });
+});
+
+describe('periodStats', () => {
+  it('counts the last 30 days with today, and nothing older or later', () => {
+    const z = zhumbak(at(3));
+    const old = zhumbak(at(30));
+    const log = [entry(at(0)), entry(at(0), { localScore: 0 }), entry(at(29)), z, old, entry(at(31)), entry(at(-1))];
+    const stats = periodStats(log, [graded(z, 8), graded(old, 2)], TODAY, astana);
+    expect(stats).toMatchObject({ activeDays: 3, answers: 4, closedAnswers: 3, closedCorrect: 2, graded: 1, averageScore: 8 });
+    expect(stats.days).toHaveLength(PERIOD_DAYS);
+    expect(stats.days[0]).toEqual({ day: TODAY - 29, answers: 1 });
+    expect(stats.days.at(-1)).toEqual({ day: TODAY, answers: 2 });
+  });
+
+  it('averages to one decimal and has no average without grades', () => {
+    const [a, b, c] = [zhumbak(at(1)), zhumbak(at(1)), zhumbak(at(1))];
+    expect(periodStats([a, b, c], [graded(a, 7), graded(b, 8), graded(c, 8)], TODAY, astana).averageScore).toBe(7.7);
+    const pending: Review = { entryId: a.id, taskId: a.taskId, status: 'pending', grade: null };
+    expect(periodStats([a], [pending], TODAY, astana)).toMatchObject({ graded: 0, averageScore: null });
+  });
+});
+
+describe('achievements', () => {
+  const formatOf = (id: string) => ((READING_FORMATS as readonly string[]).includes(id) ? (id as TaskFormat) : id === 'mcq' ? 'mcq_text' : undefined);
+  const list = (log: AnswerLogEntry[], reviews: Review[] = []) => achievementsOf(log, reviews, formatOf, TODAY, astana);
+  const get = (id: AchievementId, log: AnswerLogEntry[], reviews: Review[] = []) => list(log, reviews).find((a) => a.id === id)!;
+  const many = (count: number, make: (i: number) => AnswerLogEntry) => Array.from({ length: count }, (_, i) => make(i));
+
+  it('starts with none and lists each once', () => {
+    expect(list([]).every((a) => !a.done && a.value === 0)).toBe(true);
+    expect(new Set(list([]).map((a) => a.id)).size).toBe(ACHIEVEMENTS.length);
+  });
+
+  it('is earned exactly at the threshold', () => {
+    const days = (count: number) => many(count, (i) => entry(at(i)));
+    const cases: [AchievementId, AnswerLogEntry[], AnswerLogEntry[]][] = [
+      ['firstZhumbak', [entry(at(0))], [zhumbak(at(0))]],
+      ['streak3', days(2), days(3)],
+      ['streak7', days(6), days(7)],
+      ['streak30', days(29), days(30)],
+      ['answers50', many(49, () => entry(at(0))), many(50, () => entry(at(0)))],
+      ['offlineHero', many(9, () => entry(at(0), { mode: 'offline' })), many(10, () => entry(at(0), { mode: 'offline' }))],
+      ['allFormats', READING_FORMATS.slice(1).map((f) => entry(at(0), { taskId: f })), READING_FORMATS.map((f) => entry(at(0), { taskId: f }))],
+    ];
+    for (const [id, before, after] of cases) {
+      expect(get(id, before).done, `${id} before`).toBe(false);
+      expect(get(id, after).done, `${id} after`).toBe(true);
+    }
+  });
+
+  it('online answers do not make an offline hero', () => {
+    expect(get('offlineHero', many(20, () => entry(at(0)))).value).toBe(0);
+  });
+
+  it('a sleuth needs 9 or 10 for a zhumbak', () => {
+    const z = zhumbak(at(0));
+    expect(get('sleuth', [z], [graded(z, 8)]).done).toBe(false);
+    expect(get('sleuth', [z], [graded(z, 9)]).done).toBe(true);
+    const other = entry(at(0), { taskId: 'retelling', localScore: null, status: 'pending' });
+    expect(get('sleuth', [other], [graded(other, 10)]).done).toBe(false);
+    // A grade without its answer in the log does not count.
+    expect(get('sleuth', [], [graded(z, 10)]).done).toBe(false);
+  });
+
+  it('streak achievements stay after the streak is lost', () => {
+    const log = [entry(at(9)), entry(at(8)), entry(at(7))];
+    expect(streak(log).current).toBe(0);
+    expect(get('streak3', log)).toMatchObject({ done: true, value: 3 });
+  });
+
+  it('shows progress, never above the target', () => {
+    expect(get('answers50', many(12, () => entry(at(0))))).toEqual({ id: 'answers50', value: 12, target: 50, done: false });
+    expect(get('answers50', many(70, () => entry(at(0))))).toEqual({ id: 'answers50', value: 50, target: 50, done: true });
+  });
+
+  it('tasks the device does not know are counted as answers but not as formats', () => {
+    const log = many(3, () => entry(at(0), { taskId: 'gone' }));
+    expect(get('answers50', log).value).toBe(3);
+    expect(get('allFormats', log).value).toBe(0);
+  });
+});

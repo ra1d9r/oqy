@@ -1,15 +1,17 @@
 import { router } from 'expo-router';
 import { SKILLS } from '../../src/content/bundled';
 import { aiReviews, isMeasured, weakestSkills } from '../../src/logic/session';
+import { studentStats } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { LessonCard, ReviewItem, SyncCard } from '../../src/ui/cards';
 import { Body, Button, Card, CardHeader, Gap, Title } from '../../src/ui/kit';
 import { SkillRow } from '../../src/ui/SkillRow';
+import { StreakBar } from '../../src/ui/streak';
 import { TabScreen } from '../../src/ui/TabScreen';
 
-/** Panel: today's pack, weak skills, the latest AI review, sync. */
+/** Panel: the streak, today's pack, weak skills, the latest AI review, sync. */
 export default function Panel() {
-  const { user, profile, log, reviews, t, lang } = useApp();
+  const { user, profile, pack, log, reviews, t, lang } = useApp();
   const weak = profile ? weakestSkills(profile, SKILLS, 3).filter((w) => isMeasured(w.state)) : [];
   const [latest] = aiReviews(log, reviews, 1);
 
@@ -17,6 +19,7 @@ export default function Panel() {
     <TabScreen>
       <Title>{t('today.greeting', { name: user?.name ?? '' })}</Title>
       <Gap size={8} />
+      <StreakBar streak={studentStats(log, reviews, pack).streak} />
       <LessonCard />
 
       <Card>

@@ -2,11 +2,14 @@ import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { MessageKey } from '../i18n';
 import { useApp } from '../state/AppState';
 import { Icon } from './Icon';
 import { COLUMN_WIDTH, colors, space } from './theme';
 
 const SHOW_MS = 8_000;
+const PAGES = { graded: '/progress', newPack: '/', achievement: '/profile' } as const;
+const ICONS = { graded: 'sparkles', newPack: 'tasks', achievement: 'medal' } as const;
 
 /** News from automatic syncs, one at a time. A tap opens where the news is, if the student is not in a session. */
 export function Toast() {
@@ -25,16 +28,18 @@ export function Toast() {
   const text =
     event.kind === 'graded'
       ? t('toast.graded', { count: event.count, score: event.average.toLocaleString(lang) })
-      : t('toast.newPack', { count: event.count });
+      : event.kind === 'newPack'
+        ? t('toast.newPack', { count: event.count })
+        : t('toast.achievement', { name: t(`ach.${event.id}` as MessageKey) });
   const open = () => {
     dismissNotice(notice.id);
-    if (!inSession) router.navigate(event.kind === 'graded' ? '/progress' : '/');
+    if (!inSession) router.navigate(PAGES[event.kind]);
   };
 
   return (
     <View style={[styles.layer, { top: insets.top + space.sm }]} pointerEvents="box-none">
       <Pressable onPress={open} accessibilityRole="alert" accessibilityLabel={text} style={({ pressed }) => [styles.toast, pressed && { opacity: 0.85 }]}>
-        <Icon name={event.kind === 'graded' ? 'sparkles' : 'tasks'} color={colors.onPrimary} />
+        <Icon name={ICONS[event.kind]} color={colors.onPrimary} />
         <Text style={styles.text}>{text}</Text>
       </Pressable>
     </View>
