@@ -246,6 +246,16 @@ describe('randomness and the AI choice of a pack', () => {
     expect(selectNextTasks(profile, closed, 1, { now: NOW })[0]!.id).toBe('a2'); // deterministic without random
   });
 
+  it('mixes formats among near-equal tasks instead of taking only tests', () => {
+    const who: Task = { ...validTasks.who_said_what, id: 'who-a', skillIds: ['A'], difficulty: 0.42 };
+    const fe: Task = { ...validTasks.find_error, id: 'fe-a', skillIds: ['A'], difficulty: 0.44 };
+    const far: Task = { ...validTasks.find_error, id: 'fe-far', skillIds: ['A'], difficulty: 0.9 };
+    const pool = [mk('a1', 'A', 0.4), mk('a2', 'A', 0.41), who, fe, far];
+    const picked = selectNextTasks(profile, pool, 3, { now: NOW });
+    expect(new Set(picked.map((t) => t.format))).toEqual(new Set(['mcq_text', 'who_said_what', 'find_error']));
+    expect(picked.map((t) => t.id)).not.toContain('fe-far');
+  });
+
   it('offers fresh candidates per skill plus open tasks, never kept or answered ones', () => {
     const pool = [...closed, open('z1', 0.4), open('z2', 0.9)];
     const c = packCandidates(profile, pool, { now: NOW, exclude: new Set(['a2']), keep: [closed[0]!], perSkill: 2, openCount: 1 });

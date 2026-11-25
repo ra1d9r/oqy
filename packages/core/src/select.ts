@@ -32,8 +32,9 @@ export interface SelectOptions {
  * 1. Skills are ordered: due for review first, then weakest mastery first,
  *    then by id (deterministic).
  * 2. Round-robin over that order: each skill takes the unused task that
- *    trains it with difficulty closest to its target (with `random`: any
- *    task within JITTER of that closest one).
+ *    trains it with difficulty closest to its target. Among tasks within
+ *    JITTER of that closest one, a format not yet in the selection wins
+ *    (variety); with `random` the pick among them is random.
  * 3. Tasks in `exclude` are used only when fresh tasks run out.
  */
 export function selectNextTasks(
@@ -78,7 +79,9 @@ export function selectNextTasks(
             best = task;
           }
         }
-        if (best && opts.random) {
+        if (best) {
+          // Near-equal fits (within JITTER): prefer a format the pack does not have yet,
+          // so a pack mixes tests, find-the-error and who-said-what; then pick at random if allowed.
           const bestGap = Math.abs(best.difficulty - target);
           const near = pool
             .filter(
@@ -88,8 +91,13 @@ export function selectNextTasks(
                 t.skillIds.includes(skill.skillId) &&
                 Math.abs(t.difficulty - target) <= bestGap + JITTER,
             )
-            .sort((a, b) => (a.id < b.id ? -1 : 1));
-          best = near[Math.min(near.length - 1, Math.floor(opts.random() * near.length))] ?? best;
+            .sort((a, b) => Math.abs(a.difficulty - target) - Math.abs(b.difficulty - target) || (a.id < b.id ? -1 : 1));
+          const formats = new Set(chosen.map((t) => t.format));
+          const newFormat = near.filter((t) => !formats.has(t.format));
+          const pickFrom = newFormat.length > 0 ? newFormat : near;
+          best = opts.random
+            ? pickFrom[Math.min(pickFrom.length - 1, Math.floor(opts.random() * pickFrom.length))] ?? best
+            : pickFrom[0] ?? best;
         }
         if (best) {
           chosen.push(best);
