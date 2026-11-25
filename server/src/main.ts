@@ -6,6 +6,7 @@ import { createAiClientFromEnv } from './ai/deepseek';
 import { createApp } from './app';
 import { loadContent } from './content';
 import { loadDotEnv } from './env';
+import { AI_CALLS_PER_MINUTE, RateLimiter, SYNCS_PER_MINUTE, limitClient } from './limit';
 import { PgSnapshotStorage, pgSsl } from './pg-storage';
 import { serveWebExport } from './static';
 import { JsonFileStorage, type Storage } from './storage';
@@ -31,20 +32,23 @@ const { storage, kind: storageKind } = await openStorage();
 const aiClient = createAiClientFromEnv();
 const ai = aiClient.real
   ? {
-      client: aiClient.client,
+      client: limitClient(aiClient.client, new RateLimiter(AI_CALLS_PER_MINUTE)),
       onFailed: (id: string, reason: string) => console.warn(`AI could not grade ${id}: ${reason}`),
       onChoiceFailed: (reason: string) => console.warn(`AI pack choice not used (${reason}), code pack instead`),
     }
   : undefined;
-const app = createApp({
-  storage,
-  pool: content.tasks,
-  skills: content.skills,
-  fixedPacks: content.fixedPacks,
-  onRejected: (entry, reason) => console.warn(`rejected entry ${entry.id}: ${reason}`),
-  ai,
-  random: Math.random,
-});
+const app = createApp(
+  {
+    storage,
+    pool: content.tasks,
+    skills: content.skills,
+    fixedPacks: content.fixedPacks,
+    onRejected: (entry, reason) => console.warn(`rejected entry ${entry.id}: ${reason}`),
+    ai,
+    random: Math.random,
+  },
+  { syncLimiter: new RateLimiter(SYNCS_PER_MINUTE) },
+);
 
 // The web build of the app, if it was built (npm run build:web), on the same address as /sync.
 const webDist = fileURLToPath(new URL('../../apps/mobile/dist', import.meta.url));

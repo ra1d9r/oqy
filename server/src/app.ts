@@ -3,12 +3,13 @@ import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { SyncRequest } from '@orleu/core';
+import type { RateLimiter } from './limit';
 import { processSync, type SyncDeps } from './sync';
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
 /** Thin HTTP layer: parse, validate, delegate to pure-ish services. */
-export function createApp(deps: SyncDeps) {
+export function createApp(deps: SyncDeps, opts: { syncLimiter?: RateLimiter } = {}) {
   const app = new Hono();
 
   // The web build is served from another origin. No cookies are used, so any origin is fine.
@@ -29,6 +30,9 @@ export function createApp(deps: SyncDeps) {
       const parsed = SyncRequest.safeParse(body);
       if (!parsed.success) {
         return c.json({ error: 'invalid SyncRequest', details: z.flattenError(parsed.error) }, 400);
+      }
+      if (opts.syncLimiter && !opts.syncLimiter.allow(parsed.data.studentId)) {
+        return c.json({ error: 'too many requests' }, 429, { 'Retry-After': '30' });
       }
       return c.json(await processSync(parsed.data, deps));
     },
