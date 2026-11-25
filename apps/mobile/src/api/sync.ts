@@ -3,9 +3,11 @@ import type { AppStore } from '../storage/appStore';
 
 /**
  * The server may grade up to 4 open answers with the AI inside one sync
- * (12 s per call, in parallel), so leave room for that over a slow network.
+ * (10 s per call, in parallel), so leave room for that over a slow network.
+ * The Today screen explains the wait after SLOW_SYNC_HINT_MS.
  */
-export const SYNC_TIMEOUT_MS = 30_000;
+export const SYNC_TIMEOUT_MS = 25_000;
+export const SLOW_SYNC_HINT_MS = 3_000;
 export const DEFAULT_API_URL = 'http://localhost:8787';
 
 export type SyncOutcome =

@@ -24,13 +24,13 @@ export const DEFAULT_PACK_SIZE = 5;
 
 /**
  * AI grading inside /sync is synchronous and bounded, so a sync over a weak
- * connection still fits the client timeout (30 s): at most AI_MAX_PER_SYNC
+ * connection still fits the client timeout (25 s): at most AI_MAX_PER_SYNC
  * answers per request, graded in parallel, AI_SYNC_TIMEOUT_MS each, no retry
  * inside the request. Whatever is not graded stays `pending` and is retried
  * on the next sync.
  */
 export const AI_MAX_PER_SYNC = 4;
-export const AI_SYNC_TIMEOUT_MS = 12_000;
+export const AI_SYNC_TIMEOUT_MS = 10_000;
 
 export interface SyncAiDeps {
   client: AiClient;

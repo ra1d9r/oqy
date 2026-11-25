@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
+import { SLOW_SYNC_HINT_MS } from '../src/api/sync';
 import { SKILLS } from '../src/content/bundled';
 import { aiReviews, awaitingAiCount, packProgress, unsyncedCount, weakestSkills } from '../src/logic/session';
 import { useApp } from '../src/state/AppState';
@@ -12,10 +14,25 @@ function formatTime(iso: string): string {
   return `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** True once `active` has stayed true for `afterMs`; resets when it turns false. */
+function useSlowFlag(active: boolean, afterMs: number): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), afterMs);
+    return () => clearTimeout(timer);
+  }, [active, afterMs]);
+  return slow;
+}
+
 /** "Today": weak skills, the pack on the phone, and sync. */
 export default function Today() {
   const app = useApp();
   const { user, profile, pack, log, synced, reviews, lastSyncAt, t, lang, syncing, lastSync } = app;
+  const slowSync = useSlowFlag(syncing, SLOW_SYNC_HINT_MS);
   if (!user) return <Redirect href="/onboarding" />;
 
   const weak = profile ? weakestSkills(profile, SKILLS, 3) : [];
@@ -89,6 +106,7 @@ export default function Today() {
         <Body muted>{unsynced > 0 ? t('today.unsynced', { count: unsynced }) : t('today.allSynced')}</Body>
         {awaitingAi > 0 && <Body muted>{t('today.awaitingAi', { count: awaitingAi })}</Body>}
         <Body muted>{lastSyncAt ? t('today.lastSync', { time: formatTime(lastSyncAt) }) : t('today.neverSynced')}</Body>
+        {slowSync && <Notice text={t('sync.slow')} />}
         {lastSync === 'ok' && <Notice tone="good" text={t('sync.ok')} />}
         {lastSync === 'offline' && <Notice text={t('sync.offline')} />}
         {lastSync === 'error' && <Notice tone="warn" text={t('sync.error')} />}
