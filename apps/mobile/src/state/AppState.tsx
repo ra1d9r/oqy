@@ -4,7 +4,7 @@ import { syncNow, type SyncOutcome } from '../api/sync';
 import { SKILLS } from '../content/bundled';
 import { translate, type MessageKey, type Params } from '../i18n';
 import { uuidv4 } from '../ids';
-import { pendingWork, registerStudent, submitAnswer } from '../logic/session';
+import { awaitingAiCount, pendingWork, registerStudent, submitAnswer } from '../logic/session';
 import type { AppStore, StudentUser } from '../storage/appStore';
 import { AutoSync } from '../sync/autoSync';
 import { probe, type Connection } from '../sync/connectivity';
@@ -46,7 +46,7 @@ interface AppState extends Snapshot {
   inSession: boolean;
 }
 
-export type Activity = 'lesson' | 'diagnostic' | 'practice' | null;
+export type Activity = 'lesson' | 'diagnostic' | 'practice' | 'case' | null;
 export interface AppNotice {
   id: string;
   event: SyncEvent;
@@ -60,6 +60,9 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
   const [ready, setReady] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [lastSync, setLastSync] = useState<SyncOutcome['status'] | null>(null);
+  // The AI grades a few answers per sync: while grades keep coming, the rest is asked for at once.
+  const moreGrades = useRef(false);
+  const autoRef = useRef<AutoSync | null>(null);
   const runSyncRef = useRef<() => Promise<SyncOutcome>>(async () => ({ status: 'offline' }));
 
   // A submit and a sync may reload at the same time; only the latest started one is shown.
@@ -116,7 +119,10 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
         const out = await syncNow(store);
         await reload();
         if (out.status === 'ok') {
-          const events = syncEvents(before, { pack: out.pack, reviews: await store.loadReviews() });
+          const reviews = await store.loadReviews();
+          const events = syncEvents(before, { pack: out.pack, reviews });
+          moreGrades.current = events.some((e) => e.kind === 'graded') && awaitingAiCount(await store.readLog(), reviews) > 0;
+          if (moreGrades.current) void autoRef.current?.poke();
           // In an online lesson every answer brings a task; that is not news.
           const news = events.filter((e) => e.kind !== 'newPack' || activityRef.current === null);
           setNotices((old) => [...old, ...news.map((event) => ({ id: uuidv4(), event }))]);
@@ -137,7 +143,10 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
     () =>
       new AutoSync({
         probe: () => probe(),
-        work: () => pendingWork(store),
+        work: async () => {
+          const work = await pendingWork(store);
+          return work === 'later' && moreGrades.current ? 'now' : work;
+        },
         sync: async () => (await runSyncRef.current()).status,
         onConnection: (c) => {
           connectionRef.current = c;
@@ -146,6 +155,7 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
       }),
   );
   runSyncRef.current = runSync;
+  autoRef.current = auto;
 
   useEffect(() => {
     if (!ready) return;
