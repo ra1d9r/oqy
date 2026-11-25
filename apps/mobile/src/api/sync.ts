@@ -1,4 +1,17 @@
-import { SyncResponse, buildSyncRequest, type Pack, type Profile, type Review } from '@orleu/core';
+import {
+  SyncResponse,
+  answerMatchesTask,
+  applyAnswerToProfile,
+  buildSyncRequest,
+  checkClosedAnswer,
+  isClosedTask,
+  type AnswerLogEntry,
+  type Pack,
+  type Profile,
+  type Review,
+  type Task,
+} from '@orleu/core';
+import { diagnosticPack } from '../content/bundled';
 import type { AppStore } from '../storage/appStore';
 
 /**
@@ -73,11 +86,30 @@ export async function syncNow(store: AppStore, opts: SyncOptions = {}): Promise<
     return { status: 'error', reason: 'invalid_response' };
   }
 
-  const { profile, pack, reviews } = parsed.data;
+  const { pack, reviews } = parsed.data;
+  // Answers given while this sync was in flight are not in the server profile
+  // yet; apply them on top so the screen does not step back. The next sync
+  // sends them and the server profile catches up.
+  const sent = new Set(request.log.map((e) => e.id));
+  const late = (await store.readLog()).filter((e) => !sent.has(e.id));
+  const known = [...((await store.loadPack())?.tasks ?? []), ...pack.tasks, ...diagnosticPack(user.studentId).tasks];
+  const profile = applyLateAnswers(parsed.data.profile, late, known);
   await store.saveProfile(profile);
   await store.savePack(pack);
   await store.saveReviews(reviews);
   await store.markSynced(request.log.map((e) => e.id));
   await store.saveLastSyncAt((opts.now ?? (() => new Date()))());
   return { status: 'ok', profile, pack, reviews, sent: request.log.length };
+}
+
+/** Re-applies closed answers the server has not seen to its profile (same core functions as the server). */
+export function applyLateAnswers(profile: Profile, late: readonly AnswerLogEntry[], tasks: readonly Task[]): Profile {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  let out = profile;
+  for (const entry of [...late].sort((a, b) => Date.parse(a.answeredAt) - Date.parse(b.answeredAt))) {
+    const task = byId.get(entry.taskId);
+    if (!task || !isClosedTask(task) || !answerMatchesTask(task, entry.answer)) continue;
+    out = applyAnswerToProfile(out, task, checkClosedAnswer(task, entry.answer), new Date(entry.answeredAt));
+  }
+  return out;
 }

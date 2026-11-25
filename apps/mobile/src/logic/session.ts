@@ -6,6 +6,7 @@ import {
   checkClosedAnswer,
   createProfile,
   isClosedTask,
+  remainingInPack,
   type Answer,
   type AnswerLogEntry,
   type CheckResult,
@@ -47,14 +48,14 @@ export function answeredTaskIds(pack: Pack, log: readonly AnswerLogEntry[]): Set
   return new Set(log.filter((e) => e.packId === pack.id).map((e) => e.taskId));
 }
 
-/** Tasks of the pack not answered yet, in pack order. */
-export function remainingTasks(pack: Pack, log: readonly AnswerLogEntry[]): Task[] {
-  const done = answeredTaskIds(pack, log);
-  return pack.tasks.filter((t) => !done.has(t.id));
+/** Tasks of the pack not answered yet, in pack order (see remainingInPack in core). */
+export function remainingTasks(pack: Pack, log: readonly AnswerLogEntry[], synced?: ReadonlySet<string>): Task[] {
+  return remainingInPack(pack, log, synced);
 }
 
-export function packProgress(pack: Pack, log: readonly AnswerLogEntry[]) {
-  return { answered: answeredTaskIds(pack, log).size, total: pack.tasks.length };
+export function packProgress(pack: Pack, log: readonly AnswerLogEntry[], synced?: ReadonlySet<string>) {
+  const total = pack.tasks.length;
+  return { answered: total - remainingInPack(pack, log, synced).length, total };
 }
 
 /**

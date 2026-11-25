@@ -5,9 +5,11 @@ import {
   type Pack,
   type Profile,
   type SyncRequest,
+  type Task,
 } from './contracts';
 import { answerMatchesTask, checkClosedAnswer, type CheckResult, type ScoreResult } from './check';
 import { newId } from './ids';
+import { selectNextTasks } from './select';
 
 /**
  * Device storage, kept abstract so the logic runs the same on a phone
@@ -131,4 +133,33 @@ export async function buildSyncRequest(store: LocalStore, studentId: string): Pr
     log: [...(await store.readLog())],
     ...(pack ? { currentPackId: pack.id } : {}),
   };
+}
+
+/**
+ * Tasks of the pack still to do: not answered in this pack, and not answered
+ * in any pack by an entry the server has not seen yet (a sync that was in
+ * flight may have carried such a task into a new pack).
+ */
+export function remainingInPack(pack: Pack, log: readonly AnswerLogEntry[], synced?: ReadonlySet<string>): Task[] {
+  // Without `synced` only answers in this pack count (a re-issued task stays answerable).
+  const done = new Set(log.filter((e) => e.packId === pack.id || (synced && !synced.has(e.id))).map((e) => e.taskId));
+  return pack.tasks.filter((t) => !done.has(t.id));
+}
+
+/**
+ * The device engine between syncs: the pack is a pool, not a fixed order.
+ * The next task is the one selectNextTasks would pick from what is left:
+ * due and weak skills first, difficulty close to the target. `skip` holds
+ * tasks already done in this session.
+ */
+export function nextTaskInPack(
+  profile: Profile | null,
+  pack: Pack,
+  log: readonly AnswerLogEntry[],
+  synced?: ReadonlySet<string>,
+  opts: { now?: Date; skip?: ReadonlySet<string> } = {},
+): Task | undefined {
+  const left = remainingInPack(pack, log, synced).filter((t) => !opts.skip?.has(t.id));
+  if (!profile || left.length === 0) return left[0];
+  return selectNextTasks(profile, left, 1, { now: opts.now ?? new Date() })[0] ?? left[0];
 }

@@ -36,7 +36,7 @@ export default function Today() {
   if (!user) return <Redirect href="/onboarding" />;
 
   const weak = profile ? weakestSkills(profile, SKILLS, 3) : [];
-  const progress = pack ? packProgress(pack, log) : null;
+  const progress = pack ? packProgress(pack, log, synced) : null;
   const hasRemaining = !!progress && progress.answered < progress.total;
   const unsynced = unsyncedCount(log, synced);
   const awaitingAi = awaitingAiCount(log, reviews);
@@ -75,6 +75,7 @@ export default function Today() {
         ) : (
           <Body muted>{t('today.noPack')}</Body>
         )}
+        {pack?.selectedBy === 'ai' && pack.rationale && <Body muted>{t('today.packWhy', { text: pack.rationale })}</Body>}
         <Gap size={space.md} />
         <Button
           title={progress && progress.answered > 0 && hasRemaining ? t('today.continue') : t('today.start')}
