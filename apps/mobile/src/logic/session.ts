@@ -120,6 +120,32 @@ export function awaitingAiCount(log: readonly AnswerLogEntry[], reviews: readonl
   return log.filter((e) => e.status === 'pending' && !checked.has(e.id)).length;
 }
 
+export interface AiReviewView {
+  entryId: string;
+  answeredAt: string;
+  /** Start of the student's own answer, so they recognise it (the task may be gone from the phone). */
+  answerPreview: string;
+  score: number;
+  feedback: string;
+}
+
+export const ANSWER_PREVIEW_CHARS = 80;
+
+/** AI-graded open answers, newest first. Reviews without a log entry or a grade are skipped. */
+export function aiReviews(log: readonly AnswerLogEntry[], reviews: readonly Review[], limit = 3): AiReviewView[] {
+  const byId = new Map(log.map((e) => [e.id, e]));
+  return reviews
+    .flatMap((r) => {
+      const entry = byId.get(r.entryId);
+      if (r.status !== 'checked' || !r.grade || !entry || entry.answer.type !== 'free_text') return [];
+      const text = entry.answer.text.replace(/\s+/g, ' ').trim();
+      const answerPreview = text.length > ANSWER_PREVIEW_CHARS ? `${text.slice(0, ANSWER_PREVIEW_CHARS - 1)}…` : text;
+      return [{ entryId: r.entryId, answeredAt: entry.answeredAt, answerPreview, score: r.grade.score, feedback: r.grade.feedback }];
+    })
+    .sort((a, b) => Date.parse(b.answeredAt) - Date.parse(a.answeredAt))
+    .slice(0, limit);
+}
+
 /**
  * Registration: a new immutable studentId, a provisional profile and the
  * bundled diagnostic as the first pack. Works fully offline.

@@ -1,7 +1,11 @@
 import { SyncResponse, buildSyncRequest, type Pack, type Profile, type Review } from '@orleu/core';
 import type { AppStore } from '../storage/appStore';
 
-export const SYNC_TIMEOUT_MS = 15_000;
+/**
+ * The server may grade up to 4 open answers with the AI inside one sync
+ * (12 s per call, in parallel), so leave room for that over a slow network.
+ */
+export const SYNC_TIMEOUT_MS = 30_000;
 export const DEFAULT_API_URL = 'http://localhost:8787';
 
 export type SyncOutcome =

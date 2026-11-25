@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { SKILLS } from '../src/content/bundled';
-import { awaitingAiCount, packProgress, unsyncedCount, weakestSkills } from '../src/logic/session';
+import { aiReviews, awaitingAiCount, packProgress, unsyncedCount, weakestSkills } from '../src/logic/session';
 import { useApp } from '../src/state/AppState';
 import { Avatar, Body, Button, Card, Gap, Heading, Notice, Screen, colors, space } from '../src/ui/kit';
 import { SkillRow } from '../src/ui/SkillRow';
@@ -23,6 +23,7 @@ export default function Today() {
   const hasRemaining = !!progress && progress.answered < progress.total;
   const unsynced = unsyncedCount(log, synced);
   const awaitingAi = awaitingAiCount(log, reviews);
+  const graded = aiReviews(log, reviews);
 
   const start = () => router.push(hasRemaining ? '/session?mode=lesson' : '/done');
 
@@ -65,6 +66,24 @@ export default function Today() {
         />
       </Card>
 
+      {graded.length > 0 && (
+        <Card>
+          <Heading>{t('today.reviewsTitle')}</Heading>
+          {graded.map((r) => (
+            <View key={r.entryId} style={styles.review}>
+              <View style={styles.reviewHead}>
+                <Body muted style={{ flex: 1 }}>
+                  {formatTime(r.answeredAt)}
+                </Body>
+                <Text style={styles.score}>{t('today.reviewScore', { score: r.score })}</Text>
+              </View>
+              <Body muted>{t('today.reviewAnswer', { text: r.answerPreview })}</Body>
+              <Body>{r.feedback}</Body>
+            </View>
+          ))}
+        </Card>
+      )}
+
       <Card>
         <Heading>{t('today.syncTitle')}</Heading>
         <Body muted>{unsynced > 0 ? t('today.unsynced', { count: unsynced }) : t('today.allSynced')}</Body>
@@ -90,4 +109,7 @@ export default function Today() {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   greeting: { fontSize: 26, lineHeight: 32, fontWeight: '700', color: colors.text },
+  review: { gap: space.xs, paddingTop: space.md },
+  reviewHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  score: { fontSize: 16, fontWeight: '700', color: colors.text },
 });

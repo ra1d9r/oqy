@@ -3,6 +3,8 @@ import { isClosedTask, type Pack, type Task } from '@orleu/core';
 import { loadContent } from '../../../server/src/content';
 import { SKILLS, diagnosticPack } from '../src/content/bundled';
 import {
+  ANSWER_PREVIEW_CHARS,
+  aiReviews,
   answerFor,
   awaitingAiCount,
   checkPractice,
@@ -142,5 +144,43 @@ describe('helpers', () => {
   it('bundled diagnostic matches the server copy', () => {
     const server = loadContent();
     expect(diagnosticPack('x').tasks.map((t) => t.id)).toEqual(server.fixedPacks[0]!.taskIds);
+  });
+});
+
+describe('aiReviews', () => {
+  const entry = (id: string, minute: number, text: string) => ({
+    id,
+    taskId: 'zh',
+    packId: 'p',
+    answer: { type: 'free_text' as const, text },
+    answeredAt: new Date(T0.getTime() + minute * 60_000).toISOString(),
+    mode: 'offline' as const,
+    localScore: null,
+    status: 'pending' as const,
+  });
+  const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
+  const grade = (score: number) => ({ score, errorType: 'none', feedback: `Оценка ${score}` });
+
+  it('shows only checked grades, newest first, with a short answer preview', () => {
+    const long = 'Арман   сказал\nнеправду. '.repeat(20);
+    const log = [entry(ids[0]!, 1, 'Первый ответ'), entry(ids[1]!, 2, long), entry(ids[2]!, 3, 'Без оценки')];
+    const reviews = [
+      { entryId: ids[0]!, taskId: 'zh', status: 'checked' as const, grade: grade(6) },
+      { entryId: ids[1]!, taskId: 'zh', status: 'checked' as const, grade: grade(9) },
+      { entryId: ids[2]!, taskId: 'zh', status: 'pending' as const, grade: null },
+      { entryId: '44444444-4444-4444-8444-444444444444', taskId: 'zh', status: 'checked' as const, grade: grade(3) },
+    ];
+    const view = aiReviews(log, reviews);
+    expect(view.map((v) => v.score)).toEqual([9, 6]);
+    expect(view[0]!.answerPreview).toHaveLength(ANSWER_PREVIEW_CHARS);
+    expect(view[0]!.answerPreview.endsWith('…')).toBe(true);
+    expect(view[0]!.answerPreview).not.toMatch(/\s{2}|\n/);
+    expect(view[1]).toMatchObject({ answerPreview: 'Первый ответ', feedback: 'Оценка 6' });
+  });
+
+  it('respects the limit', () => {
+    const log = ids.map((id, i) => entry(id, i, `ответ ${i}`));
+    const reviews = ids.map((id) => ({ entryId: id, taskId: 'zh', status: 'checked' as const, grade: grade(5) }));
+    expect(aiReviews(log, reviews, 2)).toHaveLength(2);
   });
 });
