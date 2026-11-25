@@ -30,7 +30,7 @@ export default function Panel() {
       {latest && (
         <Card>
           <CardHeader icon="sparkles" title={t('today.reviewsTitle')} />
-          <ReviewItem review={latest} />
+          <ReviewItem key={latest.entryId} review={latest} expanded />
           <Button kind="ghost" title={t('panel.allReviews')} onPress={() => router.navigate('/progress')} />
         </Card>
       )}

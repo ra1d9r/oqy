@@ -4,6 +4,7 @@ import { createApp } from '../../../server/src/app';
 import { loadContent } from '../../../server/src/content';
 import { MockAiClient } from '../../../server/src/ai/client';
 import { MemoryStorage } from '../../../server/src/storage';
+import { replyWithScore } from '../../../server/test/grade-reply';
 import { syncNow } from '../src/api/sync';
 import { SKILLS } from '../src/content/bundled';
 import { answerFor, registerStudent, remainingTasks, submitAnswer } from '../src/logic/session';
@@ -221,7 +222,7 @@ describe('syncNow sends only what is needed', () => {
 
   it('a grade whose reply was lost arrives with the next sync', async () => {
     const { store } = await studentWithDiagnostic();
-    const ai = new MockAiClient([new Error('busy'), JSON.stringify({ score: 8, errorType: 'none', feedback: 'Хорошо.' })]);
+    const ai = new MockAiClient([new Error('busy'), replyWithScore(8)]);
     const server = recording(ai);
     await syncNow(store, server.opts);
     const pack = (await store.loadPack())!;
