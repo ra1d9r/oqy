@@ -160,6 +160,47 @@ describe('/sync grades open answers with the AI', () => {
     expect(r3.profile.version).toBe(3);
   });
 
+  it('two syncs at the same time grade an answer once', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const slow = async () => {
+      await gate;
+      return grade(8);
+    };
+    const client = new MockAiClient([slow, grade(2)]);
+    const { answer, sync } = await setup({ client });
+    await answer(ZHUMBAK, 1);
+
+    const a = sync();
+    const b = sync();
+    await new Promise((r) => setTimeout(r, 20));
+    release();
+    const [ra, rb] = await Promise.all([a, b]);
+    expect(client.calls).toHaveLength(1);
+    expect(ra.reviews[0]).toMatchObject({ status: 'checked', grade: { score: 8 } });
+    expect(rb.reviews).toEqual(ra.reviews);
+    expect(rb.profile).toEqual(ra.profile);
+  });
+
+  it('returns a review graded now even if the client did not resend that entry', async () => {
+    const client = new MockAiClient(['сломанный ответ', grade(6)]);
+    const { storage, answer, sync } = await setup({ client });
+    const entry = await answer(ZHUMBAK, 1);
+    await sync(); // accepted, AI failed -> pending
+
+    // A request with an empty log (for example, a reinstalled app) still triggers the retry.
+    const res = await (async () => {
+      const app = createApp({ storage, pool: tasks, skills, now: () => SYNC_AT, ai: { client } });
+      const r = await app.request('/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studentId: STUDENT, profileVersion: 1, log: [] }),
+      });
+      return SyncResponse.parse(await r.json());
+    })();
+    expect(res.reviews).toEqual([{ entryId: entry.id, taskId: ZHUMBAK.id, status: 'checked', grade: expect.objectContaining({ score: 6 }) }]);
+  });
+
   it('without an AI client open answers stay pending (no fake grades)', async () => {
     const { answer, sync } = await setup(undefined);
     await answer(ZHUMBAK, 1);
