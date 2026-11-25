@@ -70,8 +70,9 @@ export async function submitAnswer(
   task: Task,
   answer: Answer,
   now: Date = new Date(),
+  mode: AnswerLogEntry['mode'] = 'offline',
 ): Promise<{ outcome: OfflineAnswerResult; profile: Profile | null }> {
-  const outcome = await answerOffline(store, pack, task.id, answer, { now, newId: uuidv4 });
+  const outcome = await answerOffline(store, pack, task.id, answer, { now, mode, newId: uuidv4 });
   let profile = await store.loadProfile();
   if (outcome.result && profile) {
     profile = applyAnswerToProfile(profile, task, outcome.result, now);
@@ -144,6 +145,19 @@ export function readingTasks(log: readonly AnswerLogEntry[], known: readonly Tas
   const byId = new Map(known.map((t) => [t.id, t]));
   const latestFirst = [...log].sort((a, b) => Date.parse(b.answeredAt) - Date.parse(a.answeredAt));
   return [...new Set(latestFirst.map((e) => e.taskId))].flatMap((id) => byId.get(id) ?? []);
+}
+
+/**
+ * Is there anything to sync? `now`: answers to send or no pack at all;
+ * `later`: only grades to ask for again; `none`: nothing, or the diagnostic
+ * has not been started (a sync would swap its pack for an issued copy).
+ */
+export async function pendingWork(store: AppStore): Promise<'now' | 'later' | 'none'> {
+  const user = await store.loadUser();
+  const log = await store.readLog();
+  if (!user || (user.diagnostic === 'pending' && log.length === 0)) return 'none';
+  if (unsyncedCount(log, await store.loadSyncedIds()) > 0 || !(await store.loadPack())) return 'now';
+  return awaitingAiCount(log, await store.loadReviews()) > 0 ? 'later' : 'none';
 }
 
 export interface AiReviewView {

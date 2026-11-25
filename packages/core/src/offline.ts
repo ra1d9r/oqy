@@ -4,6 +4,7 @@ import {
   isClosedTask,
   type Pack,
   type Profile,
+  type Review,
   type SyncRequest,
   type Task,
 } from './contracts';
@@ -120,17 +121,48 @@ export function packScoreOf(log: readonly AnswerLogEntry[], pack: Pack): ScoreRe
   return { score, maxScore };
 }
 
+/** One sync request carries at most this much, so a long offline period fits the server limits. */
+export const SYNC_BATCH = { entries: 200, chars: 120_000 } as const;
+
 /**
- * The full log goes to the server every time. That is safe because the
- * server ignores entries it has already processed (idempotent by entry id).
+ * What the server still has to see: answers never sent, oldest first, then
+ * open answers without a grade on the device (the reply that carried the
+ * grade may have been lost). Resending is safe: the server ignores entries
+ * it has already processed (idempotent by entry id).
  */
-export async function buildSyncRequest(store: LocalStore, studentId: string): Promise<SyncRequest> {
+export function entriesToSend(log: readonly AnswerLogEntry[], synced: ReadonlySet<string>, reviews: readonly Review[]): AnswerLogEntry[] {
+  const graded = new Set(reviews.filter((r) => r.status === 'checked').map((r) => r.entryId));
+  const unsent = log.filter((e) => !synced.has(e.id));
+  const awaiting = log.filter((e) => synced.has(e.id) && e.status === 'pending' && !graded.has(e.id));
+  return [...unsent, ...awaiting];
+}
+
+/** Splits entries into requests within SYNC_BATCH. Nothing to send is one empty request: it still brings the pack. */
+export function syncBatches(entries: readonly AnswerLogEntry[], limit: { entries: number; chars: number } = SYNC_BATCH): AnswerLogEntry[][] {
+  const batches: AnswerLogEntry[][] = [[]];
+  let chars = 0;
+  for (const entry of entries) {
+    const size = JSON.stringify(entry).length;
+    const current = batches[batches.length - 1]!;
+    if (current.length > 0 && (current.length >= limit.entries || chars + size > limit.chars)) {
+      batches.push([entry]);
+      chars = size;
+    } else {
+      current.push(entry);
+      chars += size;
+    }
+  }
+  return batches;
+}
+
+/** Without `log` the whole local log is sent. */
+export async function buildSyncRequest(store: LocalStore, studentId: string, log?: readonly AnswerLogEntry[]): Promise<SyncRequest> {
   const profile = await store.loadProfile();
   const pack = await store.loadPack();
   return {
     studentId,
     profileVersion: profile?.version ?? 0,
-    log: [...(await store.readLog())],
+    log: [...(log ?? (await store.readLog()))],
     ...(pack ? { currentPackId: pack.id } : {}),
   };
 }

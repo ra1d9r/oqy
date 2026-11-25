@@ -4,11 +4,14 @@ import {
   applyAnswerToProfile,
   buildSyncRequest,
   checkClosedAnswer,
+  entriesToSend,
   isClosedTask,
+  syncBatches,
   type AnswerLogEntry,
   type Pack,
   type Profile,
   type Review,
+  type SyncRequest,
   type Task,
 } from '@orleu/core';
 import { diagnosticPack } from '../content/bundled';
@@ -43,63 +46,91 @@ export function apiBaseUrl(): string {
 }
 
 /**
- * Sends the whole local log to POST /sync and applies the answer.
+ * Sends what the server has not seen to POST /sync and applies the answer.
  *
  * Safe to call any number of times: the server ignores entries it has seen
  * (by UUID), and here nothing is applied unless the response passes the
  * SyncResponse schema. On success: the server profile replaces the
  * provisional one, the new pack replaces the current one, reviews are
- * merged, and the sent entries are marked as synced.
+ * merged, and the sent entries are marked as synced. A long queue goes in
+ * several requests; each is applied before the next one, so an interruption
+ * keeps what has already got through.
+ *
+ * A server profile older than the local one means the server lost its state:
+ * then the whole log is sent once more, so it can rebuild what it can.
  */
 export async function syncNow(store: AppStore, opts: SyncOptions = {}): Promise<SyncOutcome> {
   const user = await store.loadUser();
   if (!user) return { status: 'error', reason: 'no_user' };
 
-  const request = await buildSyncRequest(store, user.studentId);
+  let sent = 0;
+  let batches = syncBatches(entriesToSend(await store.readLog(), await store.loadSyncedIds(), await store.loadReviews()));
+  let whole = false;
+  for (let i = 0; ; i++) {
+    const request = await buildSyncRequest(store, user.studentId, batches[i]!);
+    const reply = await post(request, opts);
+    if ('status' in reply) return reply;
+    if (reply.profile.version < request.profileVersion && !whole) {
+      whole = true;
+      batches = syncBatches(await store.readLog());
+      i = -1;
+      sent = 0;
+      continue;
+    }
+    const profile = await apply(store, user.studentId, request, reply);
+    sent += request.log.length;
+    if (i + 1 >= batches.length) {
+      await store.saveLastSyncAt((opts.now ?? (() => new Date()))());
+      return { status: 'ok', profile, pack: reply.pack, reviews: reply.reviews, sent };
+    }
+  }
+}
+
+async function post(request: SyncRequest, opts: SyncOptions): Promise<SyncResponse | Exclude<SyncOutcome, { status: 'ok' }>> {
   const doFetch = opts.fetch ?? fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? SYNC_TIMEOUT_MS);
-
-  let res: Response;
+  let text: string;
   try {
-    res = await doFetch(`${(opts.baseUrl ?? apiBaseUrl()).replace(/\/+$/, '')}/sync`, {
+    const res = await doFetch(`${(opts.baseUrl ?? apiBaseUrl()).replace(/\/+$/, '')}/sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
       signal: controller.signal,
     });
+    if (!res.ok) return { status: 'error', reason: 'http' };
+    // Inside the timeout: on a weak network the body can stall after the headers.
+    text = await res.text();
   } catch {
     return { status: 'offline' };
   } finally {
     clearTimeout(timer);
   }
-  if (!res.ok) return { status: 'error', reason: 'http' };
 
   let body: unknown;
   try {
-    body = await res.json();
+    body = JSON.parse(text);
   } catch {
     return { status: 'error', reason: 'invalid_response' };
   }
   const parsed = SyncResponse.safeParse(body);
-  if (!parsed.success || parsed.data.profile.studentId !== user.studentId) {
-    return { status: 'error', reason: 'invalid_response' };
-  }
+  if (!parsed.success || parsed.data.profile.studentId !== request.studentId) return { status: 'error', reason: 'invalid_response' };
+  return parsed.data;
+}
 
-  const { pack, reviews } = parsed.data;
-  // Answers given while this sync was in flight are not in the server profile
-  // yet; apply them on top so the screen does not step back. The next sync
-  // sends them and the server profile catches up.
-  const sent = new Set(request.log.map((e) => e.id));
-  const late = (await store.readLog()).filter((e) => !sent.has(e.id));
-  const known = [...((await store.loadPack())?.tasks ?? []), ...pack.tasks, ...diagnosticPack(user.studentId).tasks];
-  const profile = applyLateAnswers(parsed.data.profile, late, known);
+async function apply(store: AppStore, studentId: string, request: SyncRequest, { profile: fromServer, pack, reviews }: SyncResponse): Promise<Profile> {
+  // Answers the server profile does not include yet: given while this sync was
+  // in flight, or waiting in a later batch. They go on top, so the screen does
+  // not step back. Entries synced earlier are already in the server profile.
+  const seen = new Set([...(await store.loadSyncedIds()), ...request.log.map((e) => e.id)]);
+  const late = (await store.readLog()).filter((e) => !seen.has(e.id));
+  const known = [...((await store.loadPack())?.tasks ?? []), ...pack.tasks, ...diagnosticPack(studentId).tasks];
+  const profile = applyLateAnswers(fromServer, late, known);
   await store.saveProfile(profile);
   await store.savePack(pack);
   await store.saveReviews(reviews);
   await store.markSynced(request.log.map((e) => e.id));
-  await store.saveLastSyncAt((opts.now ?? (() => new Date()))());
-  return { status: 'ok', profile, pack, reviews, sent: request.log.length };
+  return profile;
 }
 
 /** Re-applies closed answers the server has not seen to its profile (same core functions as the server). */

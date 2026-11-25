@@ -3,8 +3,13 @@ import type { Answer, AnswerLogEntry, Lang, OfflineAnswerResult, Pack, Profile, 
 import { syncNow, type SyncOutcome } from '../api/sync';
 import { SKILLS } from '../content/bundled';
 import { translate, type MessageKey, type Params } from '../i18n';
-import { registerStudent, submitAnswer } from '../logic/session';
+import { uuidv4 } from '../ids';
+import { pendingWork, registerStudent, submitAnswer } from '../logic/session';
 import type { AppStore, StudentUser } from '../storage/appStore';
+import { AutoSync } from '../sync/autoSync';
+import { probe, type Connection } from '../sync/connectivity';
+import { inForeground, watchDevice } from '../sync/device';
+import { syncEvents, type SyncEvent } from '../sync/events';
 
 /**
  * App-wide state: a plain React context over the AppStore. Storage is the
@@ -30,7 +35,21 @@ interface AppState extends Snapshot {
   register: (input: Pick<StudentUser, 'name' | 'grade' | 'lang'>) => Promise<void>;
   updateUser: (patch: Partial<Pick<StudentUser, 'lang' | 'diagnostic'>>) => Promise<void>;
   submit: (pack: Pack, task: Task, answer: Answer) => Promise<OfflineAnswerResult>;
+  /** Manual sync, the fallback for the automatic one. */
   sync: () => Promise<SyncOutcome>;
+  connection: Connection;
+  /** What automatic syncs brought, oldest first. */
+  notices: readonly AppNotice[];
+  dismissNotice: (id: string) => void;
+  /** What the student is doing right now; null outside a session. */
+  setActivity: (activity: Activity) => void;
+  inSession: boolean;
+}
+
+export type Activity = 'lesson' | 'diagnostic' | 'practice' | null;
+export interface AppNotice {
+  id: string;
+  event: SyncEvent;
 }
 
 const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null };
@@ -41,9 +60,12 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
   const [ready, setReady] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [lastSync, setLastSync] = useState<SyncOutcome['status'] | null>(null);
-  const syncingRef = useRef(false);
+  const runSyncRef = useRef<() => Promise<SyncOutcome>>(async () => ({ status: 'offline' }));
 
+  // A submit and a sync may reload at the same time; only the latest started one is shown.
+  const reloadSeq = useRef(0);
   const reload = useCallback(async () => {
+    const seq = ++reloadSeq.current;
     const [user, profile, pack, log, synced, reviews, lastSyncAt] = await Promise.all([
       store.loadUser(),
       store.loadProfile(),
@@ -53,7 +75,7 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
       store.loadReviews(),
       store.loadLastSyncAt(),
     ]);
-    setSnapshot({ user, profile, pack, log, synced, reviews, lastSyncAt });
+    if (seq === reloadSeq.current) setSnapshot({ user, profile, pack, log, synced, reviews, lastSyncAt });
   }, [store]);
 
   useEffect(() => {
@@ -78,41 +100,104 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
     [store, reload],
   );
 
-  const submit = useCallback<AppState['submit']>(
-    async (pack, task, answer) => {
-      const { outcome } = await submitAnswer(store, pack, task, answer);
-      await reload();
-      return outcome;
-    },
-    [store, reload],
+  const [connection, setConnection] = useState<Connection>('unknown');
+  const connectionRef = useRef<Connection>('unknown');
+  const [notices, setNotices] = useState<readonly AppNotice[]>([]);
+  const activityRef = useRef<Activity>(null);
+  const [inSession, setInSession] = useState(false);
+  const inFlight = useRef<Promise<SyncOutcome> | null>(null);
+
+  /** One sync at a time: a second caller gets the result of the one in flight. */
+  const runSync = useCallback((): Promise<SyncOutcome> => {
+    inFlight.current ??= (async (): Promise<SyncOutcome> => {
+      setSyncing(true);
+      try {
+        const before = { pack: await store.loadPack(), reviews: await store.loadReviews() };
+        const out = await syncNow(store);
+        await reload();
+        if (out.status === 'ok') {
+          const events = syncEvents(before, { pack: out.pack, reviews: await store.loadReviews() });
+          // In an online lesson every answer brings a task; that is not news.
+          const news = events.filter((e) => e.kind !== 'newPack' || activityRef.current === null);
+          setNotices((old) => [...old, ...news.map((event) => ({ id: uuidv4(), event }))]);
+        }
+        return out;
+      } catch {
+        // Never surface a crash for sync: treat anything unexpected as "still offline".
+        return { status: 'offline' };
+      } finally {
+        inFlight.current = null;
+        setSyncing(false);
+      }
+    })();
+    return inFlight.current;
+  }, [store, reload]);
+
+  const [auto] = useState(
+    () =>
+      new AutoSync({
+        probe: () => probe(),
+        work: () => pendingWork(store),
+        sync: async () => (await runSyncRef.current()).status,
+        onConnection: (c) => {
+          connectionRef.current = c;
+          setConnection(c);
+        },
+      }),
   );
+  runSyncRef.current = runSync;
+
+  useEffect(() => {
+    if (!ready) return;
+    const unwatch = watchDevice({
+      wake: () => void auto.start(),
+      sleep: () => auto.stop(),
+      network: () => void auto.networkChanged(),
+    });
+    if (inForeground()) void auto.start();
+    return () => {
+      unwatch();
+      auto.stop();
+    };
+  }, [ready, auto]);
 
   const sync = useCallback<AppState['sync']>(async () => {
-    // One sync at a time; the screen also disables the button meanwhile.
-    if (syncingRef.current) return { status: 'offline' };
-    syncingRef.current = true;
-    setSyncing(true);
-    try {
-      const out = await syncNow(store);
-      setLastSync(out.status);
+    const out = await runSync();
+    setLastSync(out.status);
+    auto.report(out.status);
+    return out;
+  }, [runSync, auto]);
+
+  const submit = useCallback<AppState['submit']>(
+    async (pack, task, answer) => {
+      const mode = connectionRef.current === 'online' ? 'online' : 'offline';
+      const { outcome } = await submitAnswer(store, pack, task, answer, new Date(), mode);
       await reload();
-      return out;
-    } catch {
-      // Never surface a crash for sync: treat anything unexpected as "still offline".
-      setLastSync('offline');
-      return { status: 'offline' };
-    } finally {
-      syncingRef.current = false;
-      setSyncing(false);
-    }
-  }, [store, reload]);
+      // Online the answer reaches the server at once and shapes the next choice; offline it waits for the network.
+      void auto.poke();
+      return outcome;
+    },
+    [store, reload, auto],
+  );
+
+  const setActivity = useCallback<AppState['setActivity']>(
+    (activity) => {
+      activityRef.current = activity;
+      setInSession(activity !== null);
+      // The diagnostic has a fixed pack: a sync would replace it midway.
+      auto.pause(activity === 'diagnostic');
+    },
+    [auto],
+  );
+
+  const dismissNotice = useCallback((id: string) => setNotices((old) => old.filter((n) => n.id !== id)), []);
 
   const lang: Lang = snapshot.user?.lang ?? 'ru';
   const t = useCallback((key: MessageKey, params?: Params) => translate(lang, key, params), [lang]);
 
   const value = useMemo<AppState>(
-    () => ({ ...snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync }),
-    [snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync],
+    () => ({ ...snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession }),
+    [snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

@@ -17,7 +17,7 @@ type Mode = 'lesson' | 'diagnostic' | 'practice';
  *
  * Lesson: the pack is a pool. Before each task the device engine
  * (nextTaskInPack) picks the next one by weak skills and fitting difficulty.
- * After each answer a background sync starts: when the phone is online the
+ * After each answer a background sync starts (AppState.submit): when the phone is online the
  * server re-grades, the AI chooses new tasks for the pack, and the next pick
  * already uses them; offline nothing changes and the lesson goes on.
  * The lesson length is fixed at the start (tasks left then), so an online
@@ -27,7 +27,12 @@ type Mode = 'lesson' | 'diagnostic' | 'practice';
 export default function Session() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const mode: Mode = params.mode === 'diagnostic' || params.mode === 'practice' ? params.mode : 'lesson';
-  const { ready, user, pack, profile, log, synced, t, lang, submit, updateUser, sync } = useApp();
+  const { ready, user, pack, profile, log, synced, t, lang, submit, updateUser, setActivity } = useApp();
+
+  useEffect(() => {
+    setActivity(mode);
+    return () => setActivity(null);
+  }, [mode, setActivity]);
 
   // Diagnostic and practice: the queue is fixed when the session starts.
   const [queue, setQueue] = useState<Task[] | null>(null);
@@ -112,8 +117,6 @@ export default function Session() {
               }
             : { kind: 'open', practice: false },
         );
-        // Online, every answer reaches the server at once and shapes the next choice; offline this just fails quietly.
-        if (mode === 'lesson') void sync();
       }
     } catch {
       // Already answered on another screen: just move on.

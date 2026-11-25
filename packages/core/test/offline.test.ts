@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryLocalStore, answerOffline, buildSyncRequest, createProfile, nextTaskInPack, remainingInPack, type Pack, type Task } from '../src';
+import {
+  MemoryLocalStore,
+  SYNC_BATCH,
+  SyncRequest,
+  answerOffline,
+  buildSyncRequest,
+  createProfile,
+  entriesToSend,
+  nextTaskInPack,
+  remainingInPack,
+  syncBatches,
+  type AnswerLogEntry,
+  type Pack,
+  type Task,
+} from '../src';
 import { validTasks } from './fixtures';
 
 const pack: Pack = {
@@ -101,5 +115,49 @@ describe('device engine: the pack is a pool', () => {
     expect(remainingInPack(fresh, log, new Set([entry.id])).map((t) => t.id)).toContain('a-easy');
     // Without the synced set only this pack's answers count (old behaviour).
     expect(remainingInPack(fresh, log).map((t) => t.id)).toContain('a-easy');
+  });
+});
+
+describe('what a sync sends', () => {
+  const entry = (n: number, text?: string): AnswerLogEntry => ({
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    taskId: `t${n}`,
+    packId: 'p',
+    answer: text === undefined ? { type: 'choice', optionId: 'a' } : { type: 'free_text', text },
+    answeredAt: '2026-11-25T10:00:00.000Z',
+    mode: 'offline',
+    localScore: text === undefined ? 1 : null,
+    status: text === undefined ? 'checked' : 'pending',
+  });
+
+  it('unsent answers first, then open answers whose grade has not arrived', () => {
+    const log = [entry(1), entry(2, 'а'), entry(3, 'б'), entry(4), entry(5, 'в')];
+    const synced = new Set([log[0]!.id, log[1]!.id, log[2]!.id]);
+    const graded = { entryId: log[1]!.id, taskId: 't2', status: 'checked' as const, grade: { score: 5, errorType: 'none', feedback: 'ок' } };
+    const pending = { entryId: log[2]!.id, taskId: 't3', status: 'pending' as const, grade: null };
+    expect(entriesToSend(log, synced, [graded, pending]).map((e) => e.taskId)).toEqual(['t4', 't5', 't3']);
+    expect(entriesToSend(log, new Set(log.map((e) => e.id)), [graded]).map((e) => e.taskId)).toEqual(['t3', 't5']);
+    expect(entriesToSend([], new Set(), [])).toEqual([]);
+  });
+
+  it('splits a long queue into requests the server accepts, in order and without losses', () => {
+    const log = Array.from({ length: 1_500 }, (_, i) => entry(i, i % 3 === 0 ? 'я'.repeat(4_000) : undefined));
+    const batches = syncBatches(log);
+    expect(batches.flat()).toEqual(log);
+    const short = Array.from({ length: 450 }, (_, i) => entry(i));
+    expect(syncBatches(short).map((b) => b.length)).toEqual([200, 200, 50]);
+    for (const batch of batches) {
+      expect(batch.length).toBeLessThanOrEqual(SYNC_BATCH.entries);
+      const request = { studentId: 's', profileVersion: 0, log: batch };
+      expect(SyncRequest.safeParse(request).success).toBe(true);
+      // Cyrillic takes two bytes in UTF-8; the server accepts 1 MB.
+      expect(JSON.stringify(request).length * 2).toBeLessThan(1024 * 1024);
+    }
+  });
+
+  it('nothing to send is still one request; one huge answer is not lost', () => {
+    expect(syncBatches([])).toEqual([[]]);
+    const big = entry(1, 'я'.repeat(4_000));
+    expect(syncBatches([big, big], { entries: 10, chars: 10 })).toEqual([[big], [big]]);
   });
 });
