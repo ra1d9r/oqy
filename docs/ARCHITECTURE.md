@@ -44,6 +44,14 @@
 
 `Task.difficulty` (0..1) и `mastery` навыка (0..1) живут на одной шкале. Ученик не видит ни сложности, ни уровней.
 
+## Состояние сейчас
+
+- Открытые ответы на `/sync` получают `Review{status: pending, grade: null}`. `gradeOpenAnswer` (`server/src/ai/grade.ts`) готов, но в `/sync` ещё не подключён.
+- Хранилище: `MemoryStorage` (тесты, демо) и `JsonFileStorage` (`server/data/db.json`, сервер). Supabase будет позже, за тем же интерфейсом `Storage`.
+- Модель навыка (Elo/IRT) и SM-2 описаны комментариями в `packages/core/src/profile.ts` и `schedule.ts`. Параметры черновые.
+
+Команды: `npm test`, `npm run typecheck`, `npm run demo:sync`, `npm run server`, `npm run ai:check -w @orleu/server` (реальный DeepSeek, если в `.env` есть ключ).
+
 ## Контракты
 
 Все в [`packages/core/src/contracts.ts`](../packages/core/src/contracts.ts), типы выводятся через `z.infer`:
