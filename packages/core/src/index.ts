@@ -10,3 +10,4 @@ export * from './packs';
 export * from './stats';
 export * from './routes';
 export * from './knowledge';
+export * from './spaced';

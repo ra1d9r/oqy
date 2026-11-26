@@ -2,6 +2,7 @@ import {
   SyncResponse,
   answerMatchesTask,
   applyAnswerToProfile,
+  resolveReviewPack,
   buildPack,
   checkClosedAnswer,
   mergePackChoice,
@@ -141,7 +142,7 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
   const getPack = async (id: string) => {
     if (!packCache.has(id)) {
       const fixed = deps.fixedPacks?.find((d) => d.id === id);
-      packCache.set(id, fixed ? resolveFixedPack(fixed, pool, studentId) : await storage.getPack(id));
+      packCache.set(id, fixed ? resolveFixedPack(fixed, pool, studentId) : (resolveReviewPack(id, pool, studentId) ?? (await storage.getPack(id))));
     }
     return packCache.get(id) ?? null;
   };
@@ -184,7 +185,7 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
     const base = { studentId, entry, processedAt: now.toISOString() };
     if (isClosedTask(task)) {
       const result = checkClosedAnswer(task, entry.answer);
-      profile = applyAnswerToProfile(profile, task, result, answeredAt);
+      profile = applyAnswerToProfile(profile, task, result, answeredAt, entry.answer);
       newlyProcessed.push({ ...base, kind: 'closed', score: result.score, review: null });
     } else {
       const review: Review = { entryId: entry.id, taskId: task.id, status: 'pending', grade: null };

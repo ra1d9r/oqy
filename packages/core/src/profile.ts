@@ -1,6 +1,6 @@
-import type { Profile, SkillState, Task } from './contracts';
+import type { Answer, Profile, SkillState, Task } from './contracts';
 import type { ScoreResult } from './check';
-import { SM2, isDue, qualityFromScore, schedule } from './schedule';
+import { SM2, isDue, qualityOf, schedule } from './schedule';
 
 /**
  * Skill model (first version, will be tuned).
@@ -66,7 +66,8 @@ export function getSkillState(profile: Profile, skillId: string, now: Date): Ski
   return profile.skills.find((s) => s.skillId === skillId) ?? initialSkillState(skillId, now);
 }
 
-export function updateSkill(skill: SkillState, difficulty: number, result: ScoreResult, now: Date): SkillState {
+/** `quality` is the SM-2 quality of this answer (qualityOf); it moves the schedule only when the skill is due. */
+export function updateSkill(skill: SkillState, difficulty: number, result: ScoreResult, now: Date, quality: number): SkillState {
   const s = result.maxScore > 0 ? clamp(result.score / result.maxScore, 0, 1) : 0;
   const p = expectedSuccess(skill.mastery, difficulty);
   const k = MODEL.K_MIN + (MODEL.K_MAX - MODEL.K_MIN) * skill.uncertainty;
@@ -77,18 +78,19 @@ export function updateSkill(skill: SkillState, difficulty: number, result: Score
     mastery: clamp(skill.mastery + k * (s - p), 0, 1),
     uncertainty: clamp(skill.uncertainty * MODEL.UNC_DECAY + MODEL.UNC_SURPRISE * surprise, MODEL.UNC_MIN, 1),
   };
-  return isDue(skill, now) ? schedule(updated, qualityFromScore(s), now) : updated;
+  return isDue(skill, now) ? schedule(updated, quality, now) : updated;
 }
 
-/** Pure: returns a new profile with every skill of the task updated by the result. */
-export function applyAnswerToProfile(profile: Profile, task: Task, result: ScoreResult, now: Date): Profile {
+/** Pure: returns a new profile with every skill of the task updated by the result. `answer` tells a riddle solved with hints. */
+export function applyAnswerToProfile(profile: Profile, task: Task, result: ScoreResult, now: Date, answer?: Answer | null): Profile {
   const touched = new Set(task.skillIds);
+  const quality = qualityOf(task, answer, result);
   const skills = profile.skills.map((skill) =>
-    touched.has(skill.skillId) ? updateSkill(skill, task.difficulty, result, now) : skill,
+    touched.has(skill.skillId) ? updateSkill(skill, task.difficulty, result, now, quality) : skill,
   );
   for (const skillId of touched) {
     if (!profile.skills.some((s) => s.skillId === skillId)) {
-      skills.push(updateSkill(initialSkillState(skillId, now), task.difficulty, result, now));
+      skills.push(updateSkill(initialSkillState(skillId, now), task.difficulty, result, now, quality));
     }
   }
   return { ...profile, skills, updatedAt: now.toISOString() };

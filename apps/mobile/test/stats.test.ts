@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ACHIEVEMENTS, clampUnderstanding, correctAnswerOf, isClosedTask, masteryToTen } from '@orleu/core';
+import { ACHIEVEMENTS, REVIEW_TASKS, clampUnderstanding, correctAnswerOf, isClosedTask, localDay, masteryToTen } from '@orleu/core';
 import ru from '../i18n/ru.json';
 import kk from '../i18n/kk.json';
 import { SKILLS, zhumbakPack } from '../src/content/bundled';
 import { answerFor, registerStudent, submitAnswer } from '../src/logic/session';
-import { DAILY_GOAL, hasLittleEvidence, studentKnowledge, studentStats, todayProgress } from '../src/logic/stats';
+import { DAILY_GOAL, hasLittleEvidence, studentKnowledge, studentReview, studentStats, todayProgress } from '../src/logic/stats';
+import { reviewSource } from '../src/logic/routes';
 import { AppStore } from '../src/storage/appStore';
 import { MemoryKeyValueStore } from '../src/storage/kv';
 import { anyAnswer } from './answers';
@@ -89,5 +90,38 @@ describe('studentKnowledge', () => {
     expect(graded.subjects.reading).toMatchObject({ understanding: clampUnderstanding(1, rate), aiScores: 1 });
     expect(graded.subjects.reading.understanding).toBe(Math.max(1, masteryToTen(rate) - 1));
     expect(graded.snapshots).toHaveLength(2);
+  });
+});
+
+describe('spaced review on the device', () => {
+  it('a topic answered wrong is due the next day; its review asks 3 tasks and moves the date', async () => {
+    const store = new AppStore(new MemoryKeyValueStore());
+    const day1 = new Date(2026, 10, 24, 12);
+    const day2 = new Date(2026, 10, 25, 12);
+    const user = await registerStudent(store, { name: 'Аян', grade: 8, lang: 'ru' }, SKILLS, day1);
+    const diagnostic = (await store.loadPack())!;
+    const task = diagnostic.tasks.find((t) => t.skillIds.includes('read.locate') && isClosedTask(t))!;
+    await submitAnswer(store, diagnostic, task, anyAnswer(task), day1);
+    const wrong = !(await store.readLog())[0]!.localScore;
+
+    const before = studentReview(await store.readLog(), [], diagnostic, day1);
+    const topic = before.topics.find((t) => t.skillId === 'read.locate')!;
+    expect(topic.dueDay).toBe(localDay(day1) + 1);
+    expect(before.due).toEqual([]);
+
+    const next = studentReview(await store.readLog(), [], diagnostic, day2);
+    expect(next.due.map((t) => t.skillId)).toEqual(['read.locate']);
+    expect(wrong || topic.repetitions === 1).toBe(true);
+
+    const source = reviewSource(user.studentId, 'ru', 'read.locate', await store.readLog(), localDay(day2))!;
+    expect(source.logged).toBe(true);
+    expect(source.queue).toHaveLength(REVIEW_TASKS);
+    expect(source.queue.map((t) => t.id)).not.toContain(task.id); // unseen tasks first
+    for (const t of source.queue) await submitAnswer(store, source.pack, t, isClosedTask(t) ? correctAnswerOf(t) : anyAnswer(t), day2);
+
+    const after = studentReview(await store.readLog(), [], diagnostic, day2);
+    expect(after.due).toEqual([]);
+    expect(after.topics.find((t) => t.skillId === 'read.locate')!.dueDay).toBeGreaterThan(localDay(day2));
+    expect(reviewSource(user.studentId, 'ru', 'read.locate', await store.readLog(), localDay(day2))).toBeNull();
   });
 });

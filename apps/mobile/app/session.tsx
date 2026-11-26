@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { nextTaskInPack, packScoreOf, type ModuleName, type Pack, type Task } from '@orleu/core';
+import { localDay, nextTaskInPack, packScoreOf, type ModuleName, type Pack, type Task } from '@orleu/core';
 import { answerFor, checkPractice, remainingTasks, type Selection } from '../src/logic/session';
-import { currentPackSource, drillSource, routeView, stepSource, zhumbakSource, type SessionSource } from '../src/logic/routes';
+import { currentPackSource, drillSource, reviewSource, routeView, stepSource, zhumbakSource, type SessionSource } from '../src/logic/routes';
 import { useApp } from '../src/state/AppState';
 import { Box, Button, Gap, IconButton, Loading, ProgressBar, Screen, Txt, colors, space } from '../src/ui/kit';
 import { goHome } from '../src/ui/nav';
 import { ResultView, TaskView, type ShownResult } from '../src/ui/TaskView';
 
-type Mode = 'lesson' | 'diagnostic' | 'practice' | 'step' | 'zh' | 'drill';
-const MODES: readonly Mode[] = ['diagnostic', 'practice', 'step', 'zh', 'drill'];
+type Mode = 'lesson' | 'diagnostic' | 'practice' | 'step' | 'zh' | 'drill' | 'review';
+const MODES: readonly Mode[] = ['diagnostic', 'practice', 'step', 'zh', 'drill', 'review'];
 const asModule = (m?: string): ModuleName => (m === 'math' ? 'math' : 'reading');
 
 /**
@@ -23,10 +23,11 @@ const asModule = (m?: string): ModuleName => (m === 'math' ? 'math' : 'reading')
  * Fixed modes keep a queue decided at the start: the level check, a route
  * step (`step`, logged in the step's pack), one zhumbak of the practice
  * library (`zh`), a chapter drill and a repeat (`drill`, `practice`: checked
- * on the device, never logged, so they cannot move the route or the profile).
+ * on the device, never logged, so they cannot move the route or the profile),
+ * a spaced review of a due topic (`review`, logged in the day's review pack).
  */
 export default function Session() {
-  const params = useLocalSearchParams<{ mode?: string; route?: string; step?: string; id?: string; chapter?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; route?: string; step?: string; id?: string; chapter?: string; skill?: string }>();
   const mode: Mode = MODES.includes(params.mode as Mode) ? (params.mode as Mode) : 'lesson';
   const { ready, user, pack, profile, log, synced, t, lang, submit, updateUser, setActivity } = useApp();
 
@@ -53,8 +54,9 @@ export default function Session() {
     if (mode === 'step') setSource(stepSource(user.studentId, module, lang, params.step ?? '', log));
     else if (mode === 'zh') setSource(zhumbakSource(user.studentId, lang, params.id ?? '', log));
     else if (mode === 'drill') setSource(drillSource(user.studentId, module, lang, params.chapter ?? ''));
+    else if (mode === 'review') setSource(reviewSource(user.studentId, lang, params.skill ?? '', log, localDay(new Date())));
     else setSource(pack ? currentPackSource(pack, log, mode === 'practice') : null);
-  }, [ready, user, mode, source, params.route, params.step, params.id, params.chapter, lang, log, pack]);
+  }, [ready, user, mode, source, params.route, params.step, params.id, params.chapter, params.skill, lang, log, pack]);
 
   // Lesson: pick the next task whenever there is none on screen.
   useEffect(() => {
@@ -173,6 +175,7 @@ const TITLES = {
   step: 'v2.session.step',
   zh: 'v2.zh.title',
   drill: 'v2.session.drill',
+  review: 'v2.session.review',
 } as const;
 
 const toScore = (s: { score: number; maxScore: number }) => ({ score: s.score, max: s.maxScore });
@@ -192,7 +195,9 @@ function Finish({ mode, source, score }: { mode: Mode; source: SessionSource | n
         ? t('v2.session.stepPassed')
         : mode === 'step'
           ? t('v2.session.repeatDone')
-          : mode === 'practice' || mode === 'drill'
+          : mode === 'review'
+            ? t('v2.session.reviewDone')
+            : mode === 'practice' || mode === 'drill'
             ? t('session.practiceFinished')
             : t('session.finished');
   return (

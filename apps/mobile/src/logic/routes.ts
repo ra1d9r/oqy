@@ -1,5 +1,5 @@
-import { routeProgress, stepTasksLeft, type AnswerLogEntry, type Lang, type ModuleName, type Pack, type Route, type StepState, type Task } from '@orleu/core';
-import { isOpenTaskId, routeFor, stepPack, taskById, zhumbaktarPack } from '../content/bundled';
+import { reviewPack, reviewTasks, routeProgress, stepTasksLeft, type AnswerLogEntry, type Lang, type ModuleName, type Pack, type Route, type StepState, type Task } from '@orleu/core';
+import { BUNDLED_TASKS, isOpenTaskId, routeFor, stepPack, taskById, zhumbaktarPack } from '../content/bundled';
 import { remainingTasks, shuffled } from './session';
 
 export const SUBJECTS: readonly ModuleName[] = ['reading', 'math'];
@@ -63,6 +63,18 @@ export function drillSource(studentId: string, module: ModuleName, lang: Lang, c
   const tasks = chapter.steps.flatMap((s) => s.taskIds).flatMap((id) => taskById(id) ?? []).filter((t) => !isOpenTaskId(t.id));
   const pack: Pack = { id: `drill.${route.id}.${chapter.id}`, studentId, createdAt: new Date().toISOString(), profileVersion: 0, tasks };
   return { pack, queue: shuffled(tasks), logged: false };
+}
+
+/**
+ * A spaced review of one topic: today's review pack, its next tasks (unseen
+ * first). Logged, so it moves the SM-2 date and the rates. Null when there is
+ * nothing left to ask today.
+ */
+export function reviewSource(studentId: string, lang: Lang, skillId: string, log: readonly AnswerLogEntry[], day: number): SessionSource | null {
+  const pack = reviewPack(BUNDLED_TASKS, studentId, lang, skillId, day);
+  if (!pack) return null;
+  const queue = reviewTasks(pack, log);
+  return queue.length ? { pack, queue, logged: true } : null;
 }
 
 export function currentPackSource(pack: Pack, log: readonly AnswerLogEntry[], practice: boolean): SessionSource {

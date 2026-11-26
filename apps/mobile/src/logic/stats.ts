@@ -2,12 +2,14 @@ import {
   achievementsOf,
   answersByDay,
   knowledgeOf,
+  spacedReviewOf,
   localDay,
   periodStats,
   streakOf,
   type Achievement,
   type AnswerLogEntry,
   type Knowledge,
+  type SpacedReview,
   type TopicKnowledge,
   type Pack,
   type PeriodStats,
@@ -66,3 +68,9 @@ export function studentKnowledge(log: readonly AnswerLogEntry[], reviews: readon
 /** Below this much evidence (two closed answers, or one open) a topic shows «мало данных». */
 export const LITTLE_EVIDENCE_WEIGHT = 0.5;
 export const hasLittleEvidence = (topic: TopicKnowledge | undefined) => !topic || topic.rate === null || topic.weight < LITTLE_EVIDENCE_WEIGHT;
+
+/** SM-2 review dates of the topics (stage 3), by the local calendar of the device. */
+export function studentReview(log: readonly AnswerLogEntry[], reviews: readonly Review[], pack: Pack | null, now: Date = new Date()): SpacedReview {
+  const tasks = new Map([...BUNDLED_TASKS, ...(pack?.tasks ?? [])].map((t) => [t.id, t]));
+  return spacedReviewOf({ log, reviews, skills: SKILLS, taskOf: (id) => tasks.get(id), today: localDay(now) });
+}
