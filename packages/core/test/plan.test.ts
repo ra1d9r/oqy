@@ -172,6 +172,14 @@ describe('codePlan and mergePlanChoice', () => {
     expect(codePlan(C)[0]).toEqual({ id: 'review:y', kind: 'review', module: 'reading', skillId: 'review:y' });
   });
 
+  it('puts both subjects in the plan when both have candidates', () => {
+    const mathOnly = [cand('t:m1', 'topic', 90, 20, 'math'), cand('t:m2', 'topic', 80, 20, 'math'), cand('s:m', 'step', 70, 20, 'math'), cand('t:m3', 'topic', 60, 20, 'math'), cand('t:r', 'topic', 5, 95)];
+    const items = codePlan(mathOnly);
+    expect(items.map((i) => i.id)).toEqual(['t:m1', 's:m', 't:m2', 't:r']);
+    // Not when the other subject has no candidates.
+    expect(codePlan(mathOnly.slice(0, 4)).every((i) => i.module === 'math')).toBe(true);
+  });
+
   it('keeps done items first and fills only the free slots', () => {
     const kept = [{ id: 'topic:done', kind: 'topic' as const, module: 'reading' as const, skillId: 'done' }];
     expect(codePlan(C, kept).map((i) => i.id)).toEqual(['topic:done', 'review:y', 'step:math', 'zh:math']);

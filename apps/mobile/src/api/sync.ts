@@ -77,7 +77,7 @@ export async function syncNow(store: AppStore, opts: SyncOptions = {}): Promise<
       sent = 0;
       continue;
     }
-    const profile = await apply(store, request, reply);
+    const profile = await applySyncResponse(store, request, reply);
     sent += request.log.length;
     if (i + 1 >= batches.length) {
       await store.saveLastSyncAt((opts.now ?? (() => new Date()))());
@@ -123,7 +123,8 @@ export function deviceTzOffset(at: Date = new Date()): number {
   return Math.max(-840, Math.min(840, Math.round(-at.getTimezoneOffset())));
 }
 
-async function apply(store: AppStore, request: SyncRequest, { profile: fromServer, pack, reviews, plan }: SyncResponse): Promise<Profile> {
+/** Saves what a sync (or a handed-in course) brought: profile, pack, reviews, plan; marks the request entries as sent. */
+export async function applySyncResponse(store: AppStore, request: Pick<SyncRequest, 'log'>, { profile: fromServer, pack, reviews, plan }: SyncResponse): Promise<Profile> {
   // Answers the server profile does not include yet: given while this sync was
   // in flight, or waiting in a later batch. They go on top, so the screen does
   // not step back. Entries synced earlier are already in the server profile.

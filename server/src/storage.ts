@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { z } from 'zod';
-import { AnswerLogEntry, DailyPlan, Pack, Profile, Review } from '@orleu/core';
+import { AnswerLogEntry, Course, DailyPlan, Pack, Profile, Review } from '@orleu/core';
 
 /**
  * A log entry the server has already handled. Stored under the entry UUID:
@@ -24,6 +24,10 @@ export type ProcessedEntry = z.infer<typeof ProcessedEntry>;
 /** Today's plan of a student and the key of the analysis that made it: day, language and the entry ids analysed. */
 export const StoredPlan = z.strictObject({ plan: DailyPlan, key: z.string() });
 export type StoredPlan = z.infer<typeof StoredPlan>;
+
+/** An offline course as issued, and when its answers were handed in (once; later files change nothing). */
+export const StoredCourse = z.strictObject({ course: Course, submittedAt: z.string().optional(), entryIds: z.array(z.string()).optional() });
+export type StoredCourse = z.infer<typeof StoredCourse>;
 
 export interface SyncCommit {
   profile: Profile;
@@ -56,6 +60,10 @@ export interface Storage {
   getPlan(studentId: string): Promise<StoredPlan | null>;
   /** Saves the plan and marks these entries analysed, together. */
   savePlan(studentId: string, stored: StoredPlan, analyzedEntryIds: readonly string[], at: Date): Promise<void>;
+  getCourse(courseId: string): Promise<StoredCourse | null>;
+  /** The student's course for this day and language that is not handed in yet. */
+  findOpenCourse(studentId: string, day: number, lang: string): Promise<StoredCourse | null>;
+  saveCourse(stored: StoredCourse): Promise<void>;
 }
 
 export const Snapshot = z.strictObject({
@@ -65,17 +73,19 @@ export const Snapshot = z.strictObject({
   processed: z.record(z.string(), ProcessedEntry),
   /** Added with the daily plan; a snapshot saved before it has none. */
   plans: z.record(z.string(), StoredPlan).default({}),
+  /** Added with the offline course. */
+  courses: z.record(z.string(), StoredCourse).default({}),
 });
 export type Snapshot = z.infer<typeof Snapshot>;
 
-export const emptySnapshot = (): Snapshot => ({ profiles: {}, packs: {}, latestPack: {}, processed: {}, plans: {} });
+export const emptySnapshot = (): Snapshot => ({ profiles: {}, packs: {}, latestPack: {}, processed: {}, plans: {}, courses: {} });
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 export class MemoryStorage implements Storage {
   protected data: Snapshot;
 
   constructor(initial: Snapshot = emptySnapshot()) {
-    this.data = { ...clone(initial), plans: clone(initial.plans ?? {}) };
+    this.data = { ...clone(initial), plans: clone(initial.plans ?? {}), courses: clone(initial.courses ?? {}) };
   }
 
   /** Called after every write; the file adapter overrides it. */
@@ -155,6 +165,21 @@ export class MemoryStorage implements Storage {
       const p = this.data.processed[id];
       if (p && p.studentId === studentId && !p.analyzedAt) p.analyzedAt = at.toISOString();
     }
+    this.persist();
+  }
+
+  async getCourse(courseId: string) {
+    const c = this.data.courses[courseId];
+    return c ? clone(c) : null;
+  }
+
+  async findOpenCourse(studentId: string, day: number, lang: string) {
+    const c = Object.values(this.data.courses).find((x) => x.course.studentId === studentId && x.course.day === day && x.course.lang === lang && !x.submittedAt);
+    return c ? clone(c) : null;
+  }
+
+  async saveCourse(stored: StoredCourse) {
+    this.data.courses[stored.course.id] = clone(stored);
     this.persist();
   }
 

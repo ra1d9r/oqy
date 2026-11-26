@@ -31,12 +31,32 @@ interface TodayItem {
  * subject, where the student first picks the format: жұмбақтар or tests.
  */
 export default function Practice() {
-  const { user, pack, log, synced, reviews, plan, t, lang } = useApp();
+  const { user, pack, log, synced, reviews, plan, courseFile, t, lang } = useApp();
   const [section, setSection] = useState<Section>('today');
   const left = pack ? remainingTasks(pack, log, synced).length : 0;
   // The same «N из 4» as on Home: the items of the plan done today.
   const progress = todayPlan(log, reviews, plan, lang);
   const today = user ? todayItems(lang, pack ? left : 0, log, progress, studentReview(log, reviews, pack), t) : [];
+  // The offline course of the day, beside the plan (stage 5).
+  if (user) {
+    const answered = courseFile ? courseFile.entries.length : 0;
+    const total = courseFile ? courseFile.course.blocks.reduce((a, b) => a + b.tasks.length, 0) : 0;
+    today.push({
+      key: 'course',
+      subject: 'math',
+      format: t('v2.course.kicker'),
+      title: t('v2.course.title'),
+      meta: !courseFile
+        ? t('v2.course.metaNone')
+        : courseFile.status === 'open'
+          ? t('v2.course.metaOpen', { n: answered, total })
+          : courseFile.status === 'queued'
+            ? t('v2.course.queued')
+            : t('v2.course.sent'),
+      href: '/course',
+      done: courseFile?.status === 'sent',
+    });
+  }
 
   return (
     <Screen padTop={space.md}>

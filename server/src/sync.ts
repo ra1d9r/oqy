@@ -375,6 +375,41 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
 /** The library the plan offers zhumbaks from; Russian until the Kazakh one lands (same as the app). */
 const libraryId = (lang: Lang) => `zhumbaktar-${lang}-v2`;
 
+/** The id of the library pack the student answers zhumbaks in. */
+export function libraryPackId(deps: Pick<SyncDeps, 'fixedPacks'>, lang: Lang): string {
+  return (deps.fixedPacks?.find((d) => d.id === libraryId(lang)) ?? deps.fixedPacks?.find((d) => d.id === libraryId('ru')))?.id ?? libraryId('ru');
+}
+
+/**
+ * The plan input of a student from every stored answer (plus `fresh` ones
+ * not stored yet), with the server's own scores, by their local day.
+ */
+export async function studentPlanInput(deps: SyncDeps, studentId: string, lang: Lang, now: Date, tzOffsetMinutes: number, fresh: readonly ProcessedEntry[] = []) {
+  const dayOf = dayAtOffset(tzOffsetMinutes);
+  const today = dayOf(now);
+  const byId = new Map((await deps.storage.getLog(studentId)).map((p) => [p.entry.id, p]));
+  for (const p of fresh) byId.set(p.entry.id, p);
+  const entries = [...byId.values()].sort((a, b) => Date.parse(a.entry.answeredAt) - Date.parse(b.entry.answeredAt));
+  // The server's own scores, never the client's.
+  const log = entries.map((p) => ({ ...p.entry, localScore: p.kind === 'closed' ? p.score : null }));
+  const reviews = entries.flatMap((p) => (p.review ? [p.review] : []));
+  const routes = routesFor(deps.routes ?? [], lang);
+  const libraryDef = deps.fixedPacks?.find((d) => d.id === libraryPackId(deps, lang));
+  const input: PlanInput = {
+    lang,
+    log,
+    reviews,
+    skills: deps.skills,
+    pool: deps.pool,
+    routes,
+    library: libraryDef ? resolveFixedPack(libraryDef, deps.pool, studentId).tasks : [],
+    isDiagnostic: (packId) => deps.fixedPacks?.some((d) => d.id === packId && (d.kind ?? 'closed') === 'closed') ?? false,
+    today,
+    dayOf,
+  };
+  return { input, entries, log, routes, today };
+}
+
 function routesFor(routes: readonly Route[], lang: Lang): Partial<Record<ModuleName, Route>> {
   const out: Partial<Record<ModuleName, Route>> = {};
   for (const m of MODULES) {
@@ -406,14 +441,7 @@ async function dailyPlanStep(args: {
   fresh: readonly ProcessedEntry[];
 }): Promise<{ plan: DailyPlan; save: { stored: StoredPlan; analyzed: string[] } | null }> {
   const { deps, studentId, lang, now } = args;
-  const dayOf = dayAtOffset(args.tzOffsetMinutes);
-  const today = dayOf(now);
-  const byId = new Map((await deps.storage.getLog(studentId)).map((p) => [p.entry.id, p]));
-  for (const p of args.fresh) byId.set(p.entry.id, p);
-  const entries = [...byId.values()].sort((a, b) => Date.parse(a.entry.answeredAt) - Date.parse(b.entry.answeredAt));
-  // The server's own scores, never the client's.
-  const log = entries.map((p) => ({ ...p.entry, localScore: p.kind === 'closed' ? p.score : null }));
-  const reviews = entries.flatMap((p) => (p.review ? [p.review] : []));
+  const { input, entries, log, routes, today } = await studentPlanInput(deps, studentId, lang, now, args.tzOffsetMinutes, args.fresh);
   const known = (p: ProcessedEntry) => p.kind === 'closed' || p.review?.status === 'checked';
   const unanalyzed = entries.filter((p) => known(p) && !p.analyzedAt).map((p) => p.entry.id).sort();
 
@@ -425,20 +453,6 @@ async function dailyPlanStep(args: {
     return { plan: previous.plan, save: { stored: previous, analyzed: unanalyzed } };
   }
 
-  const routes = routesFor(deps.routes ?? [], lang);
-  const libraryDef = deps.fixedPacks?.find((d) => d.id === libraryId(lang)) ?? deps.fixedPacks?.find((d) => d.id === libraryId('ru'));
-  const input: PlanInput = {
-    lang,
-    log,
-    reviews,
-    skills: deps.skills,
-    pool: deps.pool,
-    routes,
-    library: libraryDef ? resolveFixedPack(libraryDef, deps.pool, studentId).tasks : [],
-    isDiagnostic: (packId) => deps.fixedPacks?.some((d) => d.id === packId && (d.kind ?? 'closed') === 'closed') ?? false,
-    today,
-    dayOf,
-  };
   const state = planState(input);
   const kept = keptItems(previous?.plan, today, lang, { log, pool: deps.pool, routes });
   const fallback = codePlan(state.candidates, kept);

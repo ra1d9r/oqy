@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppStore } from './appStore';
+import { courseFileStore } from './courseFile';
 
 /**
  * AsyncStorage: a small key-value store that works the same on Android
@@ -8,3 +9,6 @@ import { AppStore } from './appStore';
  * add a WASM build and special server headers on the web for no gain here.
  */
 export const deviceStore = new AppStore(AsyncStorage);
+
+/** The offline course file: IndexedDB on the web, AsyncStorage on the phone. */
+export const deviceCourseFiles = courseFileStore(AsyncStorage);

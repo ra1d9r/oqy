@@ -280,7 +280,33 @@ export function codePlan(candidates: readonly PlanCandidate[], kept: readonly Pl
   add(steps[0]);
   add(zhumbaks[0]);
   for (const c of [...topics.slice(1), ...steps.slice(1)].sort(byPriority)) add(c);
-  return items;
+  return balanced(items, kept.length, candidates);
+}
+
+/**
+ * Both subjects in the plan when both have candidates: the best candidate of
+ * a missing subject takes the place of the last chosen item whose subject
+ * keeps another item. Kept items never move.
+ */
+function balanced(items: PlanItem[], keptCount: number, candidates: readonly PlanCandidate[]): PlanItem[] {
+  const out = [...items];
+  const targets = new Set(out.map(planTarget));
+  for (const module of MODULES) {
+    if (out.some((i) => i.module === module)) continue;
+    const best = candidates
+      .filter((c) => c.module === module && c.kind !== 'zhumbak' && !targets.has(planTarget(c)))
+      .sort(byPriority)[0];
+    if (!best) continue;
+    for (let i = out.length - 1; i >= keptCount; i--) {
+      const m = out[i]!.module;
+      if (out.filter((x) => x.module === m).length > 1) {
+        out[i] = toPlanItem(best);
+        targets.add(planTarget(best));
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /**
