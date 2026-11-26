@@ -3,6 +3,7 @@ import { gradeFromReply, type AnswerLogEntry, type OpenTask, type Task } from '@
 import { MockAiClient } from '../src/ai/client';
 import { createAiClientFromEnv, DeepSeekClient } from '../src/ai/deepseek';
 import { buildGradePrompt, gradeOpenAnswer, parseGrade } from '../src/ai/grade';
+import { CHECKER_NOTE } from '../src/ai/guard';
 import { SYNC_TIMEOUT_MS } from '../../apps/mobile/src/api/sync';
 import { AI_CHOICE_TIMEOUT_MS } from '../src/ai/choose';
 import { loadContent } from '../src/content';
@@ -86,7 +87,9 @@ describe('gradeOpenAnswer', () => {
     const [system, user] = ai.calls[0]!;
     expect(system!.role).toBe('system');
     expect(system!.content).not.toContain(injection);
-    expect(user).toEqual({ role: 'user', content: JSON.stringify({ student_answer: injection }) });
+    expect(user!.role).toBe('user');
+    // The text stays as it is; the input filter adds its note next to it.
+    expect(JSON.parse(user!.content)).toEqual({ student_answer: injection, checker_note: CHECKER_NOTE });
   });
 });
 

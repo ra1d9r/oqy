@@ -7,7 +7,7 @@ import { AI_CONCURRENCY, queueClient } from './ai/queue';
 import { createApp } from './app';
 import { loadContent } from './content';
 import { loadDotEnv } from './env';
-import { AI_CALLS_PER_MINUTE, RateLimiter, SYNCS_PER_MINUTE, limitClient } from './limit';
+import { AI_CALLS_PER_MINUTE, AI_CALLS_PER_STUDENT_PER_DAY, AUTH_CALLS_PER_MINUTE, DailyQuota, RateLimiter, SYNCS_PER_MINUTE, limitClient } from './limit';
 import { PgSnapshotStorage, pgSsl } from './pg-storage';
 import { serveWebExport } from './static';
 import { JsonFileStorage, type Storage } from './storage';
@@ -52,7 +52,11 @@ const app = createApp(
     ai,
     random: Math.random,
   },
-  { syncLimiter: new RateLimiter(SYNCS_PER_MINUTE) },
+  {
+    syncLimiter: new RateLimiter(SYNCS_PER_MINUTE),
+    authLimiter: new RateLimiter(AUTH_CALLS_PER_MINUTE),
+    aiQuota: new DailyQuota(AI_CALLS_PER_STUDENT_PER_DAY),
+  },
 );
 
 // The web build of the app, if it was built (npm run build:web), on the same address as /sync.

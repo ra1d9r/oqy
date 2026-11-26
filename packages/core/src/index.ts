@@ -13,3 +13,4 @@ export * from './knowledge';
 export * from './spaced';
 export * from './plan';
 export * from './course';
+export * from './accounts';

@@ -1,71 +1,136 @@
-import { Hono } from 'hono';
+import { getConnInfo } from '@hono/node-server/conninfo';
+import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
-import { CourseRequest, CourseSubmission, SyncRequest } from '@orleu/core';
+import { CourseRequest, CourseSubmission, LoginRequest, RefreshRequest, RegisterRequest, SyncRequest } from '@orleu/core';
+import { AuthService, authBody, type AuthFailure, type AuthResult } from './auth';
 import { issueCourse, submitCourse } from './course';
-import type { RateLimiter } from './limit';
+import { LoginGuard, quotaClient, type DailyQuota, type RateLimiter } from './limit';
 import { processSync, type SyncDeps } from './sync';
 
 const MAX_BODY_BYTES = 1024 * 1024;
+/** An email and a password: anything bigger is not a login. */
+const MAX_AUTH_BODY_BYTES = 16 * 1024;
+
+export interface AppOptions {
+  /** /sync and the course, per student. */
+  syncLimiter?: RateLimiter;
+  /** Register, login, refresh and logout, per IP. */
+  authLimiter?: RateLimiter;
+  /** AI calls per student per day. */
+  aiQuota?: DailyQuota;
+  loginGuard?: LoginGuard;
+  /** Tests pass one to control the clock and look inside. */
+  auth?: AuthService;
+}
+
+type Schema<T> = { safeParse: (x: unknown) => { success: true; data: T } | { success: false; error: z.ZodError } };
+
+async function parseBody<T>(c: Context, schema: Schema<T>): Promise<{ data: T } | { error: string; details?: unknown }> {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return { error: 'invalid JSON' };
+  }
+  const parsed = schema.safeParse(body);
+  return parsed.success ? { data: parsed.data } : { error: 'invalid request', details: z.flattenError(parsed.error) };
+}
+
+/**
+ * The address the request came from: the first X-Forwarded-For entry behind
+ * Render's proxy, else the socket. Only the login pause and the auth rate
+ * use it; a forged header can dodge the IP part, never the per-email pause.
+ */
+function clientIp(c: Context): string {
+  const forwarded = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+  if (forwarded) return forwarded.slice(0, 64);
+  try {
+    return getConnInfo(c).remote.address ?? 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+const failure = (c: Context, f: AuthFailure) =>
+  c.json({ error: f.error, ...(f.retryAfterSec ? { retryAfterSec: f.retryAfterSec } : {}) }, f.status, f.retryAfterSec ? { 'Retry-After': String(f.retryAfterSec) } : {});
 
 /** Thin HTTP layer: parse, validate, delegate to pure-ish services. */
-export function createApp(deps: SyncDeps, opts: { syncLimiter?: RateLimiter } = {}) {
+export function createApp(deps: SyncDeps, opts: AppOptions = {}) {
   const app = new Hono();
+  const auth = opts.auth ?? new AuthService({ storage: deps.storage, skills: deps.skills, pool: deps.pool, guard: opts.loginGuard ?? new LoginGuard() });
 
-  // The web build is served from another origin. No cookies are used, so any origin is fine.
-  app.use('*', cors({ origin: '*', allowMethods: ['GET', 'POST'], allowHeaders: ['Content-Type'] }));
+  // The web build is served from another origin. Tokens travel in a header, not in cookies, so any origin is fine.
+  app.use('*', cors({ origin: '*', allowMethods: ['GET', 'POST'], allowHeaders: ['Content-Type', 'Authorization'] }));
 
   app.get('/health', (c) => c.json({ ok: true }));
 
-  app.post(
-    '/sync',
-    bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ error: 'payload too large' }, 413) }),
-    async (c) => {
-      let body: unknown;
-      try {
-        body = await c.req.json();
-      } catch {
-        return c.json({ error: 'invalid JSON' }, 400);
-      }
-      const parsed = SyncRequest.safeParse(body);
-      if (!parsed.success) {
-        return c.json({ error: 'invalid SyncRequest', details: z.flattenError(parsed.error) }, 400);
-      }
-      if (opts.syncLimiter && !opts.syncLimiter.allow(parsed.data.studentId)) {
-        return c.json({ error: 'too many requests' }, 429, { 'Retry-After': '30' });
-      }
-      return c.json(await processSync(parsed.data, deps));
-    },
-  );
+  const limit = (max: number) => bodyLimit({ maxSize: max, onError: (c) => c.json({ error: 'payload too large' }, 413) });
 
-  const parseBody = async <T>(c: { req: { json: () => Promise<unknown> } }, schema: { safeParse: (x: unknown) => { success: true; data: T } | { success: false; error: z.ZodError } }) => {
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return { error: 'invalid JSON' as const };
-    }
-    const parsed = schema.safeParse(body);
-    return parsed.success ? { data: parsed.data } : { error: 'invalid request' as const, details: z.flattenError(parsed.error) };
+  /** The AI as this student sees it: within their daily quota. */
+  const depsFor = (studentId: string): SyncDeps =>
+    deps.ai && opts.aiQuota ? { ...deps, ai: { ...deps.ai, client: quotaClient(deps.ai.client, opts.aiQuota, studentId) } } : deps;
+
+  /** Rate and account check for a request that acts for a student; null when it may go on. */
+  const guardStudent = async (c: Context, studentId: string) => {
+    if (opts.syncLimiter && !opts.syncLimiter.allow(studentId)) return c.json({ error: 'too many requests' }, 429, { 'Retry-After': '30' });
+    const allowed = await auth.authorizeStudent(c.req.header('authorization'), studentId);
+    return allowed.ok ? null : failure(c, allowed);
   };
 
+  app.post('/sync', limit(MAX_BODY_BYTES), async (c) => {
+    const parsed = await parseBody(c, SyncRequest);
+    if (!('data' in parsed)) return c.json(parsed.error === 'invalid JSON' ? parsed : { ...parsed, error: 'invalid SyncRequest' }, 400);
+    const refused = await guardStudent(c, parsed.data.studentId);
+    if (refused) return refused;
+    return c.json(await processSync(parsed.data, depsFor(parsed.data.studentId)));
+  });
+
   // The offline course of the day: download it while there is network.
-  app.post('/course', bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ error: 'payload too large' }, 413) }), async (c) => {
+  app.post('/course', limit(MAX_BODY_BYTES), async (c) => {
     const parsed = await parseBody(c, CourseRequest);
     if (!('data' in parsed)) return c.json(parsed, 400);
-    if (opts.syncLimiter && !opts.syncLimiter.allow(parsed.data!.studentId)) return c.json({ error: 'too many requests' }, 429, { 'Retry-After': '30' });
-    const course = await issueCourse(parsed.data!, deps);
+    const refused = await guardStudent(c, parsed.data.studentId);
+    if (refused) return refused;
+    const course = await issueCourse(parsed.data, depsFor(parsed.data.studentId));
     return course ? c.json(course) : c.json({ error: 'nothing to study' }, 404);
   });
 
   // Its answers, handed in once as one file.
-  app.post('/course/submit', bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ error: 'payload too large' }, 413) }), async (c) => {
+  app.post('/course/submit', limit(MAX_BODY_BYTES), async (c) => {
     const parsed = await parseBody(c, CourseSubmission);
     if (!('data' in parsed)) return c.json(parsed, 400);
-    if (opts.syncLimiter && !opts.syncLimiter.allow(parsed.data!.studentId)) return c.json({ error: 'too many requests' }, 429, { 'Retry-After': '30' });
-    const result = await submitCourse(parsed.data!, deps);
+    const refused = await guardStudent(c, parsed.data.studentId);
+    if (refused) return refused;
+    const result = await submitCourse(parsed.data, depsFor(parsed.data.studentId));
     return result ? c.json(result) : c.json({ error: 'unknown course' }, 404);
+  });
+
+  // --- Accounts ------------------------------------------------------------
+
+  const authRoute = <T>(path: string, schema: Schema<T>, run: (data: T, c: Context) => Promise<AuthResult<unknown>>) =>
+    app.post(path, limit(MAX_AUTH_BODY_BYTES), async (c) => {
+      if (opts.authLimiter && !opts.authLimiter.allow(clientIp(c))) return c.json({ error: 'too many requests' }, 429, { 'Retry-After': '30' });
+      const parsed = await parseBody(c, schema);
+      if (!('data' in parsed)) return c.json({ error: 'invalid_request', details: parsed.details }, 400);
+      const out = await run(parsed.data, c);
+      return out.ok ? c.json(out.body, out.status) : failure(c, out);
+    });
+
+  const withBody = async (p: Promise<AuthResult<Parameters<typeof authBody>[0]>>) => {
+    const out = await p;
+    return out.ok ? { ...out, body: authBody(out.body) } : out;
+  };
+  authRoute('/auth/register', RegisterRequest, (data) => withBody(auth.register(data)));
+  authRoute('/auth/login', LoginRequest, (data, c) => withBody(auth.login(data, clientIp(c))));
+  authRoute('/auth/refresh', RefreshRequest, (data) => withBody(auth.refresh(data)));
+  authRoute('/auth/logout', RefreshRequest, (data) => auth.logout(data));
+
+  // A device that logs in rebuilds the student's log from here.
+  app.get('/account/restore', async (c) => {
+    const out = await auth.restore(c.req.header('authorization'));
+    return out.ok ? c.json(out.body) : failure(c, out);
   });
 
   return app;

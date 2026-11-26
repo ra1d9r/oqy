@@ -1,0 +1,92 @@
+import { AuthResponse, RestoreResponse, type AuthError } from '@orleu/core';
+import { callApi, parseJson, type ApiOptions, type ApiReply } from '../api/http';
+import type { AppStore, StudentUser } from '../storage/appStore';
+import type { CourseFileStore } from '../storage/courseFile';
+
+export type AccountOutcome =
+  | { status: 'ok'; merged: number }
+  /** Accounts need the network; learning does not. */
+  | { status: 'offline' }
+  | { status: 'error'; error: AuthError | 'other'; retryAfterSec?: number };
+
+function failed(reply: Extract<ApiReply, { kind: 'reply' }>): AccountOutcome {
+  const body = parseJson(reply.text) as { error?: string; retryAfterSec?: number } | null;
+  const known: readonly string[] = ['invalid_request', 'email_taken', 'student_taken', 'wrong_credentials', 'too_many_attempts'];
+  const error = (body?.error && known.includes(body.error) ? body.error : 'other') as AuthError | 'other';
+  const retryAfterSec = body?.retryAfterSec ?? reply.retryAfterSec;
+  return { status: 'error', error, ...(retryAfterSec ? { retryAfterSec } : {}) };
+}
+
+/**
+ * The guest on this device becomes an account with the same student id:
+ * the log, the progress and the queue stay exactly as they are.
+ */
+export async function signUp(store: AppStore, input: { email: string; password: string; name: string | null }, opts: ApiOptions = {}): Promise<AccountOutcome> {
+  const user = await store.loadUser();
+  if (!user) return { status: 'error', error: 'other' };
+  const reply = await callApi(
+    '/auth/register',
+    { method: 'POST', body: { email: input.email, password: input.password, studentId: user.studentId, settings: { name: input.name, grade: user.grade, lang: user.lang } } },
+    opts,
+  );
+  if (reply.kind === 'offline') return { status: 'offline' };
+  const parsed = AuthResponse.safeParse(parseJson(reply.text));
+  if (reply.status >= 300 || !parsed.success) return failed(reply);
+  if (parsed.data.account.studentId !== user.studentId) return { status: 'error', error: 'other' };
+  await store.saveUser({ ...user, name: input.name });
+  await store.saveAccount({ email: parsed.data.account.email, tokens: parsed.data.tokens, expired: false });
+  return { status: 'ok', merged: 0 };
+}
+
+/**
+ * Logs this device into an account. A guest with answers brings them along:
+ * the server joins what it has of the guest, and answers it has not seen
+ * yet stay here, unsent, and go with the next sync. The account's log comes
+ * from the server; profile, pack and plan come with the sync that follows.
+ */
+export async function signIn(store: AppStore, input: { email: string; password: string }, opts: ApiOptions = {}): Promise<AccountOutcome> {
+  const local = await store.loadUser();
+  const localAccount = await store.loadAccount();
+  const log = await store.readLog();
+  const synced = await store.loadSyncedIds();
+  const guest = local && !localAccount && log.length > 0 ? local.studentId : undefined;
+
+  const reply = await callApi('/auth/login', { method: 'POST', body: { email: input.email, password: input.password, ...(guest ? { guestStudentId: guest } : {}) } }, opts);
+  if (reply.kind === 'offline') return { status: 'offline' };
+  const auth = AuthResponse.safeParse(parseJson(reply.text));
+  if (reply.status !== 200 || !auth.success) return failed(reply);
+  const { account, tokens } = auth.data;
+
+  const restored = await callApi('/account/restore', { method: 'GET', token: tokens.accessToken }, opts);
+  if (restored.kind === 'offline') return { status: 'offline' };
+  const data = RestoreResponse.safeParse(parseJson(restored.text));
+  if (restored.status !== 200 || !data.success) return { status: 'error', error: 'other' };
+
+  // Unsent answers stay only if they belong to this student: the guest that joined, or the same account logging in again.
+  const same = local?.studentId === account.studentId || local?.studentId === guest;
+  const keep = same ? log.filter((e) => !synced.has(e.id)) : [];
+  const user: StudentUser = {
+    studentId: account.studentId,
+    name: account.settings.name,
+    grade: account.settings.grade,
+    lang: account.settings.lang,
+    createdAt: account.createdAt,
+    // Somebody with answers has been through the level check (or skipped it) already.
+    diagnostic: data.data.log.length + keep.length > 0 ? 'done' : 'skipped',
+    ...(local?.avatar ? { avatar: local.avatar } : {}),
+  };
+  await store.adoptAccount({ user, account: { email: account.email, tokens, expired: false }, log: data.data.log, reviews: data.data.reviews, keep });
+  return { status: 'ok', merged: auth.data.merged ?? 0 };
+}
+
+/**
+ * Logout: the server forgets the login (best effort: offline the tokens
+ * simply expire), and the device forgets the student. Unsent answers are
+ * the caller's to check first: they would be lost.
+ */
+export async function signOut(store: AppStore, files: CourseFileStore, opts: ApiOptions = {}): Promise<void> {
+  const account = await store.loadAccount();
+  if (account && !account.expired) await callApi('/auth/logout', { method: 'POST', body: { refreshToken: account.tokens.refreshToken } }, opts);
+  await store.clearAll();
+  await files.clear();
+}

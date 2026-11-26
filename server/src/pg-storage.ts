@@ -62,6 +62,28 @@ export class PgSnapshotStorage extends MemoryStorage {
     this.chain.catch((err: unknown) => console.error('Postgres write failed:', err));
   }
 
+  // Accounts and logins are answered only once they are in the database.
+  override async createAccount(...args: Parameters<MemoryStorage['createAccount']>) {
+    const out = await super.createAccount(...args);
+    await this.flush();
+    return out;
+  }
+
+  override async saveSession(...args: Parameters<MemoryStorage['saveSession']>): Promise<void> {
+    await super.saveSession(...args);
+    await this.flush();
+  }
+
+  override async revokeFamily(...args: Parameters<MemoryStorage['revokeFamily']>): Promise<void> {
+    await super.revokeFamily(...args);
+    await this.flush();
+  }
+
+  override async mergeStudent(...args: Parameters<MemoryStorage['mergeStudent']>): Promise<void> {
+    await super.mergeStudent(...args);
+    await this.flush();
+  }
+
   override async saveCourse(...args: Parameters<MemoryStorage['saveCourse']>): Promise<void> {
     await super.saveCourse(...args);
     await this.flush();

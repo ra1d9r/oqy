@@ -25,6 +25,8 @@ export type CourseFile = z.infer<typeof CourseFile>;
 export interface CourseFileStore {
   load(): Promise<CourseFile | null>;
   save(file: CourseFile): Promise<void>;
+  /** On logout: the next student on this device starts without it. */
+  clear(): Promise<void>;
 }
 
 const KEY = 'orleu:courseFile';
@@ -48,6 +50,10 @@ export class KvCourseFileStore implements CourseFileStore {
 
   async save(file: CourseFile) {
     await this.kv.setItem(KEY, JSON.stringify(CourseFile.parse(file)));
+  }
+
+  async clear() {
+    await this.kv.removeItem(KEY);
   }
 }
 
@@ -86,6 +92,10 @@ export class IndexedDbCourseFileStore implements CourseFileStore {
 
   async save(file: CourseFile) {
     await this.run('readwrite', (s) => s.put(CourseFile.parse(file), KEY));
+  }
+
+  async clear() {
+    await this.run('readwrite', (s) => s.delete(KEY));
   }
 }
 

@@ -7,9 +7,10 @@ import { MemoryKeyValueStore } from '../storage/kv';
 import { SKILLS } from '../content/bundled';
 import { translate, type MessageKey, type Params } from '../i18n';
 import { uuidv4 } from '../ids';
-import { awaitingAiCount, pendingWork, registerStudent, submitAnswer, switchLanguage } from '../logic/session';
+import { signIn as signInAccount, signOut as signOutAccount, signUp as signUpAccount, type AccountOutcome } from '../logic/account';
+import { awaitingAiCount, pendingWork, registerStudent, submitAnswer, switchLanguage, unsyncedCount } from '../logic/session';
 import { studentStats } from '../logic/stats';
-import type { AppStore, StudentUser } from '../storage/appStore';
+import type { AppStore, StoredAccount, StudentUser } from '../storage/appStore';
 import { AutoSync } from '../sync/autoSync';
 import { probe, type Connection } from '../sync/connectivity';
 import { inForeground, watchDevice } from '../sync/device';
@@ -32,6 +33,8 @@ interface Snapshot {
   plan: DailyPlan | null;
   /** The offline course of the day and its answers (stage 5). */
   courseFile: CourseFile | null;
+  /** The login on this device; null for a guest. */
+  account: StoredAccount | null;
 }
 
 interface AppState extends Snapshot {
@@ -58,6 +61,16 @@ interface AppState extends Snapshot {
   answerCourse: (block: CourseBlock, task: Task, answer: Answer) => Promise<{ entry: AnswerLogEntry; result: CheckResult | null }>;
   /** «Сдать»: closes the file; it goes to the server when there is network. */
   handInCourse: () => Promise<void>;
+  /** The guest becomes an account; everything stays. */
+  signUp: (input: { email: string; password: string; name: string | null }) => Promise<AccountOutcome>;
+  /** Logs this device into an account and brings its progress. */
+  signIn: (input: { email: string; password: string }) => Promise<AccountOutcome>;
+  /**
+   * Logs out and clears the device. With unsent answers it first tries to
+   * send them; if some are still unsent it stops and says how many, unless
+   * `force`.
+   */
+  signOut: (force?: boolean) => Promise<{ status: 'ok' } | { status: 'unsent'; count: number }>;
 }
 
 export type Activity = 'lesson' | 'diagnostic' | 'practice' | 'case' | null;
@@ -66,7 +79,7 @@ export interface AppNotice {
   event: SyncEvent | { kind: 'achievement'; id: AchievementId };
 }
 
-const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null, plan: null, courseFile: null };
+const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null, plan: null, courseFile: null, account: null };
 const Context = createContext<AppState | null>(null);
 
 export function AppStateProvider({ store, courseFiles, children }: { store: AppStore; courseFiles?: CourseFileStore; children: ReactNode }) {
@@ -85,7 +98,7 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
   const reloadSeq = useRef(0);
   const reload = useCallback(async () => {
     const seq = ++reloadSeq.current;
-    const [user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFile] = await Promise.all([
+    const [user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFile, account] = await Promise.all([
       store.loadUser(),
       store.loadProfile(),
       store.loadPack(),
@@ -95,8 +108,9 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
       store.loadLastSyncAt(),
       store.loadPlan(),
       files.load(),
+      store.loadAccount(),
     ]);
-    if (seq === reloadSeq.current) setSnapshot({ user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFile });
+    if (seq === reloadSeq.current) setSnapshot({ user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFile, account });
   }, [store, files]);
 
   useEffect(() => {
@@ -265,9 +279,62 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
     void autoRef.current?.poke();
   }, [files, reload]);
 
+  const signUp = useCallback<AppState['signUp']>(
+    async (input) => {
+      const out = await signUpAccount(store, input);
+      await reload();
+      // The queue goes with the account's token from now on.
+      if (out.status === 'ok') void autoRef.current?.poke();
+      return out;
+    },
+    [store, reload],
+  );
+
+  const signIn = useCallback<AppState['signIn']>(
+    async (input) => {
+      // No sync may run between reading the device's log and replacing it.
+      await inFlight.current;
+      auto.pause(true);
+      try {
+        const out = await signInAccount(store, input);
+        await reload();
+        if (out.status === 'ok') {
+          earnedRef.current = null;
+          await runSyncRef.current();
+        }
+        return out;
+      } finally {
+        auto.pause(false);
+      }
+    },
+    [store, reload, auto],
+  );
+
+  const signOut = useCallback<AppState['signOut']>(
+    async (force = false) => {
+      if (!force) {
+        if (unsyncedCount(await store.readLog(), await store.loadSyncedIds()) > 0) await runSyncRef.current();
+        const left = unsyncedCount(await store.readLog(), await store.loadSyncedIds());
+        if (left > 0) return { status: 'unsent', count: left };
+      }
+      await inFlight.current;
+      auto.pause(true);
+      try {
+        await signOutAccount(store, files);
+        earnedRef.current = null;
+        setNotices([]);
+        await reload();
+      } finally {
+        auto.pause(false);
+      }
+      return { status: 'ok' };
+    },
+    [store, files, reload, auto],
+  );
+
   const value = useMemo<AppState>(
-    () => ({ ...snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse }),
-    [snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse],
+    () => ({ ...snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, signUp, signIn, signOut }),
+    [snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, signUp, signIn, signOut],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
