@@ -4,12 +4,20 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { StoreProvider } from '../src/data/store';
 import { registerOffline } from '../src/pwa/offlineReady';
-import { colors, COLUMN_WIDTH } from '../src/theme';
+import { AppStateProvider } from '../src/state/AppState';
+import { deviceStore } from '../src/storage/device';
+import { Loading } from '../src/ui/kit';
+import { COLUMN_WIDTH, colors } from '../src/ui/theme';
+import { Toast } from '../src/ui/Toast';
 
+/**
+ * expo-router: file-based routes that work the same on Android and in the
+ * web export. All screens read the device store through AppState; nothing
+ * here is mock data.
+ */
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     Unbounded_700Bold,
@@ -27,25 +35,20 @@ export default function RootLayout() {
   }, []);
 
   // A font that fails to load must not lock the app: system fonts are a fallback.
-  if (!fontsLoaded && !fontError) {
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSkySoft }}>
-        <ActivityIndicator color={colors.textPrimary} accessibilityLabel="Загрузка" />
-      </View>
-    );
-  }
+  if (!fontsLoaded && !fontError) return <Loading />;
 
   return (
     <SafeAreaProvider>
-      <StoreProvider>
+      <AppStateProvider store={deviceStore}>
         <StatusBar style="dark" />
         {/* On a desktop browser the app keeps its phone column. */}
-        <View style={{ flex: 1, backgroundColor: colors.accentSkySoft }}>
-          <View style={{ flex: 1, width: '100%', maxWidth: COLUMN_WIDTH, alignSelf: 'center', backgroundColor: colors.bgSurface }}>
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bgSurface } }} />
+        <View style={{ flex: 1, backgroundColor: '#efeae0' }}>
+          <View style={{ flex: 1, width: '100%', maxWidth: COLUMN_WIDTH, alignSelf: 'center', backgroundColor: colors.bg }}>
+            <Stack screenOptions={{ headerShown: false, animation: 'none', contentStyle: { backgroundColor: colors.bg } }} />
+            <Toast />
           </View>
         </View>
-      </StoreProvider>
+      </AppStateProvider>
     </SafeAreaProvider>
   );
 }

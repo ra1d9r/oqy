@@ -220,7 +220,7 @@ export async function registerStudent(
   if (existing) return existing;
   const user: StudentUser = {
     studentId: uuidv4(),
-    name: input.name.trim(),
+    name: input.name?.trim() || null,
     grade: input.grade,
     lang: input.lang,
     createdAt: now.toISOString(),

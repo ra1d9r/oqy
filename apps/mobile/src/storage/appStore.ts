@@ -16,11 +16,13 @@ import type { KeyValueStore } from './kv';
  */
 export const StudentUser = z.strictObject({
   studentId: z.uuid(),
-  name: z.string().trim().min(1).max(60),
+  /** null: a guest, the profile shows «Гость». */
+  name: z.string().trim().min(1).max(60).nullable(),
   grade: z.union([z.literal(7), z.literal(8), z.literal(9)]),
   lang: Lang,
   createdAt: IsoDateTime,
   diagnostic: z.enum(['pending', 'done', 'skipped']),
+  avatar: z.strictObject({ color: z.string().regex(/^#[0-9a-f]{6}$/i), pattern: z.number().int().min(0).max(3) }).optional(),
 });
 export type StudentUser = z.infer<typeof StudentUser>;
 

@@ -1,0 +1,187 @@
+import { router } from 'expo-router';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { answersByDay, localDay } from '@orleu/core';
+import { SKILLS } from '../../src/content/bundled';
+import { skillTitle, type MessageKey } from '../../src/i18n';
+import { hasLittleData, masteryPercent } from '../../src/logic/session';
+import { studentStats } from '../../src/logic/stats';
+import { useApp } from '../../src/state/AppState';
+import { Icon } from '../../src/ui/Icon';
+import { Avatar, Box, Button, Gap, IconButton, Panel, ProgressBar, Row, Screen, Txt, colors, space } from '../../src/ui/kit';
+import { pressShadow } from '../../src/ui/theme';
+
+const SHAPES = ['sq', 'ci', 'di', 'sq', 'ci', 'di', 'sq', 'ci'] as const;
+const EMBLEM_BG = [colors.sun, colors.sunSoft, colors.sky, colors.sky, colors.sunSoft, colors.sunSoft, colors.sky, colors.sky];
+
+/** Who I am and how I grow. The only way into the settings. */
+export default function Profile() {
+  const { user, profile, pack, log, reviews, t, lang } = useApp();
+  const now = new Date();
+  const today = localDay(now);
+  const { streak, period, achievements } = studentStats(log, reviews, pack, now);
+  const byDay = answersByDay(log, today);
+  const first = new Date(now.getFullYear(), now.getMonth(), 1);
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const lead = (first.getDay() + 6) % 7;
+  const monthStart = localDay(first);
+
+  return (
+    <Screen padTop={space.md}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Txt v="d1" header>
+          {t('v2.tab.profile')}
+        </Txt>
+        <IconButton icon="sliders" label={t('v2.settings.title')} framed onPress={() => router.push('/settings')} />
+      </Row>
+      <Gap size={space.lg} />
+      <Row gap={space.lg}>
+        <Pressable onPress={() => router.push(user?.name ? '/avatar' : '/account')} accessibilityRole="button" accessibilityLabel={t('v2.avatar.title')}>
+          <Avatar name={user?.name ?? null} color={user?.avatar?.color} pattern={user?.avatar?.pattern} size={84} />
+          <View style={styles.pencil}>
+            <Icon name="pencil" size={13} strokeWidth={2.2} color={colors.ink} />
+          </View>
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Txt v="d2">{user?.name ?? t('v2.profile.guest')}</Txt>
+          <Txt v="small" style={{ marginTop: 4 }}>
+            {t('v2.profile.gradeLang', { grade: user?.grade ?? 8, lang: t(`lang.${lang}`) })}
+          </Txt>
+        </View>
+      </Row>
+      {!user?.name && (
+        <>
+          <Gap size={space.lg} />
+          <Box tint="sun" style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+            <Txt v="small" color={colors.ink} style={{ flex: 1 }}>
+              {t('v2.profile.guestNote')}
+            </Txt>
+            <Button small title={t('v2.account.saveShort')} onPress={() => router.push('/account')} />
+          </Box>
+        </>
+      )}
+
+      <Gap size={space.lg} />
+      <Row gap={10} style={{ alignItems: 'stretch' }}>
+        <Box tint="sun" style={styles.stat}>
+          <Txt v="num">{streak.current}</Txt>
+          <Txt v="caption" color={colors.ink2}>
+            {t('v2.home.daysInRow')}
+          </Txt>
+        </Box>
+        <Box tint="sky" style={styles.stat}>
+          <Txt v="num">{log.length}</Txt>
+          <Txt v="caption" color={colors.ink2}>
+            {t('v2.profile.answers')}
+          </Txt>
+        </Box>
+        <Box tint="white" style={styles.stat}>
+          <Txt v="num">{period.graded}</Txt>
+          <Txt v="caption" color={colors.ink2}>
+            {t('v2.profile.graded')}
+          </Txt>
+        </Box>
+      </Row>
+
+      <Gap size={space.xxl} />
+      <Txt v="d3" header>
+        {t('v2.profile.skills')}
+      </Txt>
+      <Gap size={space.md} />
+      <Panel style={{ paddingVertical: 14 }}>
+        <Row gap={6}>
+          <Icon name="book" size={18} color={colors.sunInk} />
+          <Txt v="label">{t('v2.subject.read')}</Txt>
+        </Row>
+        {(profile?.skills ?? []).map((s) => {
+          const little = hasLittleData(s);
+          const pct = masteryPercent(s.mastery);
+          return (
+            <View key={s.skillId} style={{ marginTop: space.md }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Txt v="small" color={colors.ink} style={{ fontFamily: 'Nunito_700Bold' }}>
+                  {skillTitle(lang, s.skillId, SKILLS.find((k) => k.id === s.skillId)?.title ?? s.skillId)}
+                </Txt>
+                <Txt v="caption">{little ? t('v2.profile.littleData') : `${pct}%`}</Txt>
+              </Row>
+              <View style={{ marginTop: 6 }}>
+                <ProgressBar value={little ? 0 : pct} color={colors.sunInk} />
+              </View>
+            </View>
+          );
+        })}
+      </Panel>
+
+      <Gap size={space.xxl} />
+      <Txt v="d3" header>
+        {now.toLocaleDateString(lang === 'kk' ? 'kk-KZ' : 'ru-RU', { month: 'long' })}
+      </Txt>
+      <Gap size={space.md} />
+      <Panel style={{ paddingVertical: 14 }}>
+        <View style={styles.month}>
+          {Array.from({ length: lead }, (_, i) => (
+            <View key={`e${i}`} style={styles.dayCell} />
+          ))}
+          {Array.from({ length: daysInMonth }, (_, i) => {
+            const day = monthStart + i;
+            const n = byDay.get(day) ?? 0;
+            const bg = n === 0 ? colors.line : n < 3 ? '#ffe7a6' : n < 6 ? colors.sun : '#e0a300';
+            return (
+              <View key={day} style={styles.dayCell}>
+                <View style={[styles.day, { backgroundColor: day > today ? 'transparent' : bg }, day === today && styles.today]}>
+                  <Txt v="caption" color={n >= 6 ? colors.surface : colors.ink2} style={{ fontSize: 11 }}>
+                    {i + 1}
+                  </Txt>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+        <Txt v="caption" style={{ marginTop: space.md }}>
+          {t('v2.profile.calendarNote')}
+        </Txt>
+      </Panel>
+
+      <Gap size={space.xxl} />
+      <Txt v="d3" header>
+        {t('v2.profile.achievements', { done: achievements.filter((a) => a.done).length, total: achievements.length })}
+      </Txt>
+      <Gap size={space.md} />
+      <View style={styles.achGrid}>
+        {achievements.map((a, i) => {
+          const shape = SHAPES[i];
+          return (
+            <View key={a.id} style={styles.ach}>
+              <View
+                style={[
+                  styles.emblem,
+                  { backgroundColor: a.done ? EMBLEM_BG[i] : '#f3f0ea', borderColor: a.done ? colors.ink : colors.line2 },
+                  shape === 'ci' && { borderRadius: 30 },
+                  shape === 'di' && { transform: [{ rotate: '45deg' }], borderRadius: 10, width: 46, height: 46, margin: 6 },
+                ]}
+              >
+                <Txt v="label" color={a.done ? colors.ink : colors.ink3} style={[{ fontSize: 12 }, shape === 'di' && { transform: [{ rotate: '-45deg' }] }]}>
+                  {a.done ? '✓' : `${a.value}/${a.target}`}
+                </Txt>
+              </View>
+              <Txt v="caption" center color={a.done ? colors.ink : colors.ink3} style={{ fontSize: 11 }} numberOfLines={2}>
+                {t(`ach.${a.id}` as MessageKey)}
+              </Txt>
+            </View>
+          );
+        })}
+      </View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  pencil: { position: 'absolute', right: -2, bottom: -2, width: 28, height: 28, borderRadius: 14, backgroundColor: colors.button, borderWidth: 2, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center', ...pressShadow },
+  stat: { flex: 1, padding: 12 },
+  month: { flexDirection: 'row', flexWrap: 'wrap' },
+  dayCell: { width: `${100 / 7}%`, padding: 2.5 },
+  day: { aspectRatio: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  today: { borderWidth: 2, borderColor: colors.ink },
+  achGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.md },
+  ach: { width: '25%', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
+  emblem: { width: 58, height: 58, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+});
