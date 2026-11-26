@@ -6,6 +6,7 @@ import {
   MODULES,
   PLAN_SIZE,
   SyncResponse,
+  bktOf,
   codePlan,
   dayAtOffset,
   keptItems,
@@ -317,7 +318,13 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
   const keep = current ? current.tasks.filter((t) => !answeredTaskIds.has(t.id) && (t.lang === lang || !freshOwn)) : [];
   const nextPack = async (): Promise<Pack> => {
     const n = deps.packSize ?? DEFAULT_PACK_SIZE;
-    const selection = { now, exclude: done, keep, ...(deps.random ? { random: deps.random } : {}) };
+    // BKT over every answer of the student, this sync's included: unsure topics first, mastered last (methods M3).
+    const { input } = await studentPlanInput(deps, studentId, lang, now, request.tzOffsetMinutes ?? DEFAULT_TZ_OFFSET_MINUTES, [...newlyProcessed, ...regraded]);
+    const taskById = new Map(pool.map((t) => [t.id, t]));
+    const bkt = new Map(
+      bktOf({ log: input.log, reviews: input.reviews, skills, taskOf: (id) => taskById.get(id), today: input.today, dayOf: input.dayOf, isDiagnostic: input.isDiagnostic }).map((b) => [b.skillId, b.pKnown]),
+    );
+    const selection = { now, exclude: done, keep, bkt, ...(deps.random ? { random: deps.random } : {}) };
     // New tasks in the own language, then new ones in the other, and only then repeats.
     const fresh = (tasks: readonly Task[], except: ReadonlySet<string>) => tasks.filter((t) => !done.has(t.id) && !except.has(t.id));
     const ownPack = buildPack(profile, fresh(own, new Set()), n, { ...selection, id: newId() });

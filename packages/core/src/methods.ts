@@ -41,7 +41,29 @@ export const BKT = {
   /** AI score out of 10 from which an explanation (or an open answer) counts as right. */
   GOOD_SCORE: 6,
   WEAK_SCORE: 4,
+  /**
+   * Start from the level check: P(L) = 0,25 + 0,6 · share right, within
+   * 0,1..0,85. A level check all right lands in «almost known» (≥ 0,8), not
+   * yet mastered: a dozen tasks are not proof.
+   */
+  DIAG_BASE: 0.25,
+  DIAG_SPAN: 0.6,
+  DIAG_MIN: 0.1,
+  DIAG_MAX: 0.85,
+  /** From here a topic is «almost known»: the lesson trains it after the ones not known yet. */
+  ALMOST: 0.8,
+  /** «Not sure yet» zone: the reasoning tells the most here, so «почему?» is asked more often. */
+  UNSURE_FROM: 0.4,
+  UNSURE_TO: 0.8,
 } as const;
+
+/** Order of topics in the lesson: 0 — not known yet (or unknown), 1 — almost known, 2 — mastered. */
+export function bktRank(pKnown: number | undefined): 0 | 1 | 2 {
+  if (pKnown === undefined || pKnown < BKT.ALMOST) return 0;
+  return pKnown >= BKT.MASTERED ? 2 : 1;
+}
+
+const unsure = (pKnown: number | undefined) => pKnown !== undefined && pKnown >= BKT.UNSURE_FROM && pKnown <= BKT.UNSURE_TO;
 
 /** The chance to get a task right without knowing: by its format and number of options. */
 export function guessOf(task: Task): number {
@@ -77,6 +99,8 @@ export interface BktInput {
   taskOf: (taskId: string) => Task | undefined;
   today: DayNumber;
   dayOf?: DayOf;
+  /** Answers from these packs set the starting P(L) of a topic instead of updating it. */
+  isDiagnostic?: (packId: string) => boolean;
 }
 
 export function bktOf(input: BktInput): TopicBkt[] {
@@ -91,8 +115,24 @@ export function bktOf(input: BktInput): TopicBkt[] {
   }
   const p = new Map(skills.map((s) => [s.id, { pKnown: BKT.P_INIT as number, observations: 0 }]));
   const ordered = [...log].sort((a, b) => Date.parse(a.answeredAt) - Date.parse(b.answeredAt) || (a.id < b.id ? -1 : 1));
+  // The level check sets where each topic starts: a share right moves the prior, it is not a series of guesses.
+  const diag = new Map<string, { right: number; total: number }>();
   for (const e of ordered) {
-    if (isExplanation(e) || dayOf(new Date(e.answeredAt)) > today) continue;
+    if (!input.isDiagnostic?.(e.packId) || isExplanation(e) || e.localScore === null || dayOf(new Date(e.answeredAt)) > today) continue;
+    const task = taskOf(e.taskId);
+    if (!task) continue;
+    const right = e.localScore / Math.max(1, maxScoreOf(task)) >= (task.format === 'error_hunt' ? 0.5 : 1);
+    for (const skillId of new Set(task.skillIds)) {
+      const d = diag.get(skillId) ?? { right: 0, total: 0 };
+      diag.set(skillId, { right: d.right + (right ? 1 : 0), total: d.total + 1 });
+    }
+  }
+  for (const [skillId, d] of diag) {
+    const state = p.get(skillId);
+    if (state) state.pKnown = Math.min(BKT.DIAG_MAX, Math.max(BKT.DIAG_MIN, BKT.DIAG_BASE + BKT.DIAG_SPAN * (d.right / d.total)));
+  }
+  for (const e of ordered) {
+    if (isExplanation(e) || dayOf(new Date(e.answeredAt)) > today || input.isDiagnostic?.(e.packId)) continue;
     const task = taskOf(e.taskId);
     if (!task) continue;
     let right: boolean;
@@ -135,7 +175,7 @@ export function bktOf(input: BktInput): TopicBkt[] {
  * where a guess is easy (a choice of few options). Decided from the answer's
  * id, so the same answer always gets the same decision, on any device.
  */
-export const WHY = { CHANCE_GUESSABLE: 0.3, CHANCE_OTHER: 0.15, GUESSABLE_FROM: 0.2 } as const;
+export const WHY = { CHANCE_GUESSABLE: 0.3, CHANCE_OTHER: 0.15, GUESSABLE_FROM: 0.2, CHANCE_MAX: 0.45 } as const;
 
 /** 0..1 from a string (FNV-1a, then the MurmurHash3 finalizer so similar ids spread evenly), stable across devices. */
 export function unitHash(text: string): number {
@@ -152,9 +192,11 @@ export function unitHash(text: string): number {
   return (h >>> 0) / 0x1_0000_0000;
 }
 
-export function shouldAskWhy(entryId: string, task: Task, right: boolean): boolean {
+export function shouldAskWhy(entryId: string, task: Task, right: boolean, pKnown?: number): boolean {
   if (!right || !isClosedTask(task)) return false;
-  const chance = guessOf(task) >= WHY.GUESSABLE_FROM ? WHY.CHANCE_GUESSABLE : WHY.CHANCE_OTHER;
+  const base = guessOf(task) >= WHY.GUESSABLE_FROM ? WHY.CHANCE_GUESSABLE : WHY.CHANCE_OTHER;
+  // Where BKT is not sure yet, the reasoning tells the most: ask more; on a mastered topic, less.
+  const chance = unsure(pKnown) ? Math.min(WHY.CHANCE_MAX, base * 1.5) : bktRank(pKnown) === 2 ? base * 0.5 : base;
   return unitHash(`why:${entryId}`) < chance;
 }
 

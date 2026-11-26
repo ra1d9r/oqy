@@ -92,5 +92,5 @@ export function lookProgress(stats: StudentStats): Progress {
 /** BKT per topic (the chance the topic is really known, guessing taken into account), from the log on the device. */
 export function studentBkt(log: readonly AnswerLogEntry[], reviews: readonly Review[], pack: Pack | null, now: Date = new Date()) {
   const tasks = new Map([...BUNDLED_TASKS, ...(pack?.tasks ?? [])].map((t) => [t.id, t]));
-  return bktOf({ log, reviews, skills: SKILLS, taskOf: (id) => tasks.get(id), today: localDay(now) });
+  return bktOf({ log, reviews, skills: SKILLS, taskOf: (id) => tasks.get(id), today: localDay(now), isDiagnostic: (id) => DIAGNOSTIC_PACK_IDS.has(id) });
 }

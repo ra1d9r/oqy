@@ -1,4 +1,5 @@
 import { isClosedTask, type Lang, type Pack, type Profile, type SkillState, type Task } from './contracts';
+import { bktRank } from './methods';
 import { getSkillState } from './profile';
 import { isDue } from './schedule';
 import { newId } from './ids';
@@ -24,13 +25,19 @@ export interface SelectOptions {
   exclude?: ReadonlySet<string>;
   /** Returns a number in [0, 1). Omit for deterministic picks (tests, demo). */
   random?: () => number;
+  /**
+   * BKT P(L) per topic (methods M3). Topics not known yet (< 0,8) come
+   * first, almost known next, mastered ones (≥ 0,95) last; within a group the
+   * weakest Elo mastery first, and Elo still picks the difficulty.
+   */
+  bkt?: ReadonlyMap<string, number>;
 }
 
 /**
  * Picks up to n distinct tasks.
  *
- * 1. Skills are ordered: due for review first, then weakest mastery first,
- *    then by id (deterministic).
+ * 1. Skills are ordered: due for review first, then by BKT (not known yet →
+ *    almost known → mastered) when given, then weakest mastery first, then by id.
  * 2. Round-robin over that order: each skill takes the unused task that
  *    trains it with difficulty closest to its target. Among tasks within
  *    JITTER of that closest one, a format not yet in the selection wins
@@ -54,6 +61,7 @@ export function selectNextTasks(
     .sort(
       (a, b) =>
         Number(isDue(b, now)) - Number(isDue(a, now)) ||
+        bktRank(opts.bkt?.get(a.skillId)) - bktRank(opts.bkt?.get(b.skillId)) ||
         a.mastery - b.mastery ||
         a.skillId.localeCompare(b.skillId),
     );

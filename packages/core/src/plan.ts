@@ -166,7 +166,7 @@ export function planState(input: PlanInput): PlanState {
   const base = { log, reviews, skills, taskOf, today, dayOf };
   const knowledge = knowledgeOf({ ...base, ...(input.isDiagnostic ? { isDiagnostic: input.isDiagnostic } : {}) });
   const spaced = spacedReviewOf(base);
-  const bkt = bktOf(base);
+  const bkt = bktOf({ ...base, ...(input.isDiagnostic ? { isDiagnostic: input.isDiagnostic } : {}) });
   const levels = subjectLevelsOf(knowledge, log, taskOf, today, dayOf);
   const candidates: PlanCandidate[] = [];
 
