@@ -34,7 +34,7 @@ const asModule = (m?: string): ModuleName => (m === 'math' ? 'math' : 'reading')
 export default function Session() {
   const params = useLocalSearchParams<{ mode?: string; route?: string; step?: string; id?: string; chapter?: string; skill?: string; block?: string }>();
   const mode: Mode = MODES.includes(params.mode as Mode) ? (params.mode as Mode) : 'lesson';
-  const { ready, user, pack, profile, log, synced, reviews, t, lang, submit, updateUser, setActivity, courseFile, answerCourse, explain } = useApp();
+  const { ready, user, pack, profile, log, synced, reviews, t, lang, submit, updateUser, setActivity, courseFile, answerCourse, explain, explainCourse } = useApp();
   const courseBlock = mode === 'course' ? courseFile?.course.blocks.find((b) => b.id === params.block) : undefined;
 
   useEffect(() => {
@@ -124,8 +124,8 @@ export default function Session() {
         return;
       }
       const outcome = mode === 'course' && courseBlock ? await answerCourse(courseBlock, task, answer) : await submit(taskPack, task, answer);
-      // Now and then, after a right closed answer: «почему?» (not in the level check or the course file).
-      if (mode !== 'diagnostic' && mode !== 'course' && outcome.result?.correct && shouldAskWhy(outcome.entry.id, task, true)) setWhy({ entry: outcome.entry, status: 'ask' });
+      // Now and then, after a right closed answer: «почему?» (not in the level check; in the course it goes into the course file).
+      if (mode !== 'diagnostic' && outcome.result?.correct && shouldAskWhy(outcome.entry.id, task, true)) setWhy({ entry: outcome.entry, status: 'ask' });
       const running = outcome.result ? { score: sessionScore.score + outcome.result.score, max: sessionScore.max + outcome.result.maxScore } : sessionScore;
       setSessionScore(running);
       if (mode === 'lesson') setDone((d) => [...d, task.id]);
@@ -234,7 +234,7 @@ export default function Session() {
           t={t}
           status={why.status}
           onSend={(text) => {
-            void explain(why.entry, text).then(() => setWhy({ ...why, status: 'sent' }));
+            void (mode === 'course' ? explainCourse : explain)(why.entry, text).then(() => setWhy({ ...why, status: 'sent' }));
           }}
           onSkip={() => setWhy({ ...why, status: 'skipped' })}
         />

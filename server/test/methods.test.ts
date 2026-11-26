@@ -33,7 +33,7 @@ function wrongOf(task: ClosedTask) {
   return { type: 'error_set' as const, locations: [] };
 }
 
-async function setup(ai?: MockAiClient) {
+async function setup(ai?: MockAiClient, maxPerSync?: number) {
   const storage = new MemoryStorage();
   const rejected: string[] = [];
   const app = createApp({
@@ -44,7 +44,7 @@ async function setup(ai?: MockAiClient) {
     routes,
     now: () => NOW,
     onRejected: (_e, reason) => rejected.push(reason),
-    ...(ai ? { ai: { client: ai, choosePack: false, planDay: false } } : {}),
+    ...(ai ? { ai: { client: ai, choosePack: false, planDay: false, ...(maxPerSync ? { maxPerSync } : {}) } } : {}),
   });
   const device = new MemoryLocalStore();
   let minute = 0;
@@ -91,6 +91,30 @@ describe('self-explanation on the server', () => {
     await explain({ ...entry, id: '00000000-0000-4000-8000-0000000000ab' });
     await sync();
     expect(rejected).toEqual(['explanation without a right answer', 'explanation without a right answer']);
+  });
+});
+
+describe('the AI queue: open answers before «почему?» (M2)', () => {
+  it('spends the per-sync limit on open answers first, even when explanations are older', async () => {
+    const client = new MockAiClient();
+    // Two AI grades per sync: the two zhumbaks take them, the three older explanations wait.
+    const { device, at, sync, explain } = await setup(client, 2);
+    const step = resolveFixedPack(fixedPacks.find((d) => d.id === stepAttemptPackId(route, route.chapters[0]!.steps[0]!, 1))!, all, STUDENT);
+    for (const task of step.tasks.filter(isClosedTask) as ClosedTask[]) {
+      const { entry } = await answerOffline(device, step, task.id, correctAnswerOf(task), at());
+      await explain(entry);
+    }
+    const library = resolveFixedPack(fixedPacks.find((d) => d.id === 'zhumbaktar-ru-v2')!, all, STUDENT);
+    const open = library.tasks.filter((t) => !isClosedTask(t)).slice(0, 2);
+    expect(open).toHaveLength(2);
+    for (const task of open) {
+      const answer = task.format === 'investigation' ? { type: 'verdict' as const, suspectId: task.culprit, text: 'Он был в классе.' } : { type: 'free_text' as const, text: 'Мой ответ на жумбак.' };
+      await answerOffline(device, library, task.id, answer, at());
+    }
+    await sync();
+    expect(client.calls.length).toBeGreaterThan(0);
+    // The explanation rubric names the right answer; none of the graded items this sync is an explanation.
+    expect(client.calls.some((c) => c[0]!.content.includes('Верный ответ'))).toBe(false);
   });
 });
 

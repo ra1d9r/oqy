@@ -123,16 +123,32 @@ export function courseProgress(course: Course, entries: readonly AnswerLogEntry[
   return { blocks, answered: blocks.reduce((a, b) => a + b.answered, 0), total: blocks.reduce((a, b) => a + b.total, 0) };
 }
 
-/** Entries that fit a block of the course (its pack and one of its tasks), at most one per task and pack. */
+/**
+ * Entries that fit a block of the course (its pack and one of its tasks), at
+ * most one per task and pack. A «почему?» passes next to them when the answer
+ * it explains is a kept entry of the same file, same pack and task, once; the
+ * server then checks it is a right closed answer, as in any sync.
+ */
 export function courseEntries(course: Course, entries: readonly AnswerLogEntry[]): { valid: AnswerLogEntry[]; rejected: number } {
   const valid: AnswerLogEntry[] = [];
   const seen = new Set<string>();
+  const kept = new Map<string, AnswerLogEntry>();
+  const explained = new Set<string>();
   for (const e of entries) {
+    if (e.answer.type === 'explanation') {
+      const original = kept.get(e.answer.entryId);
+      if (original && original.packId === e.packId && original.taskId === e.taskId && !explained.has(original.id)) {
+        explained.add(original.id);
+        valid.push(e);
+      }
+      continue;
+    }
     const key = `${e.packId}:${e.taskId}`;
     const fits = course.blocks.some((b) => b.packId === e.packId && b.tasks.some((t) => t.id === e.taskId));
     if (fits && !seen.has(key)) {
       seen.add(key);
       valid.push(e);
+      kept.set(e.id, e);
     }
   }
   return { valid, rejected: entries.length - valid.length };

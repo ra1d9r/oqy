@@ -244,8 +244,10 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
   if (deps.ai) {
     const fromEarlier = await storage.getPendingOpen(studentId);
     const fromNow = newlyProcessed.filter((p) => p.kind === 'open');
+    // Open answers first, oldest first; «почему?» only in what is left of the limit, so a stream of explanations never holds up a zhumbak.
+    const isWhy = (p: ProcessedEntry) => (p.entry.answer.type === 'explanation' ? 1 : 0);
     const queue = [...fromEarlier, ...fromNow]
-      .sort((a, b) => Date.parse(a.entry.answeredAt) - Date.parse(b.entry.answeredAt))
+      .sort((a, b) => isWhy(a) - isWhy(b) || Date.parse(a.entry.answeredAt) - Date.parse(b.entry.answeredAt))
       .slice(0, deps.ai.maxPerSync ?? AI_MAX_PER_SYNC);
 
     const ai = deps.ai;
