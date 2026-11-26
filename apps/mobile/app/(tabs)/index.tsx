@@ -67,7 +67,8 @@ export default function Home() {
       <Gap size={space.lg} />
 
       <Row gap={space.md} style={{ alignItems: 'stretch' }}>
-        <Box tint="sun" style={{ flex: 1, padding: 14, backgroundColor: look.tile.color }}>
+        {/* The streak tile is always the classic yellow; it opens the streak screen with the record and the flame. */}
+        <Tile tint="sun" style={{ flex: 1, padding: 14 }} onPress={() => router.push('/streak')} label={t('v2.streak.title')}>
           <Txt v="kicker">{t('v2.home.streak')}</Txt>
           <Row gap={6} style={{ marginTop: space.sm }}>
             <Flame color={look.color} shape={look.shape} phase={flamePhase(streak.current)} width={30} />
@@ -89,7 +90,7 @@ export default function Home() {
               );
             })}
           </Row>
-        </Box>
+        </Tile>
         <Tile tint="sky" style={{ flex: 1, padding: 14 }} onPress={() => router.navigate('/practice')} label={t('v2.home.today')}>
           <Txt v="kicker">{t('v2.home.today')}</Txt>
           <Txt v="num" style={{ fontSize: 40, lineHeight: 44, marginTop: space.sm }}>

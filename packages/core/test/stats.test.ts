@@ -3,6 +3,7 @@ import {
   ACHIEVEMENTS,
   dayStats,
   streakRow,
+  streakSummary,
   PERIOD_DAYS,
   READING_FORMATS,
   achievementsOf,
@@ -224,5 +225,32 @@ describe('streakRow', () => {
 
   it('shows the last days of a long streak, today on the right', () => {
     expect(streakRow({ current: 12, best: 12, todayDone: true }, 100)).toEqual([94, 95, 96, 97, 98, 99, 100]);
+  });
+});
+
+describe('streakSummary', () => {
+  const day = (d: number) => new Date(Date.UTC(2026, 10, d, 10)).toISOString();
+  const e = (d: number, n: number) => ({
+    id: `00000000-0000-4000-8000-${String(d * 100 + n).padStart(12, '0')}`,
+    taskId: `t${n}`,
+    packId: 'p',
+    answer: { type: 'choice' as const, optionId: 'a' },
+    answeredAt: day(d),
+    mode: 'offline' as const,
+    localScore: 1,
+    status: 'checked' as const,
+  });
+  const utcDay = (at: Date) => Math.floor(at.getTime() / 86_400_000);
+  const today = utcDay(new Date(day(26)));
+
+  it('counts the record, the month, answers per day and when the streak began', () => {
+    const log = [e(10, 1), e(11, 1), e(12, 1), e(13, 1), e(24, 1), e(24, 2), e(25, 1), e(26, 1), e(26, 2), e(26, 3)];
+    const s = streakSummary(log, today, utcDay);
+    expect(s).toMatchObject({ current: 3, best: 4, todayDone: true, activeDays30: 7, activeDaysTotal: 7, answersToday: 3, startedDay: today - 2 });
+    expect(s.answersPerDay).toBeCloseTo(10 / 7, 1);
+  });
+
+  it('has no start without a streak', () => {
+    expect(streakSummary([e(10, 1)], today, utcDay)).toMatchObject({ current: 0, startedDay: null, answersToday: 0 });
   });
 });
