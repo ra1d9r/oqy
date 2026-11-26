@@ -3,8 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { answersByDay, localDay } from '@orleu/core';
 import { SKILLS } from '../../src/content/bundled';
 import { skillTitle, type MessageKey } from '../../src/i18n';
-import { hasLittleData, masteryPercent } from '../../src/logic/session';
-import { studentStats } from '../../src/logic/stats';
+import { hasLittleEvidence, studentKnowledge, studentStats } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { Icon } from '../../src/ui/Icon';
 import { Avatar, Box, Button, Gap, IconButton, Panel, ProgressBar, Row, Screen, Txt, colors, space } from '../../src/ui/kit';
@@ -15,10 +14,16 @@ const EMBLEM_BG = [colors.sun, colors.sunSoft, colors.sky, colors.sky, colors.su
 
 /** Who I am and how I grow. The only way into the settings. */
 export default function Profile() {
-  const { user, profile, pack, log, reviews, t, lang } = useApp();
+  const { user, pack, log, reviews, t, lang } = useApp();
   const now = new Date();
   const today = localDay(now);
   const { streak, period, achievements } = studentStats(log, reviews, pack, now);
+  const knowledge = studentKnowledge(log, reviews, pack, now);
+  const rates = [
+    { key: 'overall', label: t('v2.profile.overall'), tint: 'sun' as const, k: knowledge.overall },
+    { key: 'reading', label: t('v2.subject.read'), tint: 'white' as const, k: knowledge.subjects.reading },
+    { key: 'math', label: t('v2.subject.math'), tint: 'sky' as const, k: knowledge.subjects.math },
+  ];
   const byDay = answersByDay(log, today);
   const first = new Date(now.getFullYear(), now.getMonth(), 1);
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
@@ -84,6 +89,31 @@ export default function Profile() {
 
       <Gap size={space.xxl} />
       <Txt v="d3" header>
+        {t('v2.profile.literacy')}
+      </Txt>
+      <Gap size={space.md} />
+      <Row gap={10} style={{ alignItems: 'stretch' }}>
+        {rates.map(({ key, label, tint, k }) => (
+          <Box key={key} tint={tint} style={styles.stat}>
+            <Txt v="caption" color={colors.ink2}>
+              {label}
+            </Txt>
+            <Txt v="num" numberOfLines={1}>
+              {k.rate === null ? '—' : Math.round(k.rate)}
+              {k.rate !== null && <Txt v="label">%</Txt>}
+            </Txt>
+            <Txt v="caption" color={colors.ink2}>
+              {k.understanding === null ? t('v2.profile.littleData') : t('v2.profile.understanding', { score: k.understanding })}
+            </Txt>
+          </Box>
+        ))}
+      </Row>
+      <Txt v="caption" style={{ marginTop: space.sm }}>
+        {t('v2.profile.knowledgeNote')}
+      </Txt>
+
+      <Gap size={space.xxl} />
+      <Txt v="d3" header>
         {t('v2.profile.skills')}
       </Txt>
       <Gap size={space.md} />
@@ -96,9 +126,9 @@ export default function Profile() {
               <Txt v="label">{t(math ? 'v2.subject.math' : 'v2.subject.read')}</Txt>
             </Row>
             {SKILLS.filter((k) => k.module === module).map((k) => {
-              const s = profile?.skills.find((x) => x.skillId === k.id);
-              const little = !s || hasLittleData(s);
-              const pct = s ? masteryPercent(s.mastery) : 0;
+              const topic = knowledge.topics.find((x) => x.skillId === k.id);
+              const little = hasLittleEvidence(topic);
+              const pct = Math.round(topic?.rate ?? 0);
               return (
                 <View key={k.id} style={{ marginTop: space.md }}>
                   <Row style={{ justifyContent: 'space-between' }}>

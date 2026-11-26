@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ACHIEVEMENTS } from '@orleu/core';
+import { ACHIEVEMENTS, clampUnderstanding, correctAnswerOf, isClosedTask, masteryToTen } from '@orleu/core';
 import ru from '../i18n/ru.json';
 import kk from '../i18n/kk.json';
 import { SKILLS, zhumbakPack } from '../src/content/bundled';
 import { answerFor, registerStudent, submitAnswer } from '../src/logic/session';
-import { DAILY_GOAL, studentStats, todayProgress } from '../src/logic/stats';
+import { DAILY_GOAL, hasLittleEvidence, studentKnowledge, studentStats, todayProgress } from '../src/logic/stats';
 import { AppStore } from '../src/storage/appStore';
 import { MemoryKeyValueStore } from '../src/storage/kv';
 import { anyAnswer } from './answers';
@@ -52,5 +52,42 @@ describe('todayProgress', () => {
     expect(todayProgress([at(yesterday)], now)).toEqual({ done: 0, goal: DAILY_GOAL });
     expect(todayProgress([at(yesterday), at(morning), at(now)], now)).toEqual({ done: 2, goal: DAILY_GOAL });
     expect(todayProgress(Array.from({ length: 9 }, () => at(now)), now).done).toBe(DAILY_GOAL);
+  });
+});
+
+describe('studentKnowledge', () => {
+  it('starts topics from the level check and holds the AI understanding near the rate', async () => {
+    const store = new AppStore(new MemoryKeyValueStore());
+    const day1 = new Date(2026, 10, 24, 12);
+    const day2 = new Date(2026, 10, 25, 12);
+    const user = await registerStudent(store, { name: 'Аян', grade: 8, lang: 'ru' }, SKILLS, day1);
+    const empty = studentKnowledge([], [], null, day1);
+    expect(empty.overall).toEqual({ rate: null, understanding: null, aiScores: 0 });
+    expect(empty.topics.every(hasLittleEvidence)).toBe(true);
+
+    const diagnostic = (await store.loadPack())!;
+    for (const task of diagnostic.tasks) {
+      // Reading right, math wrong.
+      const answer = isClosedTask(task) && task.module === 'reading' ? correctAnswerOf(task) : anyAnswer(task);
+      await submitAnswer(store, diagnostic, task, answer, day1);
+    }
+    const afterCheck = studentKnowledge(await store.readLog(), [], diagnostic, day1);
+    expect(afterCheck.events.every((e) => e.kind === 'baseline')).toBe(true);
+    expect(afterCheck.subjects.reading.rate!).toBeGreaterThan(50);
+    expect(afterCheck.subjects.math.rate!).toBeLessThan(afterCheck.subjects.reading.rate!);
+    expect(afterCheck.subjects.reading.understanding).toBe(masteryToTen(afterCheck.subjects.reading.rate!));
+
+    const library = zhumbakPack(user.studentId, 'ru');
+    const open = library.tasks[0]!;
+    const { outcome } = await submitAnswer(store, library, open, answerFor(open, { kind: 'text', text: 'Ответ.' })!, day2);
+    const pending = studentKnowledge(await store.readLog(), [], diagnostic, day2);
+    expect(pending.subjects.reading).toEqual(afterCheck.subjects.reading);
+    const reviews = [{ entryId: outcome.entry.id, taskId: open.id, status: 'checked' as const, grade: { score: 1, errorType: 'none', feedback: 'ок' } }];
+    const graded = studentKnowledge(await store.readLog(), reviews, diagnostic, day2);
+    const rate = graded.subjects.reading.rate!;
+    expect(rate).toBeLessThan(afterCheck.subjects.reading.rate!);
+    expect(graded.subjects.reading).toMatchObject({ understanding: clampUnderstanding(1, rate), aiScores: 1 });
+    expect(graded.subjects.reading.understanding).toBe(Math.max(1, masteryToTen(rate) - 1));
+    expect(graded.snapshots).toHaveLength(2);
   });
 });

@@ -1,17 +1,20 @@
 import {
   achievementsOf,
   answersByDay,
+  knowledgeOf,
   localDay,
   periodStats,
   streakOf,
   type Achievement,
   type AnswerLogEntry,
+  type Knowledge,
+  type TopicKnowledge,
   type Pack,
   type PeriodStats,
   type Review,
   type Streak,
 } from '@orleu/core';
-import { BUNDLED_TASKS } from '../content/bundled';
+import { BUNDLED_TASKS, DIAGNOSTICS, SKILLS } from '../content/bundled';
 
 export interface StudentStats {
   streak: Streak;
@@ -41,3 +44,25 @@ export function todayProgress(log: readonly AnswerLogEntry[], now: Date = new Da
   const today = localDay(now);
   return { done: Math.min(DAILY_GOAL, answersByDay(log, today).get(today) ?? 0), goal: DAILY_GOAL };
 }
+
+const DIAGNOSTIC_PACK_IDS = new Set(Object.values(DIAGNOSTICS).map((d) => d.id));
+
+/**
+ * Rates by topic, subject and overall with the understanding score (stage 2),
+ * replayed from the log and the reviews on the device. Needs no network.
+ */
+export function studentKnowledge(log: readonly AnswerLogEntry[], reviews: readonly Review[], pack: Pack | null, now: Date = new Date()): Knowledge {
+  const tasks = new Map([...BUNDLED_TASKS, ...(pack?.tasks ?? [])].map((t) => [t.id, t]));
+  return knowledgeOf({
+    log,
+    reviews,
+    skills: SKILLS,
+    taskOf: (id) => tasks.get(id),
+    isDiagnostic: (id) => DIAGNOSTIC_PACK_IDS.has(id),
+    today: localDay(now),
+  });
+}
+
+/** Below this much evidence (two closed answers, or one open) a topic shows «мало данных». */
+export const LITTLE_EVIDENCE_WEIGHT = 0.5;
+export const hasLittleEvidence = (topic: TopicKnowledge | undefined) => !topic || topic.rate === null || topic.weight < LITTLE_EVIDENCE_WEIGHT;
