@@ -1,6 +1,7 @@
 import {
   Answer,
   AnswerLogEntry,
+  MAX_FREE_TEXT,
   Course,
   CourseSubmitResponse,
   answerMatchesTask,
@@ -83,6 +84,29 @@ export async function handInCourse(files: CourseFileStore, now: Date = new Date(
 }
 
 /**
+ * «Почему?» to a right answer of the course: written into the course file
+ * next to the answer and handed in with it (methods M2). Nothing goes to the
+ * log until the file is sent, as with the answers themselves.
+ */
+export async function explainCourseAnswer(files: CourseFileStore, original: AnswerLogEntry, text: string, now: Date = new Date()): Promise<AnswerLogEntry> {
+  const file = await files.load();
+  if (!file || file.status !== 'open' || !file.entries.some((e) => e.id === original.id)) throw new Error('No open course with this answer');
+  if (file.entries.some((e) => e.answer.type === 'explanation' && e.answer.entryId === original.id)) throw new Error('Already explained');
+  const entry = AnswerLogEntry.parse({
+    id: uuidv4(),
+    taskId: original.taskId,
+    packId: original.packId,
+    answer: { type: 'explanation', entryId: original.id, text: text.trim().slice(0, MAX_FREE_TEXT) },
+    answeredAt: now.toISOString(),
+    mode: 'offline',
+    localScore: null,
+    status: 'pending',
+  });
+  await files.save({ ...file, entries: [...file.entries, entry] });
+  return entry;
+}
+
+/**
  * Sends a handed-in file once. On success its answers go into the log (as
  * already sent) with the profile, reviews and plan the server returned.
  */
@@ -119,7 +143,8 @@ export async function sendCourse(store: AppStore, files: CourseFileStore, opts: 
 /** What the course screen shows: progress, and for a sent file how many open answers the AI has checked. */
 export function courseView(file: CourseFile, reviews: readonly Review[]) {
   const progress = courseProgress(file.course, file.entries);
-  const open = file.entries.filter((e) => e.localScore === null);
+  // Open answers to check; a «почему?» is not a task of the course.
+  const open = file.entries.filter((e) => e.localScore === null && e.answer.type !== 'explanation');
   const checked = open.filter((e) => reviews.some((r) => r.entryId === e.id && r.status === 'checked')).length;
   const correct = file.entries.filter((e) => (e.localScore ?? 0) > 0).length;
   return { ...progress, open: open.length, checked, correct };

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AchievementId, Answer, AnswerLogEntry, CheckResult, CourseBlock, DailyPlan, Lang, OfflineAnswerResult, Pack, Profile, Review, Task } from '@orleu/core';
 import { syncNow, type SyncOutcome } from '../api/sync';
-import { answerCourse as answerCourseFile, downloadCourse as downloadCourseFile, handInCourse as handInCourseFile, sendCourse, type CourseOutcome } from '../logic/course';
+import { answerCourse as answerCourseFile, downloadCourse as downloadCourseFile, explainCourseAnswer, handInCourse as handInCourseFile, sendCourse, type CourseOutcome } from '../logic/course';
 import { KvCourseFileStore, type CourseFile, type CourseFileStore } from '../storage/courseFile';
 import { MemoryKeyValueStore } from '../storage/kv';
 import { SKILLS } from '../content/bundled';
@@ -63,6 +63,8 @@ interface AppState extends Snapshot {
   handInCourse: () => Promise<void>;
   /** «Почему?»: saves the explanation of a right answer; the AI checks it at the next sync. */
   explain: (original: AnswerLogEntry, text: string) => Promise<void>;
+  /** «Почему?» to an answer of the offline course: into the course file, handed in with it. */
+  explainCourse: (original: AnswerLogEntry, text: string) => Promise<void>;
   /** The guest becomes an account; everything stays. */
   signUp: (input: { email: string; password: string; name: string | null }) => Promise<AccountOutcome>;
   /** Logs this device into an account and brings its progress. */
@@ -291,6 +293,13 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
     },
     [store, reload],
   );
+  const explainCourse = useCallback<AppState['explainCourse']>(
+    async (original, text) => {
+      await explainCourseAnswer(files, original, text);
+      await reload();
+    },
+    [files, reload],
+  );
   const handInCourse = useCallback(async () => {
     await handInCourseFile(files);
     await reload();
@@ -351,8 +360,8 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
   );
 
   const value = useMemo<AppState>(
-    () => ({ ...snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, signUp, signIn, signOut }),
-    [snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, signUp, signIn, signOut],
+    () => ({ ...snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, signUp, signIn, signOut }),
+    [snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, signUp, signIn, signOut],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

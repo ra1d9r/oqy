@@ -93,6 +93,24 @@ describe('the offline course of the day', () => {
     expect(Course.parse((await download()).json).id).not.toBe(course.id);
   });
 
+  it('takes a «почему?» written in the course file next to its answer, once (M2)', async () => {
+    const { storage, post, download } = await setup();
+    const course = Course.parse((await download()).json);
+    const file = new MemoryLocalStore();
+    const block = course.blocks.find((b) => b.tasks.some(isClosedTask))!;
+    const task = block.tasks.find(isClosedTask)!;
+    const { entry } = await answerOffline(file, blockPack(course, block), task.id, answerOf(task), { now: new Date(NOW.getTime() + 60_000) });
+    const why = { ...entry, id: '00000000-0000-4000-8000-0000000000e1', answer: { type: 'explanation' as const, entryId: entry.id, text: 'Потому что так сказано в тексте.' }, localScore: null, status: 'pending' as const };
+    const twice = { ...why, id: '00000000-0000-4000-8000-0000000000e2' };
+    const orphan = { ...why, id: '00000000-0000-4000-8000-0000000000e3', answer: { ...why.answer, entryId: '00000000-0000-4000-8000-0000000000ff' } };
+    const submission = { courseId: course.id, studentId: STUDENT, profileVersion: 1, submittedAt: NOW.toISOString(), entries: [entry, why, twice, orphan], lang: 'ru', tzOffsetMinutes: 300 };
+    const res = CourseSubmitResponse.parse((await post('/course/submit', submission)).json);
+    expect(res).toMatchObject({ status: 'accepted', rejected: 2 });
+    expect(res.sync.reviews.find((r) => r.entryId === why.id)).toMatchObject({ status: 'pending' });
+    const stored = await storage.getLog(STUDENT);
+    expect(stored.filter((p) => p.entry.answer.type === 'explanation').map((p) => p.entry.id)).toEqual([why.id]);
+  });
+
   it('refuses an unknown course and another student\'s course', async () => {
     const { post, download } = await setup();
     const course = Course.parse((await download()).json);

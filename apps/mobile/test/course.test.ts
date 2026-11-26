@@ -87,3 +87,35 @@ describe('the offline course on the device', () => {
     expect(await downloadCourse(store, new KvCourseFileStore(new MemoryKeyValueStore()), srv.opts)).toEqual({ status: 'offline' });
   });
 });
+
+describe('«почему?» in the offline course (M2)', () => {
+  it('goes into the course file next to the answer, leaves with it and comes back as a review', async () => {
+    const { correctAnswerOf } = await import('@orleu/core');
+    const { explainCourseAnswer } = await import('../src/logic/course');
+    const srv = server();
+    const store = new AppStore(new MemoryKeyValueStore());
+    const files = new KvCourseFileStore(new MemoryKeyValueStore());
+    await registerStudent(store, { name: 'Аян', grade: 8, lang: 'ru' }, SKILLS, T0);
+    const diagnostic = (await store.loadPack())!;
+    for (const task of remainingTasks(diagnostic, await store.readLog())) await submitAnswer(store, diagnostic, task, anyAnswer(task), T0);
+    await syncNow(store, srv.opts);
+    await downloadCourse(store, files, srv.opts);
+    const course = (await files.load())!.course;
+    const block = course.blocks.find((b) => b.tasks.some(isClosedTask))!;
+    const task = block.tasks.find(isClosedTask)!;
+    srv.setOnline(false);
+    const { entry } = await answerCourse(files, block, task, correctAnswerOf(task));
+    const why = await explainCourseAnswer(files, entry, 'Потому что так сказано в тексте.');
+    await expect(explainCourseAnswer(files, entry, 'Ещё раз.')).rejects.toThrow();
+    const file = (await files.load())!;
+    expect(file.entries.map((e) => e.id)).toEqual([entry.id, why.id]);
+    // The course counts one answered task, and the explanation is not an open answer waiting for the AI.
+    expect(courseView(file, [])).toMatchObject({ answered: 1, open: 0 });
+    await handInCourse(files);
+    srv.setOnline(true);
+    expect(await sendCourse(store, files, srv.opts)).toEqual({ status: 'ok' });
+    expect((await files.load())!).toMatchObject({ status: 'sent', rejected: 0 });
+    expect((await store.loadReviews()).find((r) => r.entryId === why.id)).toMatchObject({ status: 'pending' });
+    expect((await srv.storage.getLog((await store.loadUser())!.studentId)).some((p) => p.entry.id === why.id)).toBe(true);
+  });
+});
