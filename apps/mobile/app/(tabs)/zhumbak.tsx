@@ -12,8 +12,8 @@ import { colors, space } from '../../src/ui/theme';
 
 /** Zhumbaktar: the library of mystery cases. All of them are on the device. */
 export default function Zhumbaktar() {
-  const { user, log, reviews, t } = useApp();
-  const cases = user ? zhumbakCases(zhumbakPack(user.studentId).tasks, log, reviews) : [];
+  const { user, log, reviews, t, lang } = useApp();
+  const cases = user ? zhumbakCases(zhumbakPack(user.studentId, lang).tasks, log, reviews) : [];
   const solved = cases.filter((c) => c.status === 'graded').length;
 
   return (

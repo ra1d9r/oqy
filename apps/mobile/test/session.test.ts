@@ -148,7 +148,7 @@ describe('helpers', () => {
 
   it('bundled diagnostic matches the server copy', () => {
     const server = loadContent();
-    expect(diagnosticPack('x').tasks.map((t) => t.id)).toEqual(server.fixedPacks[0]!.taskIds);
+    expect(diagnosticPack('x', 'ru').tasks.map((t) => t.id)).toEqual(server.fixedPacks.find((p) => p.id === 'diagnostic-ru-v1')!.taskIds);
   });
 });
 

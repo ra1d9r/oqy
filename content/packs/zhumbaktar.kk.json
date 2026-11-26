@@ -1,0 +1,11 @@
+{
+  "id": "zhumbaktar-kk-v1",
+  "lang": "kk",
+  "kind": "library",
+  "taskIds": [
+    "kk.read.zhumbak.007",
+    "kk.read.zhumbak.004",
+    "kk.read.zhumbak.002",
+    "kk.read.zhumbak.010"
+  ]
+}

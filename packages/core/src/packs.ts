@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Id, isClosedTask, type Pack, type Task } from './contracts';
+import { Id, Lang, isClosedTask, type Pack, type Task } from './contracts';
 
 /**
  * A pack defined in content (same for every student), e.g. the starting
@@ -8,6 +8,7 @@ import { Id, isClosedTask, type Pack, type Task } from './contracts';
  */
 export const FixedPackDefinition = z.strictObject({
   id: Id,
+  lang: Lang,
   /**
    * closed (default): a set to work through, e.g. the diagnostic; only closed
    * tasks, so it is checked offline. library: open tasks to pick from in any
@@ -29,6 +30,7 @@ export function resolveFixedPack(def: FixedPackDefinition, pool: readonly Task[]
   const tasks = def.taskIds.map((id) => {
     const task = byId.get(id);
     if (!task) throw new Error(`Fixed pack ${def.id} refers to unknown task ${id}`);
+    if (task.lang !== def.lang) throw new Error(`Fixed pack ${def.id}: task ${id} is in another language`);
     if (isClosedTask(task) === isLibrary(def)) throw new Error(`Fixed pack ${def.id}: task ${id} must be ${isLibrary(def) ? 'open' : 'closed'}`);
     return task;
   });

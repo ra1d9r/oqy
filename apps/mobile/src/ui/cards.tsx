@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Task } from '@orleu/core';
 import { SLOW_SYNC_HINT_MS } from '../api/sync';
-import { awaitingAiCount, packProgress, taskTitle, unsyncedCount, type AiReviewView } from '../logic/session';
+import { awaitingAiCount, packProgress, remainingTasks, taskTitle, unsyncedCount, type AiReviewView } from '../logic/session';
 import { useOfflineReady } from '../pwa/offlineReady';
 import { useApp } from '../state/AppState';
 import { Icon } from './Icon';
@@ -18,9 +18,11 @@ export function formatTime(iso: string): string {
 
 /** The pack on the phone and the way into the lesson. */
 export function LessonCard() {
-  const { pack, log, synced, t } = useApp();
+  const { pack, log, synced, t, lang } = useApp();
   const progress = pack ? packProgress(pack, log, synced) : null;
   const hasRemaining = !!progress && progress.answered < progress.total;
+  // The own language has run out: say so instead of surprising the student.
+  const otherLang = !!pack && remainingTasks(pack, log, synced).some((task) => task.lang !== lang);
 
   return (
     <Card>
@@ -35,6 +37,7 @@ export function LessonCard() {
       ) : (
         <Body muted>{t('today.noPack')}</Body>
       )}
+      {otherLang && <Notice text={t('today.otherLang')} />}
       {pack?.selectedBy === 'ai' && pack.rationale && (
         <View style={styles.why}>
           <Icon name="sparkles" size={18} color={colors.navy} />

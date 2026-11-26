@@ -17,8 +17,9 @@ import { loadContent } from '../src/content';
 import { MemoryStorage } from '../src/storage';
 import { replyWithScore } from './grade-reply';
 
-const { tasks, skills, fixedPacks } = loadContent();
-const libraryDef = fixedPacks.find(isLibrary)!;
+const { tasks: all, skills, fixedPacks } = loadContent();
+const tasks = all.filter((t) => t.lang === 'ru');
+const libraryDef = fixedPacks.find((p) => isLibrary(p) && p.lang === 'ru')!;
 const T0 = new Date('2026-11-25T08:00:00.000Z');
 const STUDENT = 'stu-library';
 const library = resolveFixedPack(libraryDef, tasks, STUDENT);
@@ -29,7 +30,7 @@ async function setup(scores: number[], lesson: Task[] = closed) {
   const rejected: string[] = [];
   const app = createApp({
     storage,
-    pool: tasks,
+    pool: all,
     skills,
     fixedPacks,
     now: () => new Date('2026-11-25T14:00:00.000Z'),
@@ -170,8 +171,8 @@ describe('the zhumbak library', () => {
 describe('resolveFixedPack', () => {
   const open = library.tasks[0]!.id;
   it('a library holds only open tasks, any other fixed pack only closed ones', () => {
-    expect(() => resolveFixedPack({ id: 'x', kind: 'library', taskIds: [open, closed[0]!.id] }, tasks, 's')).toThrow(/must be open/);
-    expect(() => resolveFixedPack({ id: 'x', taskIds: [closed[0]!.id, open] }, tasks, 's')).toThrow(/must be closed/);
-    expect(() => resolveFixedPack({ id: 'x', kind: 'library', taskIds: ['nope'] }, tasks, 's')).toThrow(/unknown task/);
+    expect(() => resolveFixedPack({ id: 'x', lang: 'ru', kind: 'library', taskIds: [open, closed[0]!.id] }, tasks, 's')).toThrow(/must be open/);
+    expect(() => resolveFixedPack({ id: 'x', lang: 'ru', taskIds: [closed[0]!.id, open] }, tasks, 's')).toThrow(/must be closed/);
+    expect(() => resolveFixedPack({ id: 'x', lang: 'ru', kind: 'library', taskIds: ['nope'] }, tasks, 's')).toThrow(/unknown task/);
   });
 });

@@ -1,5 +1,5 @@
 import { Redirect, router } from 'expo-router';
-import { DIAGNOSTIC } from '../src/content/bundled';
+import { DIAGNOSTICS } from '../src/content/bundled';
 import { useApp } from '../src/state/AppState';
 import { Body, Button, Card, Gap, Loading, Screen, Title } from '../src/ui/kit';
 
@@ -9,7 +9,7 @@ import { Body, Button, Card, Gap, Loading, Screen, Title } from '../src/ui/kit';
  * the same pack as the first lesson.
  */
 export default function Diagnostic() {
-  const { ready, user, t, updateUser } = useApp();
+  const { ready, user, lang, t, updateUser } = useApp();
   if (!ready) return <Loading />;
   if (!user) return <Redirect href="/onboarding" />;
   if (user.diagnostic !== 'pending') return <Redirect href="/" />;
@@ -29,7 +29,7 @@ export default function Diagnostic() {
       <Title>{t('diagnostic.title')}</Title>
       <Gap />
       <Card>
-        <Body>{t('diagnostic.body', { count: DIAGNOSTIC.taskIds.length })}</Body>
+        <Body>{t('diagnostic.body', { count: DIAGNOSTICS[lang].taskIds.length })}</Body>
       </Card>
       <Body muted>{t('diagnostic.skipNote')}</Body>
     </Screen>

@@ -19,7 +19,8 @@ import { MemoryStorage } from '../src/storage';
 import type { SyncAiDeps } from '../src/sync';
 import { replyWithScore } from './grade-reply';
 
-const { tasks, skills } = loadContent();
+const { tasks: all, skills } = loadContent();
+const tasks = all.filter((t) => t.lang === 'ru');
 const T0 = new Date('2026-11-25T08:00:00.000Z');
 const SYNC_AT = new Date('2026-11-25T14:00:00.000Z');
 const STUDENT = 'stu-choice';
@@ -47,7 +48,7 @@ async function setup(ai: Omit<SyncAiDeps, 'onChoiceFailed'>) {
   const failures: string[] = [];
   const app = createApp({
     storage,
-    pool: tasks,
+    pool: all,
     skills,
     now: () => SYNC_AT,
     ai: { ...ai, onChoiceFailed: (reason) => failures.push(reason) },

@@ -4,7 +4,7 @@ import { syncNow, type SyncOutcome } from '../api/sync';
 import { SKILLS } from '../content/bundled';
 import { translate, type MessageKey, type Params } from '../i18n';
 import { uuidv4 } from '../ids';
-import { awaitingAiCount, pendingWork, registerStudent, submitAnswer } from '../logic/session';
+import { awaitingAiCount, pendingWork, registerStudent, submitAnswer, switchLanguage } from '../logic/session';
 import { studentStats } from '../logic/stats';
 import type { AppStore, StudentUser } from '../storage/appStore';
 import { AutoSync } from '../sync/autoSync';
@@ -63,6 +63,7 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
   const [lastSync, setLastSync] = useState<SyncOutcome['status'] | null>(null);
   // The AI grades a few answers per sync: while grades keep coming, the rest is asked for at once.
   const moreGrades = useRef(false);
+  const langChanged = useRef(false);
   const autoRef = useRef<AutoSync | null>(null);
   const runSyncRef = useRef<() => Promise<SyncOutcome>>(async () => ({ status: 'offline' }));
 
@@ -96,10 +97,17 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
 
   const updateUser = useCallback<AppState['updateUser']>(
     async (patch) => {
+      const { lang, ...rest } = patch;
+      if (lang) await switchLanguage(store, lang);
       const user = await store.loadUser();
       if (!user) return;
-      await store.saveUser({ ...user, ...patch });
+      if (Object.keys(rest).length) await store.saveUser({ ...user, ...rest });
       await reload();
+      if (lang) {
+        // Tasks in the new language come at once, or as soon as there is a network.
+        langChanged.current = true;
+        void autoRef.current?.poke();
+      }
     },
     [store, reload],
   );
@@ -120,6 +128,7 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
         const out = await syncNow(store);
         await reload();
         if (out.status === 'ok') {
+          langChanged.current = false;
           const reviews = await store.loadReviews();
           const events = syncEvents(before, { pack: out.pack, reviews });
           moreGrades.current = events.some((e) => e.kind === 'graded') && awaitingAiCount(await store.readLog(), reviews) > 0;
@@ -146,6 +155,7 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
         probe: () => probe(),
         work: async () => {
           const work = await pendingWork(store);
+          if (langChanged.current && (await store.loadUser())?.diagnostic !== 'pending') return 'now';
           return work === 'later' && moreGrades.current ? 'now' : work;
         },
         sync: async () => (await runSyncRef.current()).status,

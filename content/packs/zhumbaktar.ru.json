@@ -1,5 +1,6 @@
 {
   "id": "zhumbaktar-ru-v1",
+  "lang": "ru",
   "kind": "library",
   "taskIds": [
     "ru.read.zhumbak.007",
