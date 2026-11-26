@@ -78,12 +78,22 @@ export function TaskView({
   if (task.format === 'riddle') {
     return (
       <View>
-        <RiddleView task={task} t={t} hintsOpen={hints} onHint={() => setHints((h) => Math.min(task.hints.length, h + 1))} />
+        <RiddleView
+          task={task}
+          t={t}
+          hintsOpen={hints}
+          onHint={() => {
+            const opened = Math.min(task.hints.length, hints + 1);
+            setHints(opened);
+            // A hint opened after picking still counts: the answer is sent with it.
+            if (!revealed && selectedId) onSelect({ kind: 'option', id: selectedId, hints: opened });
+          }}
+        />
         <Gap size={space.md} />
         <View style={styles.grid}>
           {task.options.map((o, i) => (
             <View key={o.id} style={styles.cell}>
-              <Choice marker={LETTERS[i] ?? String(i + 1)} text={o.text} selected={selectedId === o.id} tone={tone(o.id)} disabled={revealed} onPress={() => onSelect({ kind: 'option', id: o.id })} />
+              <Choice marker={LETTERS[i] ?? String(i + 1)} text={o.text} selected={selectedId === o.id} tone={tone(o.id)} disabled={revealed} onPress={() => onSelect(hints ? { kind: 'option', id: o.id, hints } : { kind: 'option', id: o.id })} />
             </View>
           ))}
         </View>

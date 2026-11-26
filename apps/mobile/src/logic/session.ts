@@ -35,7 +35,7 @@ import { uuidv4 } from '../ids';
  * or digits on the keypad, marked several sentences, named a suspect.
  */
 export type Selection =
-  | { kind: 'option'; id: string }
+  | { kind: 'option'; id: string; hints?: number }
   | { kind: 'text'; text: string }
   | { kind: 'number'; raw: string }
   | { kind: 'set'; ids: readonly string[] }
@@ -60,7 +60,8 @@ export function answerFor(task: Task, selection: Selection): Answer | null {
       return text ? { type, text } : null;
     }
     case 'choice':
-      return selection.kind === 'option' && optionIds.has(selection.id) ? { type, optionId: selection.id } : null;
+      if (selection.kind !== 'option' || !optionIds.has(selection.id)) return null;
+      return selection.hints ? { type, optionId: selection.id, hintsUsed: Math.min(3, selection.hints) } : { type, optionId: selection.id };
     case 'error_ref':
       return selection.kind === 'option' && optionIds.has(selection.id) ? { type, location: selection.id } : null;
     case 'number': {
@@ -116,7 +117,7 @@ export async function submitAnswer(
   const outcome = await answerOffline(store, pack, task.id, answer, { now, mode, newId: uuidv4 });
   let profile = await store.loadProfile();
   if (outcome.result && profile) {
-    profile = applyAnswerToProfile(profile, task, outcome.result, now);
+    profile = applyAnswerToProfile(profile, task, outcome.result, now, answer);
     await store.saveProfile(profile);
   }
   return { outcome, profile };

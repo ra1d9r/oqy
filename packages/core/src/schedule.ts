@@ -1,4 +1,5 @@
-import type { SkillState } from './contracts';
+import { isClosedTask, type Answer, type SkillState, type Task } from './contracts';
+import type { ScoreResult } from './check';
 
 /**
  * SM-2 spaced repetition, applied to skills (not to individual tasks).
@@ -45,13 +46,24 @@ export function sm2(state: Sm2State, quality: number): Sm2State {
 }
 
 /**
- * Maps a normalised score s in 0..1 to SM-2 quality: q = round(2 + 3s).
- * Wrong (0) -> 2 (lapse), right (1) -> 5, half (0.5) -> 4.
- * Simple first choice; to be tuned together with the profile model.
+ * SM-2 quality q (0..5) from the answer itself, not from buttons:
+ *
+ * - closed, right on its own → 4; right after a riddle hint → 3;
+ *   an error hunt with at least half the points → 3; wrong → 1;
+ * - open, by the AI score out of 10: 10 → 5, 8–9 → 4, 6–7 → 3, lower → 1.
+ *
+ * So q < 3 (a lapse) is exactly a wrong closed answer or an open one below 6.
  */
-export function qualityFromScore(normalisedScore: number): number {
-  const s = Math.max(0, Math.min(1, normalisedScore));
-  return Math.round(2 + 3 * s);
+export const QUALITY = { PERFECT: 5, RIGHT: 4, HELPED: 3, WRONG: 1 } as const;
+
+export function qualityOf(task: Task, answer: Answer | null | undefined, result: ScoreResult): number {
+  const s = result.maxScore > 0 ? Math.max(0, Math.min(1, result.score / result.maxScore)) : 0;
+  if (isClosedTask(task)) {
+    if (s >= 1) return answer?.type === 'choice' && answer.hintsUsed ? QUALITY.HELPED : QUALITY.RIGHT;
+    return s >= 0.5 ? QUALITY.HELPED : QUALITY.WRONG;
+  }
+  const score = Math.round(s * 10);
+  return score >= 10 ? QUALITY.PERFECT : score >= 8 ? QUALITY.RIGHT : score >= 6 ? QUALITY.HELPED : QUALITY.WRONG;
 }
 
 export function isDue(skill: SkillState, now: Date): boolean {

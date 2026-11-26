@@ -11,6 +11,9 @@ import {
   applyAnswerToProfile,
   checkClosedAnswer,
   resolveFixedPack,
+  REVIEW_TASKS,
+  reviewPack,
+  reviewPackId,
   type Answer,
   type Pack,
   type SyncRequest,
@@ -207,7 +210,7 @@ describe('pack -> offline answers -> log -> /sync -> profile -> new pack', () =>
       const answer = i % 2 === 0 ? correctAnswer(task) : wrongAnswer(task);
       const at = new Date(registeredAt.getTime() + (i + 1) * 60_000);
       await answerOffline(device, diag, task.id, answer, { now: at });
-      local = applyAnswerToProfile(local, task, checkClosedAnswer(task, answer), at);
+      local = applyAnswerToProfile(local, task, checkClosedAnswer(task, answer), at, answer);
     }
 
     const res = SyncResponse.parse((await sync(await buildSyncRequest(device, newcomer))).json);
@@ -218,6 +221,30 @@ describe('pack -> offline answers -> log -> /sync -> profile -> new pack', () =>
     expect(mastery(res.profile)).toEqual(mastery(local));
     for (const t of res.pack.tasks) expect(diag.tasks.some((d) => d.id === t.id), t.id).toBe(false);
     expect(await storage.getPack(diag.id)).toBeNull();
+  });
+
+  it('accepts answers in a review pack the device built, one per task per day', async () => {
+    const { sync, rejected } = await setup();
+    const student = 'stu-review';
+    const day = Math.floor(T0.getTime() / 86_400_000);
+    const today = reviewPack(tasks, student, 'ru', 'read.locate', day)!;
+    const tomorrow = reviewPack(tasks, student, 'ru', 'read.locate', day + 1)!;
+    expect(today.tasks.length).toBeGreaterThanOrEqual(REVIEW_TASKS);
+    const [first, second] = today.tasks;
+
+    const device = new MemoryLocalStore();
+    await device.saveProfile(createProfile(student, skills.map((s) => s.id), T0));
+    const at = (min: number) => ({ now: new Date(T0.getTime() + min * 60_000) });
+    await answerOffline(device, today, first!.id, correctAnswer(first!), at(1));
+    await answerOffline(device, today, second!.id, wrongAnswer(second!), at(2));
+    await answerOffline(device, tomorrow, first!.id, correctAnswer(first!), at(60 * 24));
+    // Forged or broken ids are not packs.
+    const fake = { ...today, id: reviewPackId('ru', 'no.such.skill', day) };
+    await answerOffline(device, fake, first!.id, correctAnswer(first!), at(3));
+
+    const res = SyncResponse.parse((await sync(await buildSyncRequest(device, student))).json);
+    expect(rejected).toEqual(['unknown pack']);
+    expect(res.profile.version).toBe(1);
   });
 });
 

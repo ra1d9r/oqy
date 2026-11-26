@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { answersByDay, localDay } from '@orleu/core';
 import { SKILLS } from '../../src/content/bundled';
 import { skillTitle, type MessageKey } from '../../src/i18n';
-import { hasLittleEvidence, studentKnowledge, studentStats } from '../../src/logic/stats';
+import { hasLittleEvidence, studentKnowledge, studentReview, studentStats } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { Icon } from '../../src/ui/Icon';
 import { Avatar, Box, Button, Gap, IconButton, Panel, ProgressBar, Row, Screen, Txt, colors, space } from '../../src/ui/kit';
@@ -19,6 +19,7 @@ export default function Profile() {
   const today = localDay(now);
   const { streak, period, achievements } = studentStats(log, reviews, pack, now);
   const knowledge = studentKnowledge(log, reviews, pack, now);
+  const spaced = studentReview(log, reviews, pack, now);
   const rates = [
     { key: 'overall', label: t('v2.profile.overall'), tint: 'sun' as const, k: knowledge.overall },
     { key: 'reading', label: t('v2.subject.read'), tint: 'white' as const, k: knowledge.subjects.reading },
@@ -129,6 +130,7 @@ export default function Profile() {
               const topic = knowledge.topics.find((x) => x.skillId === k.id);
               const little = hasLittleEvidence(topic);
               const pct = Math.round(topic?.rate ?? 0);
+              const due = spaced.topics.find((x) => x.skillId === k.id)?.dueDay ?? null;
               return (
                 <View key={k.id} style={{ marginTop: space.md }}>
                   <Row style={{ justifyContent: 'space-between' }}>
@@ -140,6 +142,11 @@ export default function Profile() {
                   <View style={{ marginTop: 6 }}>
                     <ProgressBar value={little ? 0 : pct} color={math ? colors.blue : colors.sunInk} />
                   </View>
+                  {due !== null && (
+                    <Txt v="caption" color={due <= today ? colors.ink : colors.ink3} style={{ marginTop: 4, fontSize: 11 }}>
+                      {due <= today ? t('v2.profile.reviewToday') : t('v2.profile.reviewIn', { n: due - today })}
+                    </Txt>
+                  )}
                 </View>
               );
             })}

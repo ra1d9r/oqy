@@ -9,7 +9,7 @@ import {
   checkClosedAnswer,
   createProfile,
   expectedSuccess,
-  qualityFromScore,
+  qualityOf,
   schedule,
   selectNextTasks,
   sm2,
@@ -62,10 +62,29 @@ describe('sm2 / schedule', () => {
     expect(state.ease).toBe(SM2.MIN_EASE);
   });
 
-  it('maps scores to quality', () => {
-    expect(qualityFromScore(0)).toBe(2);
-    expect(qualityFromScore(1)).toBe(5);
-    expect(qualityFromScore(0.5)).toBe(4);
+  it('takes quality from the answer: closed 4 / 3 with a hint / 1, open by the AI score', () => {
+    const mcq = validTasks.mcq_text;
+    const riddle = validTasks.riddle;
+    const hunt = validTasks.error_hunt;
+    const open = validTasks.zhumbak;
+    expect(qualityOf(mcq, { type: 'choice', optionId: 'a' }, { score: 1, maxScore: 1 })).toBe(4);
+    expect(qualityOf(mcq, { type: 'choice', optionId: 'b' }, { score: 0, maxScore: 1 })).toBe(1);
+    expect(qualityOf(riddle, { type: 'choice', optionId: 'b' }, { score: 1, maxScore: 1 })).toBe(4);
+    expect(qualityOf(riddle, { type: 'choice', optionId: 'b', hintsUsed: 2 }, { score: 1, maxScore: 1 })).toBe(3);
+    expect(qualityOf(riddle, { type: 'choice', optionId: 'a', hintsUsed: 1 }, { score: 0, maxScore: 1 })).toBe(1);
+    expect([2, 1, 0].map((score) => qualityOf(hunt, null, { score, maxScore: 2 }))).toEqual([4, 3, 1]);
+    expect([10, 9, 8, 7, 6, 5, 0].map((score) => qualityOf(open, null, { score, maxScore: 10 }))).toEqual([5, 4, 4, 3, 3, 1, 1]);
+  });
+
+  it('a riddle solved with hints schedules a shorter step than one solved alone', () => {
+    const task = { ...validTasks.riddle, skillIds: ['k'] };
+    const p = createProfile('s', ['k'], NOW);
+    const twice = (hintsUsed?: number) => {
+      const answer = { type: 'choice' as const, optionId: 'b', ...(hintsUsed ? { hintsUsed } : {}) };
+      const first = applyAnswerToProfile(p, task, { score: 1, maxScore: 1 }, NOW, answer);
+      return first.skills[0]!.ease;
+    };
+    expect(twice(1)).toBeLessThan(twice());
   });
 
   it('sets nextReviewAt from the interval', () => {

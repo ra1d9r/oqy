@@ -140,7 +140,7 @@ export function applyLateAnswers(profile: Profile, late: readonly AnswerLogEntry
   for (const entry of [...late].sort((a, b) => Date.parse(a.answeredAt) - Date.parse(b.answeredAt))) {
     const task = byId.get(entry.taskId);
     if (!task || !isClosedTask(task) || !answerMatchesTask(task, entry.answer)) continue;
-    out = applyAnswerToProfile(out, task, checkClosedAnswer(task, entry.answer), new Date(entry.answeredAt));
+    out = applyAnswerToProfile(out, task, checkClosedAnswer(task, entry.answer), new Date(entry.answeredAt), entry.answer);
   }
   return out;
 }

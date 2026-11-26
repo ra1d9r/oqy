@@ -262,7 +262,8 @@ export type Pack = z.infer<typeof Pack>;
 export const MAX_FREE_TEXT = 4000;
 
 export const Answer = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('choice'), optionId: Id }),
+  /** `hintsUsed`: riddle hints opened before answering; absent when none (and from older clients). */
+  z.strictObject({ type: z.literal('choice'), optionId: Id, hintsUsed: z.number().int().min(1).max(3).optional() }),
   z.strictObject({ type: z.literal('free_text'), text: z.string().min(1).max(MAX_FREE_TEXT) }),
   z.strictObject({ type: z.literal('error_ref'), location: Id }),
   z.strictObject({ type: z.literal('number'), value: z.number().finite() }),

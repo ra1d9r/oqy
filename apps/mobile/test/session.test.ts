@@ -47,6 +47,14 @@ describe('answerFor', () => {
     expect(answerFor(zh, { kind: 'option', id: 'a' })).toBeNull();
   });
 
+  it('sends the riddle hints opened before answering, and nothing without them', () => {
+    const riddle = byFormat('riddle');
+    const id = riddle.format === 'riddle' ? riddle.options[0]!.id : '';
+    expect(answerFor(riddle, { kind: 'option', id })).toEqual({ type: 'choice', optionId: id });
+    expect(answerFor(riddle, { kind: 'option', id, hints: 2 })).toEqual({ type: 'choice', optionId: id, hintsUsed: 2 });
+    expect(answerFor(riddle, { kind: 'option', id, hints: 0 })).toEqual({ type: 'choice', optionId: id });
+  });
+
   it('refuses unknown options and text for closed tasks', () => {
     const mcq = byFormat('mcq_text');
     expect(answerFor(mcq, { kind: 'option', id: 'zzz' })).toBeNull();

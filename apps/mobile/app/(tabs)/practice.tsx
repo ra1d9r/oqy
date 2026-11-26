@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { router, type Href } from 'expo-router';
 import { View } from 'react-native';
-import type { ModuleName } from '@orleu/core';
-import type { MessageKey } from '../../src/i18n';
+import { localDay, type ModuleName } from '@orleu/core';
+import { SKILLS } from '../../src/content/bundled';
+import { skillTitle, type MessageKey } from '../../src/i18n';
 import { zhumbaktar } from '../../src/logic/library';
-import { routeView } from '../../src/logic/routes';
+import { reviewSource, routeView } from '../../src/logic/routes';
 import { remainingTasks } from '../../src/logic/session';
-import { todayProgress } from '../../src/logic/stats';
+import { studentReview, todayProgress } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
 import { Icon } from '../../src/ui/Icon';
@@ -33,7 +34,7 @@ export default function Practice() {
   const { user, pack, log, synced, reviews, t, lang } = useApp();
   const [section, setSection] = useState<Section>('today');
   const left = pack ? remainingTasks(pack, log, synced).length : 0;
-  const today = user ? todayItems(user.studentId, lang, pack ? left : 0, log, reviews, t) : [];
+  const today = user ? todayItems(user.studentId, lang, pack ? left : 0, log, reviews, t, studentReview(log, reviews, pack)) : [];
   // The same «N из 4» as on Home; the list below is what to do next, not the count.
   const progress = todayProgress(log);
 
@@ -77,7 +78,7 @@ export default function Practice() {
   );
 }
 
-/** Today: the lesson of the day, the current step of each route, one new zhumbak. */
+/** Today: the lesson of the day, topics due for review, the current step of each route, one new zhumbak. */
 function todayItems(
   studentId: string,
   lang: 'ru' | 'kk',
@@ -85,6 +86,7 @@ function todayItems(
   log: Parameters<typeof routeView>[2],
   reviews: Parameters<typeof zhumbaktar>[4],
   t: (k: MessageKey, p?: Record<string, string | number>) => string,
+  spaced: ReturnType<typeof studentReview>,
 ): TodayItem[] {
   const items: TodayItem[] = [
     {
@@ -97,6 +99,22 @@ function todayItems(
       done: left === 0,
     },
   ];
+  // Spaced review (SM-2): due topics that still have tasks to ask today, the most overdue first.
+  const day = localDay(new Date());
+  for (const topic of spaced.due) {
+    if (items.filter((i) => i.key.startsWith('review-')).length >= MAX_REVIEWS) break;
+    if (!reviewSource(studentId, lang, topic.skillId, log, day)) continue;
+    const skill = SKILLS.find((s) => s.id === topic.skillId);
+    items.push({
+      key: `review-${topic.skillId}`,
+      subject: topic.module,
+      format: t('v2.practice.review'),
+      title: skillTitle(lang, topic.skillId, skill?.title ?? topic.skillId),
+      meta: topic.overdueDays > 0 ? t('v2.practice.reviewOverdue', { n: topic.overdueDays }) : t('v2.practice.reviewDue'),
+      href: { pathname: '/session', params: { mode: 'review', skill: topic.skillId } },
+      done: false,
+    });
+  }
   for (const module of ['reading', 'math'] as const) {
     const { current } = routeView(module, lang, log);
     if (!current) continue;
@@ -124,6 +142,9 @@ function todayItems(
   }
   return items;
 }
+
+/** Review cards in «Сегодня»; the rest wait for the next day or the plan (stage 4). */
+const MAX_REVIEWS = 2;
 
 const SUBJECT_TINT: Record<ModuleName, Tint> = { reading: 'sun', math: 'sky' };
 
