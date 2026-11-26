@@ -1,4 +1,5 @@
-import { isClosedTask, type Answer, type SkillState, type Task } from './contracts';
+import type { Answer, SkillState, Task } from './contracts';
+import { QUALITY_OF_RATING, recallGrade } from './recall';
 import type { ScoreResult } from './check';
 
 /**
@@ -46,24 +47,17 @@ export function sm2(state: Sm2State, quality: number): Sm2State {
 }
 
 /**
- * SM-2 quality q (0..5) from the answer itself, not from buttons:
- *
- * - closed, right on its own → 4; right after a riddle hint → 3;
- *   an error hunt with at least half the points → 3; wrong → 1;
- * - open, by the AI score out of 10: 10 → 5, 8–9 → 4, 6–7 → 3, lower → 1.
- *
+ * SM-2 quality q (0..5) from the answer itself, not from buttons: the review
+ * rating of recallGrade (shared with FSRS) as q — Again 1, Hard 3, Good 4,
+ * Easy 5. Without retrieval practice or confidence this is the old rule:
+ * closed right → 4, right after a hint or an error hunt with half the points
+ * → 3, wrong → 1; open by the AI score: 10 → 5, 8–9 → 4, 6–7 → 3, lower → 1.
  * So q < 3 (a lapse) is exactly a wrong closed answer or an open one below 6.
  */
 export const QUALITY = { PERFECT: 5, RIGHT: 4, HELPED: 3, WRONG: 1 } as const;
 
 export function qualityOf(task: Task, answer: Answer | null | undefined, result: ScoreResult): number {
-  const s = result.maxScore > 0 ? Math.max(0, Math.min(1, result.score / result.maxScore)) : 0;
-  if (isClosedTask(task)) {
-    if (s >= 1) return answer?.type === 'choice' && answer.hintsUsed ? QUALITY.HELPED : QUALITY.RIGHT;
-    return s >= 0.5 ? QUALITY.HELPED : QUALITY.WRONG;
-  }
-  const score = Math.round(s * 10);
-  return score >= 10 ? QUALITY.PERFECT : score >= 8 ? QUALITY.RIGHT : score >= 6 ? QUALITY.HELPED : QUALITY.WRONG;
+  return QUALITY_OF_RATING[recallGrade(task, answer, result)];
 }
 
 export function isDue(skill: SkillState, now: Date): boolean {

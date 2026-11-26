@@ -64,6 +64,8 @@ export function buildPlanPrompt(ctx: PlanContext): ChatMessage[] {
       rate_pct: pct(state.knowledge.topics.find((k) => k.skillId === t.skillId)?.rate ?? null),
       due_for_review: t.dueDay !== null && state.spaced.due.some((d) => d.skillId === t.skillId),
       overdue_days: t.overdueDays,
+      // FSRS: the chance to recall the topic today (0..1); under SM-2 estimated from the interval.
+      recall_today: t.retrievability === null ? null : Math.round(100 * t.retrievability) / 100,
       // BKT: the chance the topic is really known, guessing taken into account.
       p_known: Math.round(100 * (state.bkt.find((b) => b.skillId === t.skillId)?.pKnown ?? 0)) / 100,
     })),
@@ -83,7 +85,7 @@ export function buildPlanPrompt(ctx: PlanContext): ChatMessage[] {
     'Выбери ровно slots пунктов. Порядок в ответе — порядок в плане.',
     'Правила:',
     '1. Только id из candidates, без повторов.',
-    '2. Повторения (review) с наибольшим overdue_days и темы с низким rate_pct важнее остальных.',
+    '2. Повторения (review) с наибольшим overdue_days, темы с низким recall_today (риск забыть) и с низким rate_pct важнее остальных.',
     '3. Не больше одного zhumbak за день.',
     '4. Если есть оба предмета, включи хотя бы по одному пункту из каждого.',
     '5. Шаг маршрута (step) держит ученика в движении: включай его, если ученик не застрял на слабых темах.',

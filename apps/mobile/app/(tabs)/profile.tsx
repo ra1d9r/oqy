@@ -136,7 +136,10 @@ export default function Profile() {
               const topic = knowledge.topics.find((x) => x.skillId === k.id);
               const little = hasLittleEvidence(topic);
               const pct = Math.round(topic?.rate ?? 0);
-              const due = spaced.topics.find((x) => x.skillId === k.id)?.dueDay ?? null;
+              const review = spaced.topics.find((x) => x.skillId === k.id);
+              const due = review?.dueDay ?? null;
+              // FSRS topics also say how likely the student is to recall them today.
+              const recallPct = review?.scheduler === 'fsrs' && review.retrievability !== null ? Math.round(100 * review.retrievability) : null;
               // BKT: known for sure, guessing taken into account.
               const mastered = bkt.find((x) => x.skillId === k.id)?.mastered ?? false;
               return (
@@ -153,6 +156,7 @@ export default function Profile() {
                   {due !== null && (
                     <Txt v="caption" color={due <= today ? colors.ink : colors.ink3} style={{ marginTop: 4, fontSize: 11 }}>
                       {due <= today ? t('v2.profile.reviewToday') : t('v2.profile.reviewIn', { n: due - today })}
+                      {recallPct !== null ? ` · ${t('v2.profile.recallChance', { pct: recallPct })}` : ''}
                     </Txt>
                   )}
                 </View>

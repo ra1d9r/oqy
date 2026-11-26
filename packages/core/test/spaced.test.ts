@@ -56,7 +56,8 @@ const wrong = (taskId: string, daysAgo: number) => entry(taskId, at(daysAgo), 0)
 const graded = (e: AnswerLogEntry, score: number): Review => ({ entryId: e.id, taskId: e.taskId, status: 'checked', grade: { score, errorType: 'none', feedback: 'ок' } });
 
 const run = (log: AnswerLogEntry[], reviews: Review[] = [], patch: Partial<SpacedReviewInput> = {}) =>
-  spacedReviewOf({ log, reviews, skills: SKILLS, taskOf, today: TODAY, dayOf: astana, ...patch });
+  // These are the SM-2 rules; FSRS has its own tests below.
+  spacedReviewOf({ log, reviews, skills: SKILLS, taskOf, today: TODAY, dayOf: astana, policy: 'sm2', ...patch });
 const topic = (r: ReturnType<typeof run>, id: string) => r.topics.find((t) => t.skillId === id)!;
 
 describe('spacedReviewOf', () => {
@@ -176,5 +177,51 @@ describe('review packs', () => {
     expect(reviewTasks(pack, half).map((t) => t.id)).toEqual(['r4', 'r2']);
     const all = [...half, entry('r4', at(0), 1, { packId: pack.id }), entry('r2', at(0), 1, { packId: pack.id })];
     expect(reviewTasks(pack, all)).toEqual([]);
+  });
+});
+
+describe('spacedReviewOf with FSRS (methods v2)', () => {
+  const EASY_TASKS: Task[] = [{ ...validTasks.mcq_text, id: 'base', difficulty: 0.2, skillIds: ['read.a'] }];
+  const MID_TASKS: Task[] = [{ ...validTasks.mcq_text, id: 'mid', difficulty: 0.55, skillIds: ['read.b'] }];
+  const all = [...EASY_TASKS, ...MID_TASKS];
+  const fsrsRun = (log: AnswerLogEntry[], patch: Partial<SpacedReviewInput> = {}) =>
+    spacedReviewOf({ log, reviews: [], skills: SKILLS, taskOf: (id) => all.find((t) => t.id === id), today: TODAY, dayOf: astana, ...patch });
+
+  it('keeps base-level topics on SM-2 and moves middle-level ones to FSRS', () => {
+    const r = fsrsRun([right('base', 3), right('mid', 3)]);
+    expect(topic(r, 'read.a')).toMatchObject({ scheduler: 'sm2', intervalDays: 1, stability: null });
+    expect(topic(r, 'read.b')).toMatchObject({ scheduler: 'fsrs', intervalDays: 4 });
+    expect(topic(r, 'read.b').difficulty).toBeGreaterThanOrEqual(1);
+    expect(topic(r, 'read.b').retrievability).toBeLessThan(1);
+  });
+
+  it('rolls back to SM-2 for every topic with one policy', () => {
+    const r = fsrsRun([right('mid', 3)], { policy: 'sm2' });
+    expect(topic(r, 'read.b')).toMatchObject({ scheduler: 'sm2', intervalDays: 1 });
+  });
+
+  it('own words before the options push the next review further than a pick after «не помню»', () => {
+    const say = (recall: string) => entry('mid', at(3), 1, { answer: { type: 'choice', optionId: 'a', recall } });
+    const recalled = topic(fsrsRun([say('Первый')]), 'read.b').dueDay!;
+    const recognised = topic(fsrsRun([say('не помню')]), 'read.b').dueDay!;
+    const plain = topic(fsrsRun([right('mid', 3)]), 'read.b').dueDay!;
+    expect(recalled).toBeGreaterThan(plain);
+    expect(plain).toBeGreaterThan(recognised);
+  });
+
+  it('feeds SM-2 too: recalled on its own gives quality 5', () => {
+    const say = entry('base', at(3), 1, { answer: { type: 'choice', optionId: 'a', recall: 'первый' } });
+    const r = fsrsRun([say]);
+    expect(r.events[0]).toMatchObject({ scheduler: 'sm2', rating: 4, quality: 5 });
+  });
+
+  it('stays on FSRS once moved, carrying the SM-2 interval over', () => {
+    const log = [right('base', 9), right('base', 8), entry('base', at(2), 1)];
+    const moved = fsrsRun(log.slice(0, 2));
+    expect(topic(moved, 'read.a').scheduler).toBe('sm2');
+    const hard = { ...EASY_TASKS[0]!, id: 'base-hard', difficulty: 0.6 };
+    const r = spacedReviewOf({ log: [...log.slice(0, 2), right('base-hard', 1), right('base', 0)], reviews: [], skills: SKILLS, taskOf: (id) => [...all, hard].find((t) => t.id === id), today: TODAY, dayOf: astana });
+    expect(r.events.map((e) => e.scheduler)).toEqual(['sm2', 'sm2', 'fsrs']);
+    expect(topic(r, 'read.a').scheduler).toBe('fsrs');
   });
 });
