@@ -9,12 +9,26 @@ export interface CheckResult extends ScoreResult {
   correct: boolean;
 }
 
-/** Closed tasks are worth one point (right or wrong); an error hunt one per error. */
+/** Closed tasks are worth one point (right or wrong); an error hunt one per error; order, match and cloze one per part. */
 export const CLOSED_MAX_SCORE = 1;
 
 export function maxScoreOf(task: Task): number {
-  return task.format === 'error_hunt' ? task.errors.length : CLOSED_MAX_SCORE;
+  switch (task.format) {
+    case 'error_hunt':
+      return task.errors.length;
+    case 'order':
+      return task.items.length - 1;
+    case 'match':
+      return task.pairs.length;
+    case 'cloze':
+      return task.blanks.length;
+    default:
+      return CLOSED_MAX_SCORE;
+  }
 }
+
+/** Formats scored by parts: a partly right answer earns part of the points. */
+export const PARTIAL_FORMATS = ['error_hunt', 'order', 'match', 'cloze'] as const;
 
 /** A numeric answer within the tolerance; a tiny margin absorbs float noise (0.1 + 0.2). */
 export function numberMatches(value: number, answer: number, tolerance: number): boolean {
@@ -35,6 +49,12 @@ export function correctAnswerOf(task: ClosedTask): Answer {
       return { type: 'number', value: task.answer };
     case 'error_hunt':
       return { type: 'error_set', locations: task.errors.map((e) => e.id) };
+    case 'order':
+      return { type: 'sequence', ids: [...task.answerOrder] };
+    case 'match':
+      return { type: 'pairs', pairs: task.pairs.map((p) => ({ ...p })) };
+    case 'cloze':
+      return { type: 'fill', values: Object.fromEntries(task.blanks.map((b) => [b.id, b.answer])) };
   }
 }
 
@@ -88,6 +108,33 @@ export function checkClosedAnswer(task: Task, answer: Answer): CheckResult {
       const hits = [...marked].filter((id) => errors.has(id)).length;
       const misses = marked.size - hits;
       return { correct: hits === errors.size && misses === 0, score: Math.max(0, hits - misses), maxScore: errors.size };
+    }
+    case 'order': {
+      // A point per neighbour pair in the right order: one swap of two items loses two points, not all.
+      const ids = answer.type === 'sequence' ? answer.ids : [];
+      const next = new Map(task.answerOrder.slice(0, -1).map((id, i) => [id, task.answerOrder[i + 1]!]));
+      const valid = ids.length === task.items.length && new Set(ids).size === ids.length && ids.every((id) => next.has(id) || id === task.answerOrder.at(-1));
+      const score = valid ? ids.slice(0, -1).filter((id, i) => next.get(id) === ids[i + 1]).length : 0;
+      const max = task.items.length - 1;
+      return { correct: score === max, score, maxScore: max };
+    }
+    case 'match': {
+      const given = new Map((answer.type === 'pairs' ? answer.pairs : []).map((p) => [p.left, p.right]));
+      // A right option used twice cannot earn both points.
+      const used = new Map<string, number>();
+      for (const r of given.values()) used.set(r, (used.get(r) ?? 0) + 1);
+      // Cards with the same text («Факт», «Факт») are interchangeable: a pair is right by the text it shows.
+      const textOf = (id: string | undefined) => task.right.find((r) => r.id === id)?.text;
+      const score = task.pairs.filter((p) => {
+        const g = given.get(p.left);
+        return g !== undefined && textOf(g) === textOf(p.right) && used.get(g) === 1;
+      }).length;
+      return { correct: score === task.pairs.length, score, maxScore: task.pairs.length };
+    }
+    case 'cloze': {
+      const values = answer.type === 'fill' ? answer.values : {};
+      const score = task.blanks.filter((b) => values[b.id] === b.answer).length;
+      return { correct: score === task.blanks.length, score, maxScore: task.blanks.length };
     }
   }
   return { correct, score: correct ? CLOSED_MAX_SCORE : 0, maxScore: CLOSED_MAX_SCORE };

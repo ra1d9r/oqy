@@ -40,7 +40,10 @@ export type Selection =
   | { kind: 'text'; text: string }
   | { kind: 'number'; raw: string }
   | { kind: 'set'; ids: readonly string[] }
-  | { kind: 'verdict'; suspectId: string | null; text: string };
+  | { kind: 'verdict'; suspectId: string | null; text: string }
+  | { kind: 'sequence'; ids: readonly string[] }
+  | { kind: 'pairs'; pairs: Readonly<Record<string, string>> }
+  | { kind: 'fill'; values: Readonly<Record<string, string>> };
 
 /** «-12,5» typed on the keypad → -12.5; anything else (empty, «,», «-») → null. */
 export function parseTyped(raw: string): number | null {
@@ -61,7 +64,7 @@ export function answerFor(task: Task, selection: Selection, extras: AnswerExtras
   const base = answerOf(task, selection);
   if (!base) return null;
   const recall = extras.recall !== undefined && (base.type === 'choice' || base.type === 'error_ref') ? { recall: extras.recall.slice(0, 500) } : {};
-  const confidence = extras.confidence && (base.type === 'choice' || base.type === 'error_ref' || base.type === 'number' || base.type === 'error_set') ? { confidence: extras.confidence } : {};
+  const confidence = extras.confidence && ['choice', 'error_ref', 'number', 'error_set', 'sequence', 'pairs', 'fill'].includes(base.type) ? { confidence: extras.confidence } : {};
   return { ...base, ...recall, ...confidence } as Answer;
 }
 
@@ -93,6 +96,19 @@ function answerOf(task: Task, selection: Selection): Answer | null {
       const suspect = task.suspects.some((s) => s.id === selection.suspectId);
       return suspect && text && selection.suspectId ? { type, suspectId: selection.suspectId, text } : null;
     }
+    case 'sequence':
+      return selection.kind === 'sequence' && task.format === 'order' && selection.ids.length === task.items.length ? { type, ids: [...selection.ids] } : null;
+    case 'pairs': {
+      // Every left card needs a partner before the answer can be sent.
+      if (selection.kind !== 'pairs' || task.format !== 'match' || !task.left.every((l) => selection.pairs[l.id])) return null;
+      return { type, pairs: task.left.map((l) => ({ left: l.id, right: selection.pairs[l.id]! })) };
+    }
+    case 'fill': {
+      if (selection.kind !== 'fill' || task.format !== 'cloze' || !task.blanks.every((b) => selection.values[b.id])) return null;
+      return { type, values: Object.fromEntries(task.blanks.map((b) => [b.id, selection.values[b.id]!])) };
+    }
+    default:
+      return null;
   }
 }
 

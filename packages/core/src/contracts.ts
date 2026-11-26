@@ -32,11 +32,14 @@ export const TaskFormat = z.enum([
   'riddle',
   'error_hunt',
   'investigation',
+  'order',
+  'match',
+  'cloze',
 ]);
 export type TaskFormat = z.infer<typeof TaskFormat>;
 
 /** Closed formats are checked by code on the device; open ones by AI at sync. */
-export const CLOSED_FORMATS = ['mcq_text', 'find_error', 'who_said_what', 'math_find_error', 'numeric', 'riddle', 'error_hunt'] as const;
+export const CLOSED_FORMATS = ['mcq_text', 'find_error', 'who_said_what', 'math_find_error', 'numeric', 'riddle', 'error_hunt', 'order', 'match', 'cloze'] as const;
 export const OPEN_FORMATS = ['zhumbak', 'retelling', 'investigation'] as const;
 
 // ---------------------------------------------------------------------------
@@ -213,6 +216,68 @@ export const InvestigationTask = z
   .refine((t) => t.suspects.some((s) => s.id === t.culprit), { message: 'culprit must be a suspect', path: ['culprit'] })
   .refine((t) => new Set(t.suspects.map((s) => s.id)).size === t.suspects.length, { message: 'suspect ids must be unique', path: ['suspects'] });
 
+/**
+ * Put in order (methods v2): steps of a solution or events of a text.
+ * `items` are shown shuffled; `answerOrder` is the right order of their ids.
+ * A point per right neighbour pair, so one swap still earns most of it.
+ */
+export const OrderTask = z
+  .strictObject({
+    ...taskBaseShape,
+    format: z.literal('order'),
+    items: Options.refine((o) => o.length >= 3 && o.length <= 7, { message: 'order takes 3 to 7 items' }),
+    answerOrder: z.array(Id),
+  })
+  .refine((t) => t.answerOrder.length === t.items.length && new Set(t.answerOrder).size === t.items.length && t.answerOrder.every((id) => t.items.some((i) => i.id === id)), {
+    message: 'answerOrder must be a permutation of the item ids',
+    path: ['answerOrder'],
+  });
+
+/**
+ * Match pairs: term — definition, graph — description, statement — fact or
+ * opinion. `right` may hold one or two extra options; a point per right pair.
+ */
+export const MatchTask = z
+  .strictObject({
+    ...taskBaseShape,
+    format: z.literal('match'),
+    left: Options.refine((o) => o.length <= 6, { message: 'match takes 2 to 6 pairs' }),
+    right: Options.refine((o) => o.length <= 8, { message: 'at most 8 options on the right' }),
+    pairs: z.array(z.strictObject({ left: Id, right: Id })),
+  })
+  .refine(
+    (t) =>
+      t.pairs.length === t.left.length &&
+      t.left.every((l) => t.pairs.some((p) => p.left === l.id)) &&
+      t.pairs.every((p) => t.right.some((r) => r.id === p.right)) &&
+      new Set(t.pairs.map((p) => p.right)).size === t.pairs.length &&
+      t.right.length >= t.left.length,
+    { message: 'every left option needs exactly one right option, each right used once', path: ['pairs'] },
+  );
+
+/**
+ * Fill the gaps: `body` holds {{id}} for each blank; each blank offers a few
+ * words or numbers. A point per right blank. Also a «faded» worked example:
+ * a solution with its last step left blank.
+ */
+export const ClozeTask = z
+  .strictObject({
+    ...taskBaseShape,
+    format: z.literal('cloze'),
+    blanks: z
+      .array(z.strictObject({ id: Id, options: z.array(z.string().min(1).max(60)).min(2).max(4), answer: z.string().min(1) }))
+      .min(1)
+      .max(5),
+  })
+  .refine((t) => t.blanks.every((b) => b.options.includes(b.answer) && new Set(b.options).size === b.options.length), {
+    message: 'each blank answer must be one of its distinct options',
+    path: ['blanks'],
+  })
+  .refine((t) => t.blanks.every((b) => t.body.includes(`{{${b.id}}}`)) && new Set(t.blanks.map((b) => b.id)).size === t.blanks.length, {
+    message: 'every blank must appear once in the body as {{id}}',
+    path: ['body'],
+  });
+
 export const Task = z.discriminatedUnion('format', [
   McqTextTask,
   FindErrorTask,
@@ -224,6 +289,9 @@ export const Task = z.discriminatedUnion('format', [
   RiddleTask,
   ErrorHuntTask,
   InvestigationTask,
+  OrderTask,
+  MatchTask,
+  ClozeTask,
 ]);
 export type Task = z.infer<typeof Task>;
 export type ChoiceTask = Extract<Task, { format: 'mcq_text' | 'who_said_what' | 'riddle' }>;
@@ -231,7 +299,10 @@ export type FindErrorTaskT = Extract<Task, { format: 'find_error' | 'math_find_e
 export type NumericTaskT = Extract<Task, { format: 'numeric' }>;
 export type ErrorHuntTaskT = Extract<Task, { format: 'error_hunt' }>;
 export type InvestigationTaskT = Extract<Task, { format: 'investigation' }>;
-export type ClosedTask = ChoiceTask | FindErrorTaskT | NumericTaskT | ErrorHuntTaskT;
+export type OrderTaskT = Extract<Task, { format: 'order' }>;
+export type MatchTaskT = Extract<Task, { format: 'match' }>;
+export type ClozeTaskT = Extract<Task, { format: 'cloze' }>;
+export type ClosedTask = ChoiceTask | FindErrorTaskT | NumericTaskT | ErrorHuntTaskT | OrderTaskT | MatchTaskT | ClozeTaskT;
 export type OpenTask = Extract<Task, { format: 'zhumbak' | 'retelling' | 'investigation' }>;
 
 export function isClosedTask(task: Task): task is ClosedTask {
@@ -294,6 +365,12 @@ export const Answer = z.discriminatedUnion('type', [
     confidence,
   }),
   z.strictObject({ type: z.literal('verdict'), suspectId: Id, text: z.string().min(1).max(MAX_FREE_TEXT) }),
+  /** Order: the item ids as the student put them. */
+  z.strictObject({ type: z.literal('sequence'), ids: z.array(Id).min(1).max(10), confidence }),
+  /** Match: one right option per left one. */
+  z.strictObject({ type: z.literal('pairs'), pairs: z.array(z.strictObject({ left: Id, right: Id })).min(1).max(10), confidence }),
+  /** Cloze: the chosen word for each blank id. */
+  z.strictObject({ type: z.literal('fill'), values: z.record(Id, z.string().max(60)), confidence }),
 ]);
 export type Answer = z.infer<typeof Answer>;
 
@@ -309,6 +386,9 @@ export const ANSWER_TYPE_BY_FORMAT = {
   riddle: 'choice',
   error_hunt: 'error_set',
   investigation: 'verdict',
+  order: 'sequence',
+  match: 'pairs',
+  cloze: 'fill',
 } as const satisfies Record<TaskFormat, Answer['type']>;
 
 export const EntryStatus = z.enum(['pending', 'checked']);

@@ -78,6 +78,16 @@ export function guessOf(task: Task): number {
       return 0.02;
     case 'error_hunt':
       return 0.05;
+    case 'order':
+    case 'match': {
+      // Guessing a whole order or every pair at once: 1 / n!.
+      const n = task.format === 'order' ? task.items.length : task.pairs.length;
+      let f = 1;
+      for (let i = 2; i <= n; i++) f *= i;
+      return Math.max(0.02, 1 / f);
+    }
+    case 'cloze':
+      return Math.max(0.02, task.blanks.reduce((p, b) => p / b.options.length, 1));
     default:
       return 0.05;
   }
@@ -213,6 +223,14 @@ export function rightAnswerText(task: ClosedTask): string {
       return `${String(answer.value).replace('.', ',')}${task.format === 'numeric' && task.unit ? ` ${task.unit}` : ''}`;
     case 'error_set':
       return 'options' in task ? answer.locations.map((id) => task.options.find((o) => o.id === id)?.text ?? id).join(' / ') : '';
+    case 'sequence':
+      return task.format === 'order' ? answer.ids.map((id) => task.items.find((i) => i.id === id)?.text ?? id).join(' → ') : '';
+    case 'pairs':
+      return task.format === 'match'
+        ? answer.pairs.map((p) => `${task.left.find((l) => l.id === p.left)?.text ?? p.left} — ${task.right.find((r) => r.id === p.right)?.text ?? p.right}`).join('; ')
+        : '';
+    case 'fill':
+      return task.format === 'cloze' ? fillBlanks(task.body, answer.values) : '';
     default:
       return '';
   }
@@ -290,4 +308,9 @@ export function workedExample(task: Task, pool: readonly Task[], log: readonly A
   // Inside the easiest band, the one that comes last in the unseen-first order of reviews (pack
   // order is by id), so a solved example is not handed back as a task soon after.
   return [...candidates].sort((a, b) => rank(a) - rank(b) || band(a) - band(b) || (a.id < b.id ? 1 : -1))[0] ?? null;
+}
+
+/** The cloze text with its blanks filled (the student's words, or the right ones). */
+export function fillBlanks(body: string, values: Readonly<Record<string, string>>): string {
+  return body.replace(/\{\{([^}]+)\}\}/g, (_, id: string) => values[id] ?? '___');
 }

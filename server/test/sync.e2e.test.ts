@@ -8,6 +8,7 @@ import {
   createProfile,
   correctAnswerOf,
   isClosedTask,
+  maxScoreOf,
   applyAnswerToProfile,
   checkClosedAnswer,
   resolveFixedPack,
@@ -49,6 +50,13 @@ function wrongAnswer(task: Task): Answer {
       return { type: 'number', value: task.answer + 1 + task.tolerance * 2 };
     case 'error_hunt':
       return { type: 'error_set', locations: [] };
+    case 'order':
+      return { type: 'sequence', ids: [...task.answerOrder].reverse() };
+    case 'match':
+      // Every left card on the same right card: a card used twice earns nothing.
+      return { type: 'pairs', pairs: task.left.map((l) => ({ left: l.id, right: task.right[0]!.id })) };
+    case 'cloze':
+      return { type: 'fill', values: Object.fromEntries(task.blanks.map((b) => [b.id, b.options.find((o) => o !== b.answer)!])) };
     default:
       return correctAnswer(task);
   }
@@ -105,7 +113,9 @@ describe('pack -> offline answers -> log -> /sync -> profile -> new pack', () =>
       const r = await answerOffline(device, pack, task.id, answer, { now: at });
       scores.push(r.packScore);
     }
-    expect(scores.at(-1)).toEqual({ score: 3, maxScore: 5 });
+    // Three right, two wrong; tasks scored by parts (order, match, cloze, error hunt) bring their own maximum.
+    const right = pack.tasks.slice(0, 3).reduce((sum, t) => sum + (isClosedTask(t) ? maxScoreOf(t) : 0), 0);
+    expect(scores.at(-1)).toEqual({ score: right, maxScore: pack.tasks.reduce((sum, t) => sum + (isClosedTask(t) ? maxScoreOf(t) : 0), 0) });
 
     const request = await buildSyncRequest(device, STUDENT);
     expect(request.log).toHaveLength(5);

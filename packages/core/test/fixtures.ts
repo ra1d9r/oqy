@@ -90,6 +90,45 @@ export const validTasks: Record<Task['format'], Task> = {
     culprit: 'a',
     rubric: { criteria: ['Назван виновный', 'Названо противоречие'] },
   },
+  order: {
+    ...base,
+    id: 't-ord',
+    format: 'order',
+    items: [
+      { id: 'i1', text: 'Сложить числа.' },
+      { id: 'i2', text: 'Разделить сумму на их количество.' },
+      { id: 'i3', text: 'Записать ответ.' },
+      { id: 'i4', text: 'Проверить, что ответ между наименьшим и наибольшим.' },
+    ],
+    answerOrder: ['i1', 'i2', 'i3', 'i4'],
+  },
+  match: {
+    ...base,
+    id: 't-mat',
+    format: 'match',
+    left: [
+      { id: 'l1', text: 'В Астане 1 млн жителей.' },
+      { id: 'l2', text: 'Астана — самый красивый город.' },
+    ],
+    right: [
+      { id: 'fact', text: 'Факт' },
+      { id: 'opinion', text: 'Мнение' },
+    ],
+    pairs: [
+      { left: 'l1', right: 'fact' },
+      { left: 'l2', right: 'opinion' },
+    ],
+  },
+  cloze: {
+    ...base,
+    id: 't-clz',
+    format: 'cloze',
+    body: 'Цена 2000 ₸, скидка 10 %. Скидка — {{b1}} ₸, новая цена — {{b2}} ₸.',
+    blanks: [
+      { id: 'b1', options: ['20', '200', '2000'], answer: '200' },
+      { id: 'b2', options: ['1800', '1990', '2200'], answer: '1800' },
+    ],
+  },
 };
 
 export function makeTask(overrides: Partial<Task> & { id: string }): Task {
