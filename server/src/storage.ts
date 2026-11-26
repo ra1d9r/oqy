@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { z } from 'zod';
-import { AnswerLogEntry, Pack, Profile, Review } from '@orleu/core';
+import { AnswerLogEntry, DailyPlan, Pack, Profile, Review } from '@orleu/core';
 
 /**
  * A log entry the server has already handled. Stored under the entry UUID:
@@ -16,8 +16,14 @@ export const ProcessedEntry = z.strictObject({
   /** Review state for open tasks; null for closed ones. */
   review: Review.nullable(),
   processedAt: z.string(),
+  /** When the daily-plan analysis took this entry into account; each entry is analysed once. */
+  analyzedAt: z.string().optional(),
 });
 export type ProcessedEntry = z.infer<typeof ProcessedEntry>;
+
+/** Today's plan of a student and the key of the analysis that made it: day, language and the entry ids analysed. */
+export const StoredPlan = z.strictObject({ plan: DailyPlan, key: z.string() });
+export type StoredPlan = z.infer<typeof StoredPlan>;
 
 export interface SyncCommit {
   profile: Profile;
@@ -45,6 +51,11 @@ export interface Storage {
   getRecent(studentId: string, limit: number): Promise<ProcessedEntry[]>;
   /** Saves the commit. Entries are keyed by UUID, so re-saving an entry updates its review. */
   commitSync(commit: SyncCommit): Promise<void>;
+  /** Every processed answer of this student, oldest first (the daily plan replays them). */
+  getLog(studentId: string): Promise<ProcessedEntry[]>;
+  getPlan(studentId: string): Promise<StoredPlan | null>;
+  /** Saves the plan and marks these entries analysed, together. */
+  savePlan(studentId: string, stored: StoredPlan, analyzedEntryIds: readonly string[], at: Date): Promise<void>;
 }
 
 export const Snapshot = z.strictObject({
@@ -52,17 +63,19 @@ export const Snapshot = z.strictObject({
   packs: z.record(z.string(), Pack),
   latestPack: z.record(z.string(), z.string()),
   processed: z.record(z.string(), ProcessedEntry),
+  /** Added with the daily plan; a snapshot saved before it has none. */
+  plans: z.record(z.string(), StoredPlan).default({}),
 });
 export type Snapshot = z.infer<typeof Snapshot>;
 
-export const emptySnapshot = (): Snapshot => ({ profiles: {}, packs: {}, latestPack: {}, processed: {} });
+export const emptySnapshot = (): Snapshot => ({ profiles: {}, packs: {}, latestPack: {}, processed: {}, plans: {} });
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 export class MemoryStorage implements Storage {
   protected data: Snapshot;
 
   constructor(initial: Snapshot = emptySnapshot()) {
-    this.data = clone(initial);
+    this.data = { ...clone(initial), plans: clone(initial.plans ?? {}) };
   }
 
   /** Called after every write; the file adapter overrides it. */
@@ -122,6 +135,27 @@ export class MemoryStorage implements Storage {
       .sort((a, b) => Date.parse(b.entry.answeredAt) - Date.parse(a.entry.answeredAt))
       .slice(0, limit)
       .map(clone);
+  }
+
+  async getLog(studentId: string) {
+    return Object.values(this.data.processed)
+      .filter((p) => p.studentId === studentId)
+      .sort((a, b) => Date.parse(a.entry.answeredAt) - Date.parse(b.entry.answeredAt))
+      .map(clone);
+  }
+
+  async getPlan(studentId: string) {
+    const p = this.data.plans[studentId];
+    return p ? clone(p) : null;
+  }
+
+  async savePlan(studentId: string, stored: StoredPlan, analyzedEntryIds: readonly string[], at: Date) {
+    this.data.plans[studentId] = clone(stored);
+    for (const id of analyzedEntryIds) {
+      const p = this.data.processed[id];
+      if (p && p.studentId === studentId && !p.analyzedAt) p.analyzedAt = at.toISOString();
+    }
+    this.persist();
   }
 
   async commitSync({ profile, entries, pack }: SyncCommit) {

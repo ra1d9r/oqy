@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AchievementId, Answer, AnswerLogEntry, Lang, OfflineAnswerResult, Pack, Profile, Review, Task } from '@orleu/core';
+import type { AchievementId, Answer, AnswerLogEntry, DailyPlan, Lang, OfflineAnswerResult, Pack, Profile, Review, Task } from '@orleu/core';
 import { syncNow, type SyncOutcome } from '../api/sync';
 import { SKILLS } from '../content/bundled';
 import { translate, type MessageKey, type Params } from '../i18n';
@@ -25,6 +25,8 @@ interface Snapshot {
   synced: ReadonlySet<string>;
   reviews: readonly Review[];
   lastSyncAt: string | null;
+  /** The server's plan of the day as last received; screens use todayPlan(), which falls back to the device's own. */
+  plan: DailyPlan | null;
 }
 
 interface AppState extends Snapshot {
@@ -53,7 +55,7 @@ export interface AppNotice {
   event: SyncEvent | { kind: 'achievement'; id: AchievementId };
 }
 
-const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null };
+const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null, plan: null };
 const Context = createContext<AppState | null>(null);
 
 export function AppStateProvider({ store, children }: { store: AppStore; children: ReactNode }) {
@@ -71,7 +73,7 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
   const reloadSeq = useRef(0);
   const reload = useCallback(async () => {
     const seq = ++reloadSeq.current;
-    const [user, profile, pack, log, synced, reviews, lastSyncAt] = await Promise.all([
+    const [user, profile, pack, log, synced, reviews, lastSyncAt, plan] = await Promise.all([
       store.loadUser(),
       store.loadProfile(),
       store.loadPack(),
@@ -79,8 +81,9 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
       store.loadSyncedIds(),
       store.loadReviews(),
       store.loadLastSyncAt(),
+      store.loadPlan(),
     ]);
-    if (seq === reloadSeq.current) setSnapshot({ user, profile, pack, log, synced, reviews, lastSyncAt });
+    if (seq === reloadSeq.current) setSnapshot({ user, profile, pack, log, synced, reviews, lastSyncAt, plan });
   }, [store]);
 
   useEffect(() => {

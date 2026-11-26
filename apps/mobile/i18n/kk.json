@@ -330,6 +330,8 @@
   "v2.practice.review": "Қайталау",
   "v2.practice.reviewDue": "Қайталау уақыты",
   "v2.practice.reviewOverdue": "{n} күн кешікті",
+  "v2.practice.topic": "Тақырыпты жаттықтыру",
+  "v2.practice.topicMeta": "Осы тақырыпты күшейтеміз",
   "v2.practice.zhTitleMath": "Жұмбақтар мен шешімдегі қателер",
   "v2.practice.zhMath": "Есеп-жұмбақтар және біреудің шешіміндегі қатені іздеу",
   "v2.practice.testsMath": "Тақырыптар бойынша есептер: пайыз, теңдеу, график, ықтималдық",

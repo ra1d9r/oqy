@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { router, type Href } from 'expo-router';
 import { View } from 'react-native';
-import { localDay, type ModuleName } from '@orleu/core';
-import { SKILLS } from '../../src/content/bundled';
+import { zhumbakLevel, type ModuleName, type PlanItem } from '@orleu/core';
+import { SKILLS, taskById } from '../../src/content/bundled';
 import { skillTitle, type MessageKey } from '../../src/i18n';
-import { zhumbaktar } from '../../src/logic/library';
-import { reviewSource, routeView } from '../../src/logic/routes';
+import { planItemHref, todayPlan, type TodayPlan } from '../../src/logic/plan';
+import { routeView } from '../../src/logic/routes';
 import { remainingTasks } from '../../src/logic/session';
-import { studentReview, todayProgress } from '../../src/logic/stats';
+import { studentReview } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
 import { Icon } from '../../src/ui/Icon';
@@ -31,12 +31,12 @@ interface TodayItem {
  * subject, where the student first picks the format: жұмбақтар or tests.
  */
 export default function Practice() {
-  const { user, pack, log, synced, reviews, t, lang } = useApp();
+  const { user, pack, log, synced, reviews, plan, t, lang } = useApp();
   const [section, setSection] = useState<Section>('today');
   const left = pack ? remainingTasks(pack, log, synced).length : 0;
-  const today = user ? todayItems(user.studentId, lang, pack ? left : 0, log, reviews, t, studentReview(log, reviews, pack)) : [];
-  // The same «N из 4» as on Home; the list below is what to do next, not the count.
-  const progress = todayProgress(log);
+  // The same «N из 4» as on Home: the items of the plan done today.
+  const progress = todayPlan(log, reviews, plan, lang);
+  const today = user ? todayItems(lang, pack ? left : 0, log, progress, studentReview(log, reviews, pack), t) : [];
 
   return (
     <Screen padTop={space.md}>
@@ -61,10 +61,10 @@ export default function Practice() {
             <Txt v="d3" header>
               {t('v2.practice.todayTitle')}
             </Txt>
-            <Txt v="caption">{t('v2.practice.doneOf', { n: progress.done, total: progress.goal })}</Txt>
+            <Txt v="caption">{t('v2.practice.doneOf', { n: progress.done, total: progress.total })}</Txt>
           </Row>
           <Txt v="small" style={{ marginTop: 4 }}>
-            {t('v2.practice.todayBody')}
+            {progress.plan.rationale ?? t('v2.practice.todayBody')}
           </Txt>
           <Gap size={space.md} />
           {today.map((x) => (
@@ -78,73 +78,73 @@ export default function Practice() {
   );
 }
 
-/** Today: the lesson of the day, topics due for review, the current step of each route, one new zhumbak. */
+/**
+ * Today: the four items of the plan (the server's AI plan for today, or the
+ * device's own), then the lesson of the day as an extra.
+ */
 function todayItems(
-  studentId: string,
   lang: 'ru' | 'kk',
   left: number,
   log: Parameters<typeof routeView>[2],
-  reviews: Parameters<typeof zhumbaktar>[4],
-  t: (k: MessageKey, p?: Record<string, string | number>) => string,
+  today: TodayPlan,
   spaced: ReturnType<typeof studentReview>,
+  t: (k: MessageKey, p?: Record<string, string | number>) => string,
 ): TodayItem[] {
-  const items: TodayItem[] = [
-    {
-      key: 'lesson',
-      subject: 'reading',
-      format: t('v2.practice.lesson'),
-      title: left > 0 ? t('v2.practice.lessonTitle') : t('v2.home.allDone'),
-      meta: left > 0 ? t('v2.home.left', { count: left }) : t('v2.home.allDoneBody'),
-      href: '/session',
-      done: left === 0,
-    },
-  ];
-  // Spaced review (SM-2): due topics that still have tasks to ask today, the most overdue first.
-  const day = localDay(new Date());
-  for (const topic of spaced.due) {
-    if (items.filter((i) => i.key.startsWith('review-')).length >= MAX_REVIEWS) break;
-    if (!reviewSource(studentId, lang, topic.skillId, log, day)) continue;
-    const skill = SKILLS.find((s) => s.id === topic.skillId);
-    items.push({
-      key: `review-${topic.skillId}`,
-      subject: topic.module,
-      format: t('v2.practice.review'),
-      title: skillTitle(lang, topic.skillId, skill?.title ?? topic.skillId),
-      meta: topic.overdueDays > 0 ? t('v2.practice.reviewOverdue', { n: topic.overdueDays }) : t('v2.practice.reviewDue'),
-      href: { pathname: '/session', params: { mode: 'review', skill: topic.skillId } },
-      done: false,
-    });
-  }
-  for (const module of ['reading', 'math'] as const) {
-    const { current } = routeView(module, lang, log);
-    if (!current) continue;
-    items.push({
-      key: `step-${module}`,
-      subject: module,
-      format: t('v2.paths.stepN', { n: current.index + 1 }),
-      title: current.step.title,
-      meta: t('v2.practice.stepMeta', { n: current.answered, total: current.total }),
-      href: { pathname: '/session', params: { mode: 'step', route: module, step: current.step.id } },
-      done: false,
-    });
-  }
-  const zh = [...zhumbaktar(studentId, lang, 'reading', log, reviews), ...zhumbaktar(studentId, lang, 'math', log, reviews)].find((i) => i.status === 'new');
-  if (zh) {
-    items.push({
-      key: 'zh',
-      subject: zh.task.module,
-      format: t(zh.type === 'case' ? 'v2.zh.investigation' : zh.type === 'riddle' ? 'v2.zh.riddle' : 'v2.zh.hunt'),
-      title: zh.task.format === 'investigation' ? zh.task.title : zh.task.question.split(/[.?]/)[0] ?? '',
-      meta: t(`v2.zh.level.${zh.level}` as MessageKey),
-      href: zh.href,
-      done: false,
-    });
-  }
+  const items = today.items.map(({ item, done }) => planTile(item, done, lang, log, spaced, t));
+  items.push({
+    key: 'lesson',
+    subject: 'reading',
+    format: t('v2.practice.lesson'),
+    title: left > 0 ? t('v2.practice.lessonTitle') : t('v2.home.allDone'),
+    meta: left > 0 ? t('v2.home.left', { count: left }) : t('v2.home.allDoneBody'),
+    href: '/session',
+    done: left === 0,
+  });
   return items;
 }
 
-/** Review cards in «Сегодня»; the rest wait for the next day or the plan (stage 4). */
-const MAX_REVIEWS = 2;
+function planTile(
+  item: PlanItem,
+  done: boolean,
+  lang: 'ru' | 'kk',
+  log: Parameters<typeof routeView>[2],
+  spaced: ReturnType<typeof studentReview>,
+  t: (k: MessageKey, p?: Record<string, string | number>) => string,
+): TodayItem {
+  const base = { key: item.id, subject: item.module, href: planItemHref(item) as Href, done };
+  switch (item.kind) {
+    case 'review':
+    case 'topic': {
+      const id = item.skillId ?? '';
+      const overdue = spaced.topics.find((x) => x.skillId === id)?.overdueDays ?? 0;
+      return {
+        ...base,
+        format: t(item.kind === 'review' ? 'v2.practice.review' : 'v2.practice.topic'),
+        title: skillTitle(lang, id, SKILLS.find((s) => s.id === id)?.title ?? id),
+        meta: item.kind === 'topic' ? t('v2.practice.topicMeta') : overdue > 0 ? t('v2.practice.reviewOverdue', { n: overdue }) : t('v2.practice.reviewDue'),
+      };
+    }
+    case 'step': {
+      const state = routeView(item.module, lang, log).states.find((s) => s.step.id === item.stepId);
+      return {
+        ...base,
+        format: t('v2.paths.stepN', { n: (state?.index ?? 0) + 1 }),
+        title: state?.step.title ?? '',
+        meta: t('v2.practice.stepMeta', { n: state?.answered ?? 0, total: state?.total ?? 0 }),
+      };
+    }
+    case 'zhumbak': {
+      const task = taskById(item.taskId ?? '');
+      const format = task?.format;
+      return {
+        ...base,
+        format: t(format === 'riddle' ? 'v2.zh.riddle' : format === 'error_hunt' || format === 'math_find_error' ? 'v2.zh.hunt' : 'v2.zh.investigation'),
+        title: !task ? '' : task.format === 'investigation' ? task.title : (task.question.split(/[.?]/)[0] ?? ''),
+        meta: task ? t(`v2.zh.level.${zhumbakLevel(task.difficulty)}` as MessageKey) : '',
+      };
+    }
+  }
+}
 
 const SUBJECT_TINT: Record<ModuleName, Tint> = { reading: 'sun', math: 'sky' };
 

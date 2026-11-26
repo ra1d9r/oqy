@@ -11,3 +11,4 @@ export * from './stats';
 export * from './routes';
 export * from './knowledge';
 export * from './spaced';
+export * from './plan';

@@ -39,7 +39,8 @@ async function setup(ai: SyncAiDeps | undefined, packTasks: Task[] = [ZHUMBAK]) 
     skills,
     now: () => SYNC_AT,
     // These tests are about grading; the AI pack choice has its own tests (sync.choice.test.ts).
-    ai: ai && { choosePack: false, ...ai, onFailed: (_id, reason) => failed.push(reason) },
+    // Grading only: the pack choice and the daily plan have their own tests.
+    ai: ai && { choosePack: false, planDay: false, ...ai, onFailed: (_id, reason) => failed.push(reason) },
   });
   const profile = createProfile(
     STUDENT,
@@ -198,7 +199,7 @@ describe('/sync grades open answers with the AI', () => {
 
     // A request with an empty log (for example, a reinstalled app) still triggers the retry.
     const res = await (async () => {
-      const app = createApp({ storage, pool: all, skills, now: () => SYNC_AT, ai: { client, choosePack: false } });
+      const app = createApp({ storage, pool: all, skills, now: () => SYNC_AT, ai: { client, choosePack: false, planDay: false } });
       const r = await app.request('/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

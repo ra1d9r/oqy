@@ -4,7 +4,8 @@ import { answersByDay, localDay } from '@orleu/core';
 import { zhumbaktar } from '../../src/logic/library';
 import { routeView } from '../../src/logic/routes';
 import { unsyncedCount } from '../../src/logic/session';
-import { studentStats, todayProgress } from '../../src/logic/stats';
+import { todayPlan } from '../../src/logic/plan';
+import { studentStats } from '../../src/logic/stats';
 import type { MessageKey } from '../../src/i18n';
 import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
@@ -16,12 +17,13 @@ const WEEK = 7;
 
 /** Home: the day at a glance. Every tile leads to its own place. */
 export default function Home() {
-  const { user, pack, log, synced, reviews, connection, syncing, t, lang } = useApp();
+  const { user, pack, log, synced, reviews, plan, connection, syncing, t, lang } = useApp();
   const now = new Date();
   const today = localDay(now);
   const byDay = answersByDay(log, today);
   const { streak } = studentStats(log, reviews, pack, now);
-  const { done: doneToday, goal: DAILY_GOAL } = todayProgress(log, now);
+  // The plan of the day: the server's (AI) plan for today, or the device's own offline.
+  const { done: doneToday, total: DAILY_GOAL } = todayPlan(log, reviews, plan, lang, now);
   const unsent = unsyncedCount(log, synced);
   const routes = (['reading', 'math'] as const).map((module) => ({ module, view: routeView(module, lang, log) }));
   const cases = user ? zhumbaktar(user.studentId, lang, 'reading', log, reviews).filter((i) => i.type === 'case') : [];
@@ -85,7 +87,7 @@ export default function Home() {
             {t('v2.home.todayDone')}
           </Txt>
           <View style={{ marginTop: space.md }}>
-            <ProgressBar value={(doneToday / DAILY_GOAL) * 100} color={colors.blue} track="rgba(29,27,58,0.12)" />
+            <ProgressBar value={DAILY_GOAL ? (doneToday / DAILY_GOAL) * 100 : 0} color={colors.blue} track="rgba(29,27,58,0.12)" />
           </View>
           <Row gap={2} style={{ marginTop: space.sm }}>
             <Txt v="label" style={{ fontSize: 13 }}>

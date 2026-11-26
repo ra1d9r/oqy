@@ -412,8 +412,56 @@ export const SyncRequest = z.strictObject({
   currentPackId: Id.optional(),
   /** Language the student learns in. Optional, so older clients stay valid: Russian without it. */
   lang: Lang.optional(),
+  /**
+   * Minutes to add to UTC for the device's local time (UTC+5 → 300), so the
+   * daily plan and review dates follow the student's midnight. Optional:
+   * without it the server uses Kazakhstan time.
+   */
+  tzOffsetMinutes: z.number().int().min(-840).max(840).optional(),
 });
 export type SyncRequest = z.infer<typeof SyncRequest>;
+
+// ---------------------------------------------------------------------------
+// Daily plan
+// ---------------------------------------------------------------------------
+
+/**
+ * One item of the day: a review of a due topic, practice of a weak topic
+ * (both answered in that day's review pack), the current step of a route,
+ * or one zhumbak of the library.
+ */
+export const PlanItemKind = z.enum(['review', 'topic', 'step', 'zhumbak']);
+export type PlanItemKind = z.infer<typeof PlanItemKind>;
+
+export const PlanItem = z.strictObject({
+  /** Candidate id: review:<skill>, topic:<skill>, step:<route>:<step>, zhumbak:<task>. */
+  id: Id,
+  kind: PlanItemKind,
+  module: ModuleName,
+  skillId: Id.optional(),
+  routeId: Id.optional(),
+  stepId: Id.optional(),
+  taskId: Id.optional(),
+});
+export type PlanItem = z.infer<typeof PlanItem>;
+
+export const DailyPlan = z.strictObject({
+  /** Local day of the student (days since 1970-01-01). */
+  day: z.number().int().nonnegative(),
+  lang: Lang,
+  items: z.array(PlanItem).max(4),
+  selectedBy: z.enum(['ai', 'code']),
+  /** A short note for the student from the AI; code drops it if it shows numbers or levels. */
+  rationale: z.string().min(1).max(300).optional(),
+});
+export type DailyPlan = z.infer<typeof DailyPlan>;
+
+/** The AI's choice of the day: candidate ids code offered, plus a note. Code checks every id. */
+export const AiPlanChoice = z.strictObject({
+  itemIds: z.array(Id).max(20),
+  rationale: z.string().min(1).max(300),
+});
+export type AiPlanChoice = z.infer<typeof AiPlanChoice>;
 
 /** Review of an open answer. `grade` stays null until the AI has checked it. */
 export const Review = z.strictObject({
@@ -428,5 +476,7 @@ export const SyncResponse = z.strictObject({
   profile: Profile,
   reviews: z.array(Review),
   pack: Pack,
+  /** Today's plan; optional, so a response without it stays valid. */
+  plan: DailyPlan.optional(),
 });
 export type SyncResponse = z.infer<typeof SyncResponse>;

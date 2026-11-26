@@ -169,7 +169,7 @@ describe('syncNow sends only what is needed', () => {
         skills: content.skills,
         fixedPacks: content.fixedPacks,
         now: () => new Date('2026-11-25T12:00:00.000Z'),
-        ...(ai ? { ai: { client: ai, choosePack: false } } : {}),
+        ...(ai ? { ai: { client: ai, choosePack: false, planDay: false } } : {}),
       });
     }
     const requests: SyncRequest[] = [];

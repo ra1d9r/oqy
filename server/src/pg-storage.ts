@@ -62,6 +62,11 @@ export class PgSnapshotStorage extends MemoryStorage {
     this.chain.catch((err: unknown) => console.error('Postgres write failed:', err));
   }
 
+  override async savePlan(...args: Parameters<MemoryStorage['savePlan']>): Promise<void> {
+    await super.savePlan(...args);
+    await this.flush();
+  }
+
   /** A sync answers only after its result is stored, so a restart cannot lose an acknowledged answer. */
   override async commitSync(commit: SyncCommit): Promise<void> {
     await super.commitSync(commit);
