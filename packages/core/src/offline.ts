@@ -194,9 +194,9 @@ export function nextTaskInPack(
   pack: Pack,
   log: readonly AnswerLogEntry[],
   synced?: ReadonlySet<string>,
-  opts: { now?: Date; skip?: ReadonlySet<string> } = {},
+  opts: { now?: Date; skip?: ReadonlySet<string>; bkt?: ReadonlyMap<string, number> } = {},
 ): Task | undefined {
   const left = remainingInPack(pack, log, synced).filter((t) => !opts.skip?.has(t.id));
   if (!profile || left.length === 0) return left[0];
-  return selectNextTasks(profile, left, 1, { now: opts.now ?? new Date() })[0] ?? left[0];
+  return selectNextTasks(profile, left, 1, { now: opts.now ?? new Date(), ...(opts.bkt ? { bkt: opts.bkt } : {}) })[0] ?? left[0];
 }

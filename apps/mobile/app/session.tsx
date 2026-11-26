@@ -10,7 +10,7 @@ import { Box, Button, Gap, IconButton, Loading, Notice, ProgressBar, Screen, Seg
 import { goHome } from '../src/ui/nav';
 import { ExampleView, ResultView, TaskView, WhyBox, type ShownResult } from '../src/ui/TaskView';
 import { BUNDLED_TASKS } from '../src/content/bundled';
-import { studentKnowledge } from '../src/logic/stats';
+import { studentBkt, studentKnowledge } from '../src/logic/stats';
 
 type Mode = 'lesson' | 'diagnostic' | 'practice' | 'step' | 'zh' | 'drill' | 'review' | 'course';
 const MODES: readonly Mode[] = ['diagnostic', 'practice', 'step', 'zh', 'drill', 'review', 'course'];
@@ -58,6 +58,8 @@ export default function Session() {
   // Topics whose worked example was read in this session.
   const [examplesSeen, setExamplesSeen] = useState<string[]>([]);
   const knowledge = useMemo(() => studentKnowledge(log, reviews, pack), [log, reviews, pack]);
+  // BKT per topic: the lesson trains unsure topics first and asks «почему?» more often there (methods M3).
+  const bktMap = useMemo(() => new Map(studentBkt(log, reviews, pack).map((b) => [b.skillId, b.pKnown])), [log, reviews, pack]);
 
   // Fixed modes: the queue is decided once, when storage is read.
   useEffect(() => {
@@ -80,10 +82,10 @@ export default function Session() {
     if (!ready || mode !== 'lesson' || current || lessonOver || !pack) return;
     const length = lessonLength ?? remainingTasks(pack, log, synced).length;
     if (lessonLength === null) setLessonLength(length);
-    const next = done.length < length ? nextTaskInPack(profile, pack, log, synced, { skip: new Set(done) }) : undefined;
+    const next = done.length < length ? nextTaskInPack(profile, pack, log, synced, { skip: new Set(done), bkt: bktMap }) : undefined;
     if (next) setCurrent({ task: next, pack });
     else setLessonOver(true);
-  }, [ready, mode, current, lessonOver, lessonLength, pack, profile, log, synced, done]);
+  }, [ready, mode, current, lessonOver, lessonLength, pack, profile, log, synced, done, bktMap]);
 
   // The counter: the fixed length, or fewer if the pack runs out first.
   const lessonTotal = useMemo(() => {
@@ -125,7 +127,7 @@ export default function Session() {
       }
       const outcome = mode === 'course' && courseBlock ? await answerCourse(courseBlock, task, answer) : await submit(taskPack, task, answer);
       // Now and then, after a right closed answer: «почему?» (not in the level check; in the course it goes into the course file).
-      if (mode !== 'diagnostic' && outcome.result?.correct && shouldAskWhy(outcome.entry.id, task, true)) setWhy({ entry: outcome.entry, status: 'ask' });
+      if (mode !== 'diagnostic' && outcome.result?.correct && shouldAskWhy(outcome.entry.id, task, true, bktMap.get(task.skillIds[0] ?? ''))) setWhy({ entry: outcome.entry, status: 'ask' });
       const running = outcome.result ? { score: sessionScore.score + outcome.result.score, max: sessionScore.max + outcome.result.maxScore } : sessionScore;
       setSessionScore(running);
       if (mode === 'lesson') setDone((d) => [...d, task.id]);
