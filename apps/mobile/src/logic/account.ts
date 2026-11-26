@@ -1,5 +1,5 @@
-import { AuthResponse, RestoreResponse, type AuthError } from '@orleu/core';
-import { callApi, parseJson, type ApiOptions, type ApiReply } from '../api/http';
+import { AuthResponse, RestoreResponse, type AccountSettings, type AuthError } from '@orleu/core';
+import { callApi, parseJson, studentCall, type ApiOptions, type ApiReply } from '../api/http';
 import type { AppStore, StudentUser } from '../storage/appStore';
 import type { CourseFileStore } from '../storage/courseFile';
 
@@ -26,7 +26,7 @@ export async function signUp(store: AppStore, input: { email: string; password: 
   if (!user) return { status: 'error', error: 'other' };
   const reply = await callApi(
     '/auth/register',
-    { method: 'POST', body: { email: input.email, password: input.password, studentId: user.studentId, settings: { name: input.name, grade: user.grade, lang: user.lang } } },
+    { method: 'POST', body: { email: input.email, password: input.password, studentId: user.studentId, settings: settingsOf({ ...user, name: input.name }) } },
     opts,
   );
   if (reply.kind === 'offline') return { status: 'offline' };
@@ -73,7 +73,9 @@ export async function signIn(store: AppStore, input: { email: string; password: 
     createdAt: account.createdAt,
     // Somebody with answers has been through the level check (or skipped it) already.
     diagnostic: data.data.log.length + keep.length > 0 ? 'done' : 'skipped',
-    ...(local?.avatar ? { avatar: local.avatar } : {}),
+    // The account's look wins; a device without one keeps its own.
+    ...(account.settings.avatar ?? local?.avatar ? { avatar: account.settings.avatar ?? local?.avatar } : {}),
+    ...(account.settings.look ?? local?.look ? { look: account.settings.look ?? local?.look } : {}),
   };
   await store.adoptAccount({ user, account: { email: account.email, tokens, expired: false }, log: data.data.log, reviews: data.data.reviews, keep });
   return { status: 'ok', merged: auth.data.merged ?? 0 };
@@ -89,4 +91,25 @@ export async function signOut(store: AppStore, files: CourseFileStore, opts: Api
   if (account && !account.expired) await callApi('/auth/logout', { method: 'POST', body: { refreshToken: account.tokens.refreshToken } }, opts);
   await store.clearAll();
   await files.clear();
+}
+
+/** What the account remembers of the student. */
+export function settingsOf(user: Pick<StudentUser, 'name' | 'grade' | 'lang' | 'avatar' | 'look'>): AccountSettings {
+  return { name: user.name, grade: user.grade, lang: user.lang, ...(user.avatar ? { avatar: user.avatar } : {}), ...(user.look ? { look: user.look } : {}) };
+}
+
+/**
+ * Sends settings changed on this device (name, grade, language, avatar,
+ * flame) to the account; the latest change wins. Offline the mark stays and
+ * the next sync tries again. A guest has nothing to send.
+ */
+export async function pushSettings(store: AppStore, opts: ApiOptions = {}): Promise<'sent' | 'none' | 'later'> {
+  if (!(await store.loadSettingsDirty())) return 'none';
+  const account = await store.loadAccount();
+  const user = await store.loadUser();
+  if (!account || account.expired || !user) return 'later';
+  const reply = await studentCall(store, '/account/settings', settingsOf(user), opts);
+  if (reply.kind !== 'reply' || reply.status !== 200) return 'later';
+  await store.setSettingsDirty(false);
+  return 'sent';
 }

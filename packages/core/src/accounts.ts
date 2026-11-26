@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { answerMatchesTask, checkClosedAnswer } from './check';
 import { AnswerLogEntry, Id, IsoDateTime, Lang, Review, isClosedTask, type Profile, type Task } from './contracts';
+import { AvatarStyle, Look } from './customize';
 import { applyAnswerToProfile, createProfile } from './profile';
 
 // ---------------------------------------------------------------------------
@@ -20,6 +21,9 @@ export const AccountSettings = z.strictObject({
   name: z.string().trim().min(1).max(60).nullable(),
   grade: z.union([z.literal(7), z.literal(8), z.literal(9)]),
   lang: Lang,
+  /** Stage 8: the avatar and the flame, so they look the same on every device. */
+  avatar: AvatarStyle.optional(),
+  look: Look.optional(),
 });
 export type AccountSettings = z.infer<typeof AccountSettings>;
 

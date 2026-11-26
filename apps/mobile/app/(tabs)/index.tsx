@@ -1,14 +1,15 @@
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { answersByDay, localDay } from '@orleu/core';
+import { answersByDay, flamePhase, localDay, resolveLook } from '@orleu/core';
 import { zhumbaktar } from '../../src/logic/library';
 import { routeView } from '../../src/logic/routes';
 import { unsyncedCount } from '../../src/logic/session';
 import { todayPlan } from '../../src/logic/plan';
-import { studentStats } from '../../src/logic/stats';
+import { lookProgress, studentStats } from '../../src/logic/stats';
 import type { MessageKey } from '../../src/i18n';
 import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
+import { Flame } from '../../src/ui/Flame';
 import { Icon } from '../../src/ui/Icon';
 import { Box, Button, Gap, ProgressBar, Row, Screen, Tile, Txt, TypeTag, colors, space } from '../../src/ui/kit';
 import { fonts } from '../../src/ui/theme';
@@ -21,7 +22,9 @@ export default function Home() {
   const now = new Date();
   const today = localDay(now);
   const byDay = answersByDay(log, today);
-  const { streak } = studentStats(log, reviews, pack, now);
+  const stats = studentStats(log, reviews, pack, now);
+  const { streak } = stats;
+  const look = resolveLook(user?.look, lookProgress(stats));
   // The plan of the day: the server's (AI) plan for today, or the device's own offline.
   const { done: doneToday, total: DAILY_GOAL } = todayPlan(log, reviews, plan, lang, now);
   const unsent = unsyncedCount(log, synced);
@@ -63,10 +66,10 @@ export default function Home() {
       <Gap size={space.lg} />
 
       <Row gap={space.md} style={{ alignItems: 'stretch' }}>
-        <Box tint="sun" style={{ flex: 1, padding: 14 }}>
+        <Box tint="sun" style={{ flex: 1, padding: 14, backgroundColor: look.tile.color }}>
           <Txt v="kicker">{t('v2.home.streak')}</Txt>
           <Row gap={6} style={{ marginTop: space.sm }}>
-            <FigmaSvg name="flame" width={32} />
+            <Flame color={look.color} shape={look.shape} phase={flamePhase(streak.current)} width={30} />
             <Txt v="num" style={{ fontSize: 40, lineHeight: 44 }}>
               {streak.current}
             </Txt>

@@ -7,7 +7,7 @@ import { MemoryKeyValueStore } from '../storage/kv';
 import { SKILLS } from '../content/bundled';
 import { translate, type MessageKey, type Params } from '../i18n';
 import { uuidv4 } from '../ids';
-import { signIn as signInAccount, signOut as signOutAccount, signUp as signUpAccount, type AccountOutcome } from '../logic/account';
+import { pushSettings, signIn as signInAccount, signOut as signOutAccount, signUp as signUpAccount, type AccountOutcome } from '../logic/account';
 import { awaitingAiCount, pendingWork, registerStudent, submitAnswer, switchLanguage, unsyncedCount } from '../logic/session';
 import { studentStats } from '../logic/stats';
 import type { AppStore, StoredAccount, StudentUser } from '../storage/appStore';
@@ -44,7 +44,7 @@ interface AppState extends Snapshot {
   syncing: boolean;
   lastSync: SyncOutcome['status'] | null;
   register: (input: Pick<StudentUser, 'name' | 'grade' | 'lang'>) => Promise<void>;
-  updateUser: (patch: Partial<Pick<StudentUser, 'lang' | 'diagnostic' | 'name' | 'grade' | 'avatar'>>) => Promise<void>;
+  updateUser: (patch: Partial<Pick<StudentUser, 'lang' | 'diagnostic' | 'name' | 'grade' | 'avatar' | 'look'>>) => Promise<void>;
   submit: (pack: Pack, task: Task, answer: Answer) => Promise<OfflineAnswerResult>;
   /** Manual sync, the fallback for the automatic one. */
   sync: () => Promise<SyncOutcome>;
@@ -132,6 +132,12 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
       const user = await store.loadUser();
       if (!user) return;
       if (Object.keys(rest).length) await store.saveUser({ ...user, ...rest });
+      // With an account the change goes to the server too, now or when there is a network.
+      const shared = ['name', 'grade', 'avatar', 'look'].some((k) => k in rest) || !!lang;
+      if (shared && (await store.loadAccount())) {
+        await store.setSettingsDirty(true);
+        void autoRef.current?.poke();
+      }
       await reload();
       if (lang) {
         // Tasks in the new language come at once, or as soon as there is a network.
@@ -157,6 +163,7 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
         const before = { pack: await store.loadPack(), reviews: await store.loadReviews() };
         // A handed-in course goes first: it is one file, sent once.
         await sendCourse(store, files);
+        await pushSettings(store);
         const out = await syncNow(store);
         await reload();
         if (out.status === 'ok') {
@@ -187,6 +194,7 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
         probe: () => probe(),
         work: async () => {
           if ((await files.load())?.status === 'queued') return 'now';
+          if ((await store.loadSettingsDirty()) && (await store.loadAccount())) return 'now';
           const work = await pendingWork(store);
           if (langChanged.current && (await store.loadUser())?.diagnostic !== 'pending') return 'now';
           return work === 'later' && moreGrades.current ? 'now' : work;

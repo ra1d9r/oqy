@@ -7,7 +7,7 @@ import { MemoryStorage } from '../../../server/src/storage';
 import { syncNow } from '../src/api/sync';
 import { refreshTokens } from '../src/api/http';
 import { SKILLS } from '../src/content/bundled';
-import { signIn, signOut, signUp } from '../src/logic/account';
+import { pushSettings, signIn, signOut, signUp } from '../src/logic/account';
 import { registerStudent, remainingTasks, submitAnswer, unsyncedCount } from '../src/logic/session';
 import { AppStore } from '../src/storage/appStore';
 import { KvCourseFileStore } from '../src/storage/courseFile';
@@ -165,5 +165,35 @@ describe('accounts on the device', () => {
     s.setOnline(false);
     expect(await signIn(b.store, { email: 'erlan@mail.kz', password: 'secret-pass' }, s.opts)).toEqual({ status: 'offline' });
     expect(await b.store.loadAccount()).toBeNull();
+  });
+});
+
+describe('look and settings on the account (stage 8)', () => {
+  it('a change on one device reaches the account and another device that logs in', async () => {
+    const s = server();
+    const a = await device(1, s);
+    await signUp(a.store, { email: 'erlan@mail.kz', password: 'secret-pass', name: 'Ерлан' }, s.opts);
+    const user = (await a.store.loadUser())!;
+    await a.store.saveUser({ ...user, grade: 9, avatar: { color: '#3b7a57', pattern: 2 }, look: { flameColor: 'sun', flameShape: 'classic', tile: 'sky' } });
+    await a.store.setSettingsDirty(true);
+    s.setOnline(false);
+    expect(await pushSettings(a.store, s.opts)).toBe('later');
+    expect(await a.store.loadSettingsDirty()).toBe(true);
+    s.setOnline(true);
+    expect(await pushSettings(a.store, s.opts)).toBe('sent');
+    expect(await a.store.loadSettingsDirty()).toBe(false);
+    expect(await pushSettings(a.store, s.opts)).toBe('none');
+
+    const b = new AppStore(new MemoryKeyValueStore());
+    await signIn(b, { email: 'erlan@mail.kz', password: 'secret-pass' }, s.opts);
+    expect(await b.loadUser()).toMatchObject({ grade: 9, avatar: { color: '#3b7a57', pattern: 2 }, look: { flameColor: 'sun', tile: 'sky' } });
+  });
+
+  it('a guest keeps the look on the device and sends nothing', async () => {
+    const s = server();
+    const g = await device(0, s);
+    await g.store.setSettingsDirty(true);
+    expect(await pushSettings(g.store, s.opts)).toBe('later');
+    expect(s.paths.filter((p) => p === '/account/settings')).toHaveLength(0);
   });
 });
