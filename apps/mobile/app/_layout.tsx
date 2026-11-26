@@ -8,7 +8,7 @@ import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { registerOffline } from '../src/pwa/offlineReady';
 import { AppStateProvider } from '../src/state/AppState';
-import { deviceStore } from '../src/storage/device';
+import { deviceCourseFiles, deviceStore } from '../src/storage/device';
 import { Loading } from '../src/ui/kit';
 import { COLUMN_WIDTH, colors } from '../src/ui/theme';
 import { Toast } from '../src/ui/Toast';
@@ -39,7 +39,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <AppStateProvider store={deviceStore}>
+      <AppStateProvider store={deviceStore} courseFiles={deviceCourseFiles}>
         <StatusBar style="dark" />
         {/* On a desktop browser the app keeps its phone column. */}
         <View style={{ flex: 1, backgroundColor: '#efeae0' }}>

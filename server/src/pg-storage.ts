@@ -62,6 +62,11 @@ export class PgSnapshotStorage extends MemoryStorage {
     this.chain.catch((err: unknown) => console.error('Postgres write failed:', err));
   }
 
+  override async saveCourse(...args: Parameters<MemoryStorage['saveCourse']>): Promise<void> {
+    await super.saveCourse(...args);
+    await this.flush();
+  }
+
   override async savePlan(...args: Parameters<MemoryStorage['savePlan']>): Promise<void> {
     await super.savePlan(...args);
     await this.flush();

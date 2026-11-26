@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { localDay, nextTaskInPack, packScoreOf, type ModuleName, type Pack, type Task } from '@orleu/core';
+import { blockPack, localDay, nextTaskInPack, packScoreOf, type ModuleName, type Pack, type Task } from '@orleu/core';
 import { answerFor, checkPractice, remainingTasks, type Selection } from '../src/logic/session';
 import { currentPackSource, drillSource, reviewSource, routeView, stepSource, zhumbakSource, type SessionSource } from '../src/logic/routes';
 import { useApp } from '../src/state/AppState';
@@ -9,8 +9,8 @@ import { Box, Button, Gap, IconButton, Loading, ProgressBar, Screen, Txt, colors
 import { goHome } from '../src/ui/nav';
 import { ResultView, TaskView, type ShownResult } from '../src/ui/TaskView';
 
-type Mode = 'lesson' | 'diagnostic' | 'practice' | 'step' | 'zh' | 'drill' | 'review';
-const MODES: readonly Mode[] = ['diagnostic', 'practice', 'step', 'zh', 'drill', 'review'];
+type Mode = 'lesson' | 'diagnostic' | 'practice' | 'step' | 'zh' | 'drill' | 'review' | 'course';
+const MODES: readonly Mode[] = ['diagnostic', 'practice', 'step', 'zh', 'drill', 'review', 'course'];
 const asModule = (m?: string): ModuleName => (m === 'math' ? 'math' : 'reading');
 
 /**
@@ -24,12 +24,15 @@ const asModule = (m?: string): ModuleName => (m === 'math' ? 'math' : 'reading')
  * step (`step`, logged in the step's pack), one zhumbak of the practice
  * library (`zh`), a chapter drill and a repeat (`drill`, `practice`: checked
  * on the device, never logged, so they cannot move the route or the profile),
- * a spaced review of a due topic (`review`, logged in the day's review pack).
+ * a spaced review of a due topic (`review`, logged in the day's review pack),
+ * a block of the offline course (`course`: answers go to the course file,
+ * handed in later as one file).
  */
 export default function Session() {
-  const params = useLocalSearchParams<{ mode?: string; route?: string; step?: string; id?: string; chapter?: string; skill?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; route?: string; step?: string; id?: string; chapter?: string; skill?: string; block?: string }>();
   const mode: Mode = MODES.includes(params.mode as Mode) ? (params.mode as Mode) : 'lesson';
-  const { ready, user, pack, profile, log, synced, t, lang, submit, updateUser, setActivity } = useApp();
+  const { ready, user, pack, profile, log, synced, t, lang, submit, updateUser, setActivity, courseFile, answerCourse } = useApp();
+  const courseBlock = mode === 'course' ? courseFile?.course.blocks.find((b) => b.id === params.block) : undefined;
 
   useEffect(() => {
     setActivity(mode === 'diagnostic' ? 'diagnostic' : mode === 'lesson' ? 'lesson' : 'practice');
@@ -55,8 +58,13 @@ export default function Session() {
     else if (mode === 'zh') setSource(zhumbakSource(user.studentId, lang, params.id ?? '', log));
     else if (mode === 'drill') setSource(drillSource(user.studentId, module, lang, params.chapter ?? ''));
     else if (mode === 'review') setSource(reviewSource(user.studentId, lang, params.skill ?? '', log, localDay(new Date())));
+    else if (mode === 'course') {
+      const file = courseFile;
+      const queue = courseBlock && file?.status === 'open' ? courseBlock.tasks.filter((x) => !file.entries.some((e) => e.packId === courseBlock.packId && e.taskId === x.id)) : [];
+      setSource(courseBlock && file && queue.length ? { pack: blockPack(file.course, courseBlock), queue, logged: true } : null);
+    }
     else setSource(pack ? currentPackSource(pack, log, mode === 'practice') : null);
-  }, [ready, user, mode, source, params.route, params.step, params.id, params.chapter, params.skill, lang, log, pack]);
+  }, [ready, user, mode, source, params.route, params.step, params.id, params.chapter, params.skill, lang, log, pack, courseFile, courseBlock]);
 
   // Lesson: pick the next task whenever there is none on screen.
   useEffect(() => {
@@ -80,7 +88,7 @@ export default function Session() {
   if (ready && !user) return <Redirect href="/welcome" />;
   if (ready && mode === 'lesson' && !pack) return <Redirect href="/" />;
   if (mode === 'lesson' ? !current && !lessonOver : source === undefined) return <Loading />;
-  if (mode !== 'lesson' && source === null) return <Redirect href={mode === 'step' ? '/paths' : '/practice'} />;
+  if (mode !== 'lesson' && source === null) return <Redirect href={mode === 'step' ? '/paths' : mode === 'course' ? '/course' : '/practice'} />;
   if (mode === 'lesson' ? lessonOver && done.length === 0 : source!.queue.length === 0) return <Redirect href="/" />;
 
   const logged = mode === 'lesson' || source!.logged;
@@ -103,7 +111,7 @@ export default function Session() {
         }
         return;
       }
-      const outcome = await submit(taskPack, task, answer);
+      const outcome = mode === 'course' && courseBlock ? await answerCourse(courseBlock, task, answer) : await submit(taskPack, task, answer);
       const running = outcome.result ? { score: sessionScore.score + outcome.result.score, max: sessionScore.max + outcome.result.maxScore } : sessionScore;
       setSessionScore(running);
       if (mode === 'lesson') setDone((d) => [...d, task.id]);
@@ -176,6 +184,7 @@ const TITLES = {
   zh: 'v2.zh.title',
   drill: 'v2.session.drill',
   review: 'v2.session.review',
+  course: 'v2.course.title',
 } as const;
 
 const toScore = (s: { score: number; maxScore: number }) => ({ score: s.score, max: s.maxScore });
@@ -195,7 +204,9 @@ function Finish({ mode, source, score }: { mode: Mode; source: SessionSource | n
         ? t('v2.session.stepPassed')
         : mode === 'step'
           ? t('v2.session.repeatDone')
-          : mode === 'review'
+          : mode === 'course'
+            ? t('v2.course.blockDone')
+            : mode === 'review'
             ? t('v2.session.reviewDone')
             : mode === 'practice' || mode === 'drill'
             ? t('session.practiceFinished')
@@ -210,6 +221,8 @@ function Finish({ mode, source, score }: { mode: Mode; source: SessionSource | n
             )}
             <Button kind={passed && next ? 'secondary' : 'primary'} title={t('v2.session.toRoute')} onPress={() => router.navigate('/paths')} />
           </>
+        ) : mode === 'course' ? (
+          <Button title={t('v2.course.back')} onPress={() => router.replace('/course')} />
         ) : (
           <Button title={t('common.toToday')} onPress={goHome} />
         )

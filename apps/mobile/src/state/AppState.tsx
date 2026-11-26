@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AchievementId, Answer, AnswerLogEntry, DailyPlan, Lang, OfflineAnswerResult, Pack, Profile, Review, Task } from '@orleu/core';
+import type { AchievementId, Answer, AnswerLogEntry, CheckResult, CourseBlock, DailyPlan, Lang, OfflineAnswerResult, Pack, Profile, Review, Task } from '@orleu/core';
 import { syncNow, type SyncOutcome } from '../api/sync';
+import { answerCourse as answerCourseFile, downloadCourse as downloadCourseFile, handInCourse as handInCourseFile, sendCourse, type CourseOutcome } from '../logic/course';
+import { KvCourseFileStore, type CourseFile, type CourseFileStore } from '../storage/courseFile';
+import { MemoryKeyValueStore } from '../storage/kv';
 import { SKILLS } from '../content/bundled';
 import { translate, type MessageKey, type Params } from '../i18n';
 import { uuidv4 } from '../ids';
@@ -27,6 +30,8 @@ interface Snapshot {
   lastSyncAt: string | null;
   /** The server's plan of the day as last received; screens use todayPlan(), which falls back to the device's own. */
   plan: DailyPlan | null;
+  /** The offline course of the day and its answers (stage 5). */
+  courseFile: CourseFile | null;
 }
 
 interface AppState extends Snapshot {
@@ -47,6 +52,12 @@ interface AppState extends Snapshot {
   /** What the student is doing right now; null outside a session. */
   setActivity: (activity: Activity) => void;
   inSession: boolean;
+  /** Downloads today's course (needs the network). */
+  downloadCourse: () => Promise<CourseOutcome>;
+  /** Answers a course task into the course file. */
+  answerCourse: (block: CourseBlock, task: Task, answer: Answer) => Promise<{ entry: AnswerLogEntry; result: CheckResult | null }>;
+  /** «Сдать»: closes the file; it goes to the server when there is network. */
+  handInCourse: () => Promise<void>;
 }
 
 export type Activity = 'lesson' | 'diagnostic' | 'practice' | 'case' | null;
@@ -55,10 +66,11 @@ export interface AppNotice {
   event: SyncEvent | { kind: 'achievement'; id: AchievementId };
 }
 
-const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null, plan: null };
+const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null, plan: null, courseFile: null };
 const Context = createContext<AppState | null>(null);
 
-export function AppStateProvider({ store, children }: { store: AppStore; children: ReactNode }) {
+export function AppStateProvider({ store, courseFiles, children }: { store: AppStore; courseFiles?: CourseFileStore; children: ReactNode }) {
+  const [files] = useState<CourseFileStore>(() => courseFiles ?? new KvCourseFileStore(new MemoryKeyValueStore()));
   const [snapshot, setSnapshot] = useState<Snapshot>(empty);
   const [ready, setReady] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -73,7 +85,7 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
   const reloadSeq = useRef(0);
   const reload = useCallback(async () => {
     const seq = ++reloadSeq.current;
-    const [user, profile, pack, log, synced, reviews, lastSyncAt, plan] = await Promise.all([
+    const [user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFile] = await Promise.all([
       store.loadUser(),
       store.loadProfile(),
       store.loadPack(),
@@ -82,9 +94,10 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
       store.loadReviews(),
       store.loadLastSyncAt(),
       store.loadPlan(),
+      files.load(),
     ]);
-    if (seq === reloadSeq.current) setSnapshot({ user, profile, pack, log, synced, reviews, lastSyncAt, plan });
-  }, [store]);
+    if (seq === reloadSeq.current) setSnapshot({ user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFile });
+  }, [store, files]);
 
   useEffect(() => {
     reload().finally(() => setReady(true));
@@ -128,6 +141,8 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
       setSyncing(true);
       try {
         const before = { pack: await store.loadPack(), reviews: await store.loadReviews() };
+        // A handed-in course goes first: it is one file, sent once.
+        await sendCourse(store, files);
         const out = await syncNow(store);
         await reload();
         if (out.status === 'ok') {
@@ -150,13 +165,14 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
       }
     })();
     return inFlight.current;
-  }, [store, reload]);
+  }, [store, files, reload]);
 
   const [auto] = useState(
     () =>
       new AutoSync({
         probe: () => probe(),
         work: async () => {
+          if ((await files.load())?.status === 'queued') return 'now';
           const work = await pendingWork(store);
           if (langChanged.current && (await store.loadUser())?.diagnostic !== 'pending') return 'now';
           return work === 'later' && moreGrades.current ? 'now' : work;
@@ -230,9 +246,28 @@ export function AppStateProvider({ store, children }: { store: AppStore; childre
   const lang: Lang = snapshot.user?.lang ?? 'ru';
   const t = useCallback((key: MessageKey, params?: Params) => translate(lang, key, params), [lang]);
 
+  const downloadCourse = useCallback(async () => {
+    const out = await downloadCourseFile(store, files);
+    await reload();
+    return out;
+  }, [store, files, reload]);
+  const answerCourse = useCallback<AppState['answerCourse']>(
+    async (block, task, answer) => {
+      const out = await answerCourseFile(files, block, task, answer);
+      await reload();
+      return out;
+    },
+    [files, reload],
+  );
+  const handInCourse = useCallback(async () => {
+    await handInCourseFile(files);
+    await reload();
+    void autoRef.current?.poke();
+  }, [files, reload]);
+
   const value = useMemo<AppState>(
-    () => ({ ...snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession }),
-    [snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession],
+    () => ({ ...snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse }),
+    [snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
