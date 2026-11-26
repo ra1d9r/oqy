@@ -174,8 +174,9 @@ export function dayStats(
   const dayOf = opts.dayOf ?? localDay;
   const hourOf = opts.hourOf ?? ((at: Date) => at.getHours());
   const byEntry = new Map(reviews.map((r) => [r.entryId, r]));
+  // A «почему?» is not a task of the day: the day screen shows it under its answer.
   const answers: DayAnswer[] = log
-    .filter((e) => dayOf(new Date(e.answeredAt)) === day)
+    .filter((e) => e.answer.type !== 'explanation' && dayOf(new Date(e.answeredAt)) === day)
     .sort((a, b) => Date.parse(a.answeredAt) - Date.parse(b.answeredAt))
     .map((entry) => {
       if (entry.localScore !== null) return { entry, result: entry.localScore > 0 ? 'right' : 'wrong', score: null };
