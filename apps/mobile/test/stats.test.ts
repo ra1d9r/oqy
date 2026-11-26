@@ -7,6 +7,7 @@ import { answerFor, registerStudent, submitAnswer } from '../src/logic/session';
 import { studentStats } from '../src/logic/stats';
 import { AppStore } from '../src/storage/appStore';
 import { MemoryKeyValueStore } from '../src/storage/kv';
+import { anyAnswer } from './answers';
 
 describe('studentStats', () => {
   it('counts what is on the device, with formats of lesson and library tasks', async () => {
@@ -17,8 +18,7 @@ describe('studentStats', () => {
     const pack = (await store.loadPack())!;
     const library = zhumbakPack(user.studentId, 'ru');
     for (const [i, task] of pack.tasks.entries()) {
-      const id = 'options' in task ? task.options[0]!.id : '';
-      await submitAnswer(store, pack, task, answerFor(task, { kind: 'option', id })!, i < 4 ? yesterday : now);
+      await submitAnswer(store, pack, task, anyAnswer(task), i < 4 ? yesterday : now);
     }
     const open = library.tasks[0]!;
     const { outcome } = await submitAnswer(store, library, open, answerFor(open, { kind: 'text', text: 'Ответ.' })!, now);
@@ -26,9 +26,9 @@ describe('studentStats', () => {
 
     const stats = studentStats(await store.readLog(), await store.loadReviews(), await store.loadPack(), now);
     expect(stats.streak).toEqual({ current: 2, best: 2, todayDone: true });
-    expect(stats.period).toMatchObject({ answers: 9, closedAnswers: 8, graded: 1, averageScore: 9, activeDays: 2 });
+    expect(stats.period).toMatchObject({ answers: 13, closedAnswers: 12, graded: 1, averageScore: 9, activeDays: 2 });
     expect(stats.achievements.filter((a) => a.done).map((a) => a.id).sort()).toEqual(['allFormats', 'firstZhumbak', 'sleuth']);
-    expect(stats.achievements.find((a) => a.id === 'offlineHero')).toMatchObject({ value: 9, done: false });
+    expect(stats.achievements.find((a) => a.id === 'offlineHero')).toMatchObject({ value: 10, done: true });
   });
 
   it('has a name and a condition for every achievement in both languages', () => {

@@ -1,0 +1,138 @@
+{
+  "id": "read-ru",
+  "module": "reading",
+  "lang": "ru",
+  "chapters": [
+    {
+      "id": "c1",
+      "title": "Главная мысль",
+      "steps": [
+        {
+          "id": "s1",
+          "title": "Тема и главная мысль",
+          "taskIds": [
+            "ru.read.comp.005",
+            "ru.read.comp.007",
+            "ru.read.comp.002"
+          ]
+        },
+        {
+          "id": "s2",
+          "title": "Ключевые слова",
+          "taskIds": [
+            "ru.read.comp.006",
+            "ru.read.comp.008",
+            "ru.read.loc.002"
+          ]
+        },
+        {
+          "id": "s3",
+          "title": "Пересказ без искажений",
+          "taskIds": [
+            "ru.read.fe.003",
+            "ru.read.fe.006",
+            "ru.read.who.002"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "title": "Факт и мнение",
+      "steps": [
+        {
+          "id": "s4",
+          "title": "Факт или мнение",
+          "taskIds": [
+            "ru.read.crit.005",
+            "ru.read.crit.002",
+            "ru.read.who.004"
+          ]
+        },
+        {
+          "id": "s5",
+          "title": "Оценочные слова",
+          "taskIds": [
+            "ru.read.crit.006",
+            "ru.read.comp.009",
+            "ru.read.riddle.001"
+          ]
+        },
+        {
+          "id": "s6",
+          "title": "Мнение с доводами",
+          "taskIds": [
+            "ru.read.crit.004",
+            "ru.read.hunt.002",
+            "ru.read.zhumbak.001"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c3",
+      "title": "Источники спорят",
+      "steps": [
+        {
+          "id": "s7",
+          "title": "Два отчёта — одна цифра?",
+          "taskIds": [
+            "ru.read.crit.007",
+            "ru.read.who.006",
+            "ru.read.loc.010"
+          ]
+        },
+        {
+          "id": "s8",
+          "title": "Кто автор и зачем",
+          "taskIds": [
+            "ru.read.comp.010",
+            "ru.read.who.007",
+            "ru.read.inv.002"
+          ]
+        },
+        {
+          "id": "s9",
+          "title": "Проверка по справке",
+          "taskIds": [
+            "ru.read.loc.007",
+            "ru.read.fe.004",
+            "ru.read.hunt.001"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c4",
+      "title": "Аргумент и уловки",
+      "steps": [
+        {
+          "id": "s10",
+          "title": "Подмена тезиса",
+          "taskIds": [
+            "ru.read.crit.008",
+            "ru.read.fe.005",
+            "ru.read.riddle.002"
+          ]
+        },
+        {
+          "id": "s11",
+          "title": "Ложная причина",
+          "taskIds": [
+            "ru.read.crit.009",
+            "ru.read.fe.007",
+            "ru.read.zhumbak.008"
+          ]
+        },
+        {
+          "id": "s12",
+          "title": "Итог главы: расследование",
+          "taskIds": [
+            "ru.read.crit.010",
+            "ru.read.inv.001"
+          ]
+        }
+      ]
+    }
+  ]
+}

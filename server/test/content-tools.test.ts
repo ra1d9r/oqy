@@ -8,7 +8,8 @@ import { TASK_FILES, buildVariantPrompt, formatTaskFile, idPrefix, nextId, parse
 
 // The tools write drafts into the Russian base.
 const { tasks: all, skills } = loadContent();
-const tasks = all.filter((t) => t.lang === 'ru');
+// Generated variants are reading tasks: the quality rules are checked on the reading base.
+const tasks = all.filter((t) => t.lang === 'ru' && t.module === 'reading');
 const norm = (x: string) => x.toLowerCase().replace(/\s+/g, ' ').trim();
 const bodies = new Set(tasks.map((t) => norm(t.body)));
 const base = tasks.find((t) => t.id === 'ru.read.crit.006')!;

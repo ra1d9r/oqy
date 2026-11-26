@@ -8,7 +8,7 @@ import {
   type SyncRequest,
   type Task,
 } from './contracts';
-import { answerMatchesTask, checkClosedAnswer, type CheckResult, type ScoreResult } from './check';
+import { answerMatchesTask, checkClosedAnswer, maxScoreOf, type CheckResult, type ScoreResult } from './check';
 import { newId } from './ids';
 import { selectNextTasks } from './select';
 
@@ -112,12 +112,14 @@ export async function answerOffline(
 
 /** Sums the local scores of closed tasks of this pack that are in the log. */
 export function packScoreOf(log: readonly AnswerLogEntry[], pack: Pack): ScoreResult {
+  const byId = new Map(pack.tasks.map((t) => [t.id, t]));
   let score = 0;
   let maxScore = 0;
   for (const e of log) {
     if (e.packId !== pack.id || e.localScore === null) continue;
+    const task = byId.get(e.taskId);
     score += e.localScore;
-    maxScore += 1;
+    maxScore += task ? maxScoreOf(task) : 1;
   }
   return { score, maxScore };
 }

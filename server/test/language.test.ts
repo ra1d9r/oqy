@@ -3,6 +3,7 @@ import {
   MemoryLocalStore,
   SyncResponse,
   answerOffline,
+  correctAnswerOf,
   buildSyncRequest,
   createProfile,
   isClosedTask,
@@ -40,8 +41,7 @@ function setup(ai?: SyncAiDeps) {
   const answer = async (pack: Pack, task: Task) => {
     const now = new Date(T0.getTime() + ++minute * 60_000);
     if (!isClosedTask(task)) return answerOffline(device, pack, task.id, { type: 'free_text', text: 'Жауап.' }, { now });
-    const key = 'answerKey' in task ? task.answerKey : task.errorLocation;
-    return answerOffline(device, pack, task.id, 'answerKey' in task ? { type: 'choice', optionId: key } : { type: 'error_ref', location: key }, { now });
+    return answerOffline(device, pack, task.id, correctAnswerOf(task), { now });
   };
   const start = async (lang: Lang) => {
     await device.saveProfile(createProfile(STUDENT, skills.map((s) => s.id), T0));
@@ -63,7 +63,7 @@ describe('packs in the language of the student', () => {
       const pack = await s.sync(lang);
       expect(langs(pack)).toEqual([lang]);
       expect(pack.tasks).toHaveLength(5);
-      expect(pack.tasks.filter((t) => t.format === 'zhumbak')).toHaveLength(1);
+      expect(pack.tasks.filter((t) => !isClosedTask(t))).toHaveLength(1);
     }
   });
 
@@ -203,12 +203,11 @@ describe('a nearly empty base', () => {
     };
     const solve = (pack: Pack) => {
       for (const t of pack.tasks.filter(isClosedTask)) {
-        const key = 'answerKey' in t ? t.answerKey : t.errorLocation;
         log.push({
           id: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
           taskId: t.id,
           packId: pack.id,
-          answer: 'answerKey' in t ? { type: 'choice', optionId: key } : { type: 'error_ref', location: key },
+          answer: correctAnswerOf(t),
           answeredAt: T0.toISOString(),
           mode: 'online',
           localScore: 1,

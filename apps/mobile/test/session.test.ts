@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAnswerToProfile, createProfile, isClosedTask, type Pack, type Task } from '@orleu/core';
+import { applyAnswerToProfile, correctAnswerOf, createProfile, isClosedTask, type Pack, type Task } from '@orleu/core';
 import { loadContent } from '../../../server/src/content';
 import { SKILLS, diagnosticPack } from '../src/content/bundled';
 import {
@@ -66,7 +66,7 @@ describe('solving a pack offline', () => {
     expect(user.studentId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(pack.id).toBe('diagnostic-ru-v1');
     expect(pack.tasks.length).toBeGreaterThanOrEqual(6);
-    expect(pack.tasks.length).toBeLessThanOrEqual(8);
+    expect(pack.tasks.length).toBeLessThanOrEqual(12);
     const again = await registerStudent(store, { name: 'Другое', grade: 7, lang: 'kk' }, SKILLS, T0);
     expect(again.studentId).toBe(user.studentId);
   });
@@ -75,13 +75,15 @@ describe('solving a pack offline', () => {
     const { store, pack } = await fresh();
     const [first, second] = pack.tasks;
     if (!first || !second || !isClosedTask(first) || !isClosedTask(second)) throw new Error('fixture');
-    const right = answerFor(first, { kind: 'option', id: 'answerKey' in first ? first.answerKey : first.errorLocation })!;
+    const right = correctAnswerOf(first);
     const r1 = await submitAnswer(store, pack, first, right, T0);
     expect(r1.outcome.result?.correct).toBe(true);
     expect(r1.outcome.packScore).toEqual({ score: 1, maxScore: 1 });
     expect(r1.profile!.skills.find((s) => s.skillId === first.skillIds[0])!.mastery).toBeGreaterThan(0.5);
 
-    const wrongId = second.options.find((o) => o.id !== ('answerKey' in second ? second.answerKey : second.errorLocation))!.id;
+    if (second.format !== 'mcq_text' && second.format !== 'who_said_what' && second.format !== 'find_error') throw new Error('fixture');
+    const key = 'answerKey' in second ? second.answerKey : second.errorLocation;
+    const wrongId = second.options.find((o) => o.id !== key)!.id;
     const r2 = await submitAnswer(store, pack, second, answerFor(second, { kind: 'option', id: wrongId })!, T0);
     expect(r2.outcome.packScore).toEqual({ score: 1, maxScore: 2 });
 

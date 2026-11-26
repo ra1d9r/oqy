@@ -29,21 +29,59 @@ import { uuidv4 } from '../ids';
  * Selection and render what these functions return.
  */
 
-/** What the student did on screen: tapped an option/fragment or typed text. */
-export type Selection = { kind: 'option'; id: string } | { kind: 'text'; text: string };
+/**
+ * What the student did on screen: tapped an option or a fragment, typed text
+ * or digits on the keypad, marked several sentences, named a suspect.
+ */
+export type Selection =
+  | { kind: 'option'; id: string }
+  | { kind: 'text'; text: string }
+  | { kind: 'number'; raw: string }
+  | { kind: 'set'; ids: readonly string[] }
+  | { kind: 'verdict'; suspectId: string | null; text: string };
+
+/** «-12,5» typed on the keypad → -12.5; anything else (empty, «,», «-») → null. */
+export function parseTyped(raw: string): number | null {
+  const clean = raw.trim().replace(',', '.');
+  if (!/^-?\d+(\.\d+)?$/.test(clean)) return null;
+  const value = Number(clean);
+  return Number.isFinite(value) ? value : null;
+}
 
 /** Turns a selection into the Answer the task format expects, or null if it does not fit / is empty. */
 export function answerFor(task: Task, selection: Selection): Answer | null {
   const type = ANSWER_TYPE_BY_FORMAT[task.format];
-  if (type === 'free_text') {
-    if (selection.kind !== 'text') return null;
-    const text = selection.text.trim().slice(0, MAX_FREE_TEXT);
-    return text ? { type, text } : null;
+  const optionIds = 'options' in task ? new Set(task.options.map((o) => o.id)) : new Set<string>();
+  switch (type) {
+    case 'free_text': {
+      if (selection.kind !== 'text') return null;
+      const text = selection.text.trim().slice(0, MAX_FREE_TEXT);
+      return text ? { type, text } : null;
+    }
+    case 'choice':
+      return selection.kind === 'option' && optionIds.has(selection.id) ? { type, optionId: selection.id } : null;
+    case 'error_ref':
+      return selection.kind === 'option' && optionIds.has(selection.id) ? { type, location: selection.id } : null;
+    case 'number': {
+      const value = selection.kind === 'number' ? parseTyped(selection.raw) : null;
+      return value === null ? null : { type, value };
+    }
+    case 'error_set': {
+      if (selection.kind !== 'set' || selection.ids.length === 0 || !selection.ids.every((id) => optionIds.has(id))) return null;
+      return { type, locations: [...new Set(selection.ids)] };
+    }
+    case 'verdict': {
+      if (selection.kind !== 'verdict' || task.format !== 'investigation') return null;
+      const text = selection.text.trim().slice(0, MAX_FREE_TEXT);
+      const suspect = task.suspects.some((s) => s.id === selection.suspectId);
+      return suspect && text && selection.suspectId ? { type, suspectId: selection.suspectId, text } : null;
+    }
   }
-  if (selection.kind !== 'option' || !('options' in task) || !task.options.some((o) => o.id === selection.id)) {
-    return null;
-  }
-  return type === 'choice' ? { type, optionId: selection.id } : { type, location: selection.id };
+}
+
+/** The text of an open answer, whatever its type. */
+export function openAnswerText(answer: Answer): string | null {
+  return answer.type === 'free_text' || answer.type === 'verdict' ? answer.text : null;
 }
 
 export function answeredTaskIds(pack: Pack, log: readonly AnswerLogEntry[]): Set<string> {
@@ -182,11 +220,12 @@ export function aiReviews(log: readonly AnswerLogEntry[], reviews: readonly Revi
   return reviews
     .flatMap((r) => {
       const entry = byId.get(r.entryId);
-      if (r.status !== 'checked' || !r.grade || !entry || entry.answer.type !== 'free_text') return [];
-      const text = entry.answer.text.replace(/\s+/g, ' ').trim();
+      const raw = entry ? openAnswerText(entry.answer) : null;
+      if (r.status !== 'checked' || !r.grade || raw === null) return [];
+      const text = raw.replace(/\s+/g, ' ').trim();
       const answerPreview = text.length > ANSWER_PREVIEW_CHARS ? `${text.slice(0, ANSWER_PREVIEW_CHARS - 1)}…` : text;
       const { score, feedback, criteria = [], nextStep = null } = r.grade;
-      return [{ entryId: r.entryId, answeredAt: entry.answeredAt, answerPreview, score, feedback, criteria, nextStep }];
+      return [{ entryId: r.entryId, answeredAt: entry!.answeredAt, answerPreview, score, feedback, criteria, nextStep }];
     })
     .sort((a, b) => Date.parse(b.answeredAt) - Date.parse(a.answeredAt))
     .slice(0, limit);

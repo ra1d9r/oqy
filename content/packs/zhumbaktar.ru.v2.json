@@ -1,0 +1,18 @@
+{
+  "id": "zhumbaktar-ru-v2",
+  "lang": "ru",
+  "kind": "step",
+  "taskIds": [
+    "ru.read.inv.001",
+    "ru.read.inv.002",
+    "ru.read.riddle.001",
+    "ru.read.riddle.002",
+    "ru.read.hunt.001",
+    "ru.read.hunt.002",
+    "ru.math.riddle.001",
+    "ru.math.riddle.002",
+    "ru.math.mfe.001",
+    "ru.math.mfe.002",
+    "ru.math.mfe.003"
+  ]
+}

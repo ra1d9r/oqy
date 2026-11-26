@@ -62,6 +62,34 @@ export const validTasks: Record<Task['format'], Task> = {
     format: 'retelling',
     rubric: { criteria: ['Передана главная мысль'] },
   },
+  numeric: { ...base, id: 't-num', module: 'math', skillIds: ['math.reasoning'], format: 'numeric', answer: 21600, tolerance: 0, unit: '₸' },
+  riddle: { ...base, id: 't-rid', format: 'riddle', facts: ['Первый факт.'], hints: ['Подсказка.'], options: twoOptions, answerKey: 'b' },
+  error_hunt: {
+    ...base,
+    id: 't-eh',
+    format: 'error_hunt',
+    options: [
+      { id: 's1', text: 'Верно.' },
+      { id: 's2', text: 'Ошибка в факте.' },
+      { id: 's3', text: 'Ошибка в логике.' },
+    ],
+    errors: [
+      { id: 's2', kind: 'fact' },
+      { id: 's3', kind: 'logic' },
+    ],
+  },
+  investigation: {
+    ...base,
+    id: 't-inv',
+    format: 'investigation',
+    title: 'Дело',
+    suspects: [
+      { id: 'a', name: 'Ерасыл', role: 'ученик', testimony: ['Я ушёл в 15:00.'] },
+      { id: 'b', name: 'Дана', role: 'ученица', testimony: ['Я видела Ерасыла в 16:05.'] },
+    ],
+    culprit: 'a',
+    rubric: { criteria: ['Назван виновный', 'Названо противоречие'] },
+  },
 };
 
 export function makeTask(overrides: Partial<Task> & { id: string }): Task {

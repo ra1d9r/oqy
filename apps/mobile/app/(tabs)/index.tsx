@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { answersByDay, localDay } from '@orleu/core';
-import { zhumbakPack } from '../../src/content/bundled';
-import { remainingTasks, unsyncedCount } from '../../src/logic/session';
+import { zhumbaktar } from '../../src/logic/library';
+import { routeView } from '../../src/logic/routes';
+import { unsyncedCount } from '../../src/logic/session';
 import { studentStats } from '../../src/logic/stats';
-import { byStatus, zhumbakCases } from '../../src/logic/zhumbak';
 import type { MessageKey } from '../../src/i18n';
 import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
@@ -24,10 +24,10 @@ export default function Home() {
   const byDay = answersByDay(log, today);
   const { streak } = studentStats(log, reviews, pack, now);
   const doneToday = Math.min(DAILY_GOAL, byDay.get(today) ?? 0);
-  const left = pack ? remainingTasks(pack, log, synced).length : 0;
   const unsent = unsyncedCount(log, synced);
-  const cases = user ? [...zhumbakCases(zhumbakPack(user.studentId, lang).tasks, log, reviews)].sort(byStatus) : [];
-  const nextCase = cases.find((c) => c.status === 'new') ?? cases[0];
+  const routes = (['reading', 'math'] as const).map((module) => ({ module, view: routeView(module, lang, log) }));
+  const cases = user ? zhumbaktar(user.studentId, lang, 'reading', log, reviews).filter((i) => i.type === 'case') : [];
+  const nextCase = cases.find((c) => c.status === 'new' || c.status === 'pending');
   const weekDays = Array.from({ length: WEEK }, (_, i) => today - (WEEK - 1 - i));
 
   return (
@@ -98,26 +98,49 @@ export default function Home() {
         </Tile>
       </Row>
 
-      <Gap size={space.md} />
-      <Tile tint="white" onPress={() => router.push(left > 0 ? '/session' : '/practice')} label={t('v2.home.continue')}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <TypeTag label={t('v2.subject.read')} icon="book" tint="sun" />
-          <Icon name="chev" size={18} strokeWidth={2.2} color={colors.ink} />
-        </Row>
-        <Txt v="label" style={{ fontSize: 16, marginTop: space.md }}>
-          {left > 0 ? t('v2.home.continue') : t('v2.home.allDone')}
-        </Txt>
-        <Txt v="small">{left > 0 ? t('v2.home.left', { count: left }) : t('v2.home.allDoneBody')}</Txt>
-      </Tile>
+      <Gap size={space.xl} />
+      <Txt v="kicker">{t('v2.tab.paths')}</Txt>
+      <Gap size={space.sm} />
+      <Row gap={space.md} style={{ alignItems: 'stretch' }}>
+        {routes.map(({ module, view }) => {
+          const cur = view.current;
+          const math = module === 'math';
+          return (
+            <Tile
+              key={module}
+              tint={math ? 'sky' : 'sun'}
+              style={{ flex: 1, padding: 14 }}
+              onPress={() => (cur ? router.push({ pathname: '/session', params: { mode: 'step', route: module, step: cur.step.id } }) : router.navigate('/paths'))}
+              label={t(math ? 'v2.subject.math' : 'v2.subject.read')}
+            >
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Txt v="label" style={{ fontSize: 14 }}>
+                  {t(math ? 'v2.subject.math' : 'v2.subject.read')}
+                </Txt>
+                <Icon name={math ? 'sigma' : 'book'} size={18} color={colors.ink} />
+              </Row>
+              <Txt v="caption" color={colors.ink2} style={{ marginTop: space.md }}>
+                {cur ? t('v2.home.stepOf', { n: cur.index + 1, total: view.states.length }) : t('v2.session.routeDone')}
+              </Txt>
+              <Txt v="label" style={{ fontSize: 14.5, lineHeight: 18, minHeight: 36 }} numberOfLines={2}>
+                {cur?.step.title ?? ''}
+              </Txt>
+              <View style={{ marginTop: space.sm }}>
+                <ProgressBar value={(view.done / view.states.length) * 100} color={math ? colors.blue : colors.sunInk} track="rgba(29,27,58,0.12)" />
+              </View>
+            </Tile>
+          );
+        })}
+      </Row>
 
       {nextCase && (
         <>
           <Gap size={space.md} />
-          <Tile tint="white" style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }} onPress={() => router.push(`/case?id=${nextCase.task.id}`)}>
+          <Tile tint="white" style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }} onPress={() => router.push(nextCase.href)}>
             <View style={{ flex: 1 }}>
               <TypeTag label={t('v2.zh.investigation')} icon="lens" />
               <Txt v="label" style={{ marginTop: space.sm }} numberOfLines={2}>
-                {t('v2.zh.caseNo', { n: nextCase.number })}
+                {nextCase.task.format === 'investigation' ? nextCase.task.title : t('v2.zh.caseOf', { text: nextCase.task.question.split('?')[0] ?? '' })}
               </Txt>
               <Txt v="small">{t(`v2.zh.status.${nextCase.status}` as MessageKey)}</Txt>
             </View>

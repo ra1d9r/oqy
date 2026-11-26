@@ -28,12 +28,16 @@ export const TaskFormat = z.enum([
   'zhumbak',
   'retelling',
   'math_find_error',
+  'numeric',
+  'riddle',
+  'error_hunt',
+  'investigation',
 ]);
 export type TaskFormat = z.infer<typeof TaskFormat>;
 
 /** Closed formats are checked by code on the device; open ones by AI at sync. */
-export const CLOSED_FORMATS = ['mcq_text', 'find_error', 'who_said_what', 'math_find_error'] as const;
-export const OPEN_FORMATS = ['zhumbak', 'retelling'] as const;
+export const CLOSED_FORMATS = ['mcq_text', 'find_error', 'who_said_what', 'math_find_error', 'numeric', 'riddle', 'error_hunt'] as const;
+export const OPEN_FORMATS = ['zhumbak', 'retelling', 'investigation'] as const;
 
 // ---------------------------------------------------------------------------
 // Skill
@@ -105,6 +109,24 @@ const choiceTask = <F extends 'mcq_text' | 'who_said_what'>(format: F) =>
       path: ['answerKey'],
     });
 
+/**
+ * A riddle: numbered facts, up to three hints opened one by one, then one
+ * option. Hints cost nothing: they only show how the student got there.
+ */
+export const RiddleTask = z
+  .strictObject({
+    ...taskBaseShape,
+    format: z.literal('riddle'),
+    facts: z.array(z.string().min(1)).min(1).max(8),
+    hints: z.array(z.string().min(1)).min(1).max(3),
+    options: Options,
+    answerKey: Id,
+  })
+  .refine((t) => t.options.some((o) => o.id === t.answerKey), {
+    message: 'answerKey must reference an option id',
+    path: ['answerKey'],
+  });
+
 /** Tap the wrong fragment; `errorLocation` is the id of that fragment. */
 const findErrorTask = <F extends 'find_error' | 'math_find_error'>(format: F) =>
   z
@@ -134,6 +156,63 @@ export const MathFindErrorTask = findErrorTask('math_find_error');
 export const ZhumbakTask = openTask('zhumbak');
 export const RetellingTask = openTask('retelling');
 
+/** A number typed on the keypad; right within `tolerance`. */
+export const NumericTask = z.strictObject({
+  ...taskBaseShape,
+  format: z.literal('numeric'),
+  answer: z.number().finite(),
+  tolerance: z.number().min(0).default(0),
+  unit: z.string().min(1).max(12).optional(),
+});
+
+export const ErrorKind = z.enum(['fact', 'logic']);
+export type ErrorKind = z.infer<typeof ErrorKind>;
+
+/**
+ * Check a text against a reference: `body` is the reference, `options` are
+ * the sentences of the text, `errors` the wrong ones with their kind. Easy
+ * ones hold only factual errors, harder ones logical ones too.
+ */
+export const ErrorHuntTask = z
+  .strictObject({
+    ...taskBaseShape,
+    format: z.literal('error_hunt'),
+    options: Options,
+    errors: z.array(z.strictObject({ id: Id, kind: ErrorKind })).min(1),
+  })
+  .refine((t) => t.errors.every((e) => t.options.some((o) => o.id === e.id)), {
+    message: 'every error must reference an option id',
+    path: ['errors'],
+  })
+  .refine((t) => new Set(t.errors.map((e) => e.id)).size === t.errors.length, { message: 'error ids must be unique', path: ['errors'] })
+  .refine((t) => t.errors.length < t.options.length, { message: 'some sentences must be right', path: ['errors'] });
+
+export const Suspect = z.strictObject({
+  id: Id,
+  name: z.string().min(1).max(40),
+  role: z.string().min(1).max(80),
+  /** The suspect's own words, one card: sentences shown one after another. */
+  testimony: z.array(z.string().min(1)).min(1).max(12),
+});
+export type Suspect = z.infer<typeof Suspect>;
+
+/**
+ * An investigation: a case, one testimony per suspect, the culprit. The
+ * student names a suspect (checked by code at once) and proves it in words
+ * (graded by AI against the rubric).
+ */
+export const InvestigationTask = z
+  .strictObject({
+    ...taskBaseShape,
+    format: z.literal('investigation'),
+    title: z.string().min(1).max(80),
+    suspects: z.array(Suspect).min(2).max(4),
+    culprit: Id,
+    rubric: Rubric,
+  })
+  .refine((t) => t.suspects.some((s) => s.id === t.culprit), { message: 'culprit must be a suspect', path: ['culprit'] })
+  .refine((t) => new Set(t.suspects.map((s) => s.id)).size === t.suspects.length, { message: 'suspect ids must be unique', path: ['suspects'] });
+
 export const Task = z.discriminatedUnion('format', [
   McqTextTask,
   FindErrorTask,
@@ -141,12 +220,19 @@ export const Task = z.discriminatedUnion('format', [
   ZhumbakTask,
   RetellingTask,
   MathFindErrorTask,
+  NumericTask,
+  RiddleTask,
+  ErrorHuntTask,
+  InvestigationTask,
 ]);
 export type Task = z.infer<typeof Task>;
-export type ChoiceTask = Extract<Task, { format: 'mcq_text' | 'who_said_what' }>;
+export type ChoiceTask = Extract<Task, { format: 'mcq_text' | 'who_said_what' | 'riddle' }>;
 export type FindErrorTaskT = Extract<Task, { format: 'find_error' | 'math_find_error' }>;
-export type ClosedTask = ChoiceTask | FindErrorTaskT;
-export type OpenTask = Extract<Task, { format: 'zhumbak' | 'retelling' }>;
+export type NumericTaskT = Extract<Task, { format: 'numeric' }>;
+export type ErrorHuntTaskT = Extract<Task, { format: 'error_hunt' }>;
+export type InvestigationTaskT = Extract<Task, { format: 'investigation' }>;
+export type ClosedTask = ChoiceTask | FindErrorTaskT | NumericTaskT | ErrorHuntTaskT;
+export type OpenTask = Extract<Task, { format: 'zhumbak' | 'retelling' | 'investigation' }>;
 
 export function isClosedTask(task: Task): task is ClosedTask {
   return (CLOSED_FORMATS as readonly string[]).includes(task.format);
@@ -179,6 +265,15 @@ export const Answer = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('choice'), optionId: Id }),
   z.strictObject({ type: z.literal('free_text'), text: z.string().min(1).max(MAX_FREE_TEXT) }),
   z.strictObject({ type: z.literal('error_ref'), location: Id }),
+  z.strictObject({ type: z.literal('number'), value: z.number().finite() }),
+  z.strictObject({
+    type: z.literal('error_set'),
+    locations: z
+      .array(Id)
+      .max(40)
+      .refine((l) => new Set(l).size === l.length, { message: 'locations must be unique' }),
+  }),
+  z.strictObject({ type: z.literal('verdict'), suspectId: Id, text: z.string().min(1).max(MAX_FREE_TEXT) }),
 ]);
 export type Answer = z.infer<typeof Answer>;
 
@@ -190,6 +285,10 @@ export const ANSWER_TYPE_BY_FORMAT = {
   math_find_error: 'error_ref',
   zhumbak: 'free_text',
   retelling: 'free_text',
+  numeric: 'number',
+  riddle: 'choice',
+  error_hunt: 'error_set',
+  investigation: 'verdict',
 } as const satisfies Record<TaskFormat, Answer['type']>;
 
 export const EntryStatus = z.enum(['pending', 'checked']);

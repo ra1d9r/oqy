@@ -1,0 +1,132 @@
+{
+  "id": "math-ru",
+  "module": "math",
+  "lang": "ru",
+  "chapters": [
+    {
+      "id": "c1",
+      "title": "Проценты и доли",
+      "steps": [
+        {
+          "id": "s1",
+          "title": "Процент от числа",
+          "taskIds": [
+            "ru.math.pct.001",
+            "ru.math.pct.002",
+            "ru.math.pct.003"
+          ]
+        },
+        {
+          "id": "s2",
+          "title": "Скидка на скидку",
+          "taskIds": [
+            "ru.math.pct.004",
+            "ru.math.pct.005",
+            "ru.math.mfe.001"
+          ]
+        },
+        {
+          "id": "s3",
+          "title": "Вклад и проценты",
+          "taskIds": [
+            "ru.math.pct.006",
+            "ru.math.pct.007"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "title": "Уравнения",
+      "steps": [
+        {
+          "id": "s4",
+          "title": "Линейные уравнения",
+          "taskIds": [
+            "ru.math.eq.001",
+            "ru.math.mfe.002",
+            "ru.math.eq.002"
+          ]
+        },
+        {
+          "id": "s5",
+          "title": "Задачи на движение",
+          "taskIds": [
+            "ru.math.eq.003",
+            "ru.math.eq.004"
+          ]
+        },
+        {
+          "id": "s6",
+          "title": "Две неизвестные",
+          "taskIds": [
+            "ru.math.eq.005",
+            "ru.math.eq.006",
+            "ru.math.riddle.001"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c3",
+      "title": "Функции и графики",
+      "steps": [
+        {
+          "id": "s7",
+          "title": "Читаем график",
+          "taskIds": [
+            "ru.math.fn.001",
+            "ru.math.fn.002"
+          ]
+        },
+        {
+          "id": "s8",
+          "title": "Линейная функция",
+          "taskIds": [
+            "ru.math.fn.003",
+            "ru.math.fn.004"
+          ]
+        },
+        {
+          "id": "s9",
+          "title": "Парабола",
+          "taskIds": [
+            "ru.math.fn.005",
+            "ru.math.fn.006"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c4",
+      "title": "Данные и вероятность",
+      "steps": [
+        {
+          "id": "s10",
+          "title": "Среднее и медиана",
+          "taskIds": [
+            "ru.math.dat.001",
+            "ru.math.dat.002"
+          ]
+        },
+        {
+          "id": "s11",
+          "title": "Диаграммы, которые врут",
+          "taskIds": [
+            "ru.math.dat.003",
+            "ru.math.mfe.003"
+          ]
+        },
+        {
+          "id": "s12",
+          "title": "Вероятность события",
+          "taskIds": [
+            "ru.math.dat.004",
+            "ru.math.dat.005",
+            "ru.math.riddle.002"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,41 +1,41 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { nextTaskInPack, packScoreOf, type Pack, type Task } from '@orleu/core';
-import { answerFor, checkPractice, remainingTasks, shuffled, type Selection } from '../src/logic/session';
+import { nextTaskInPack, packScoreOf, type ModuleName, type Pack, type Task } from '@orleu/core';
+import { answerFor, checkPractice, remainingTasks, type Selection } from '../src/logic/session';
+import { currentPackSource, drillSource, routeView, stepSource, zhumbakSource, type SessionSource } from '../src/logic/routes';
 import { useApp } from '../src/state/AppState';
 import { Box, Button, Gap, IconButton, Loading, ProgressBar, Screen, Txt, colors, space } from '../src/ui/kit';
 import { goHome } from '../src/ui/nav';
 import { ResultView, TaskView, type ShownResult } from '../src/ui/TaskView';
 
-type Mode = 'lesson' | 'diagnostic' | 'practice';
+type Mode = 'lesson' | 'diagnostic' | 'practice' | 'step' | 'zh' | 'drill';
+const MODES: readonly Mode[] = ['diagnostic', 'practice', 'step', 'zh', 'drill'];
+const asModule = (m?: string): ModuleName => (m === 'math' ? 'math' : 'reading');
 
 /**
- * Solving tasks one by one. Lesson and diagnostic answers are checked on the
- * device and logged; practice (second pass in random order) is only checked,
- * never logged, so it cannot change the profile.
+ * Solving tasks one by one.
  *
- * Lesson: the pack is a pool. Before each task the device engine
- * (nextTaskInPack) picks the next one by weak skills and fitting difficulty.
- * After each answer a background sync starts (AppState.submit): when the phone is online the
- * server re-grades, the AI chooses new tasks for the pack, and the next pick
- * already uses them; offline nothing changes and the lesson goes on.
- * The lesson length is fixed at the start (tasks left then), so an online
- * lesson, where every answer brings a new task, still ends.
- * Diagnostic and practice keep a fixed queue.
+ * Lesson: the current pack is a pool; before each task the device engine
+ * (nextTaskInPack) picks the next one by weak skills. After each answer a
+ * background sync may bring new tasks, the next pick already uses them.
+ *
+ * Fixed modes keep a queue decided at the start: the level check, a route
+ * step (`step`, logged in the step's pack), one zhumbak of the practice
+ * library (`zh`), a chapter drill and a repeat (`drill`, `practice`: checked
+ * on the device, never logged, so they cannot move the route or the profile).
  */
 export default function Session() {
-  const params = useLocalSearchParams<{ mode?: string }>();
-  const mode: Mode = params.mode === 'diagnostic' || params.mode === 'practice' ? params.mode : 'lesson';
-  const { ready, user, pack, profile, log, synced, t, submit, updateUser, setActivity } = useApp();
+  const params = useLocalSearchParams<{ mode?: string; route?: string; step?: string; id?: string; chapter?: string }>();
+  const mode: Mode = MODES.includes(params.mode as Mode) ? (params.mode as Mode) : 'lesson';
+  const { ready, user, pack, profile, log, synced, t, lang, submit, updateUser, setActivity } = useApp();
 
   useEffect(() => {
-    setActivity(mode);
+    setActivity(mode === 'diagnostic' ? 'diagnostic' : mode === 'lesson' ? 'lesson' : 'practice');
     return () => setActivity(null);
   }, [mode, setActivity]);
 
-  // Diagnostic and practice: the queue is fixed when the session starts.
-  const [queue, setQueue] = useState<Task[] | null>(null);
+  const [source, setSource] = useState<SessionSource | null | undefined>(undefined);
   const [index, setIndex] = useState(0);
   // Lesson: the current task and the pack it was taken from; tasks done in this session.
   const [current, setCurrent] = useState<{ task: Task; pack: Pack } | null>(null);
@@ -44,13 +44,17 @@ export default function Session() {
   const [done, setDone] = useState<string[]>([]);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [shown, setShown] = useState<ShownResult | null>(null);
-  const [busy, setBusy] = useState(false);
   const [sessionScore, setSessionScore] = useState({ score: 0, max: 0 });
 
+  // Fixed modes: the queue is decided once, when storage is read.
   useEffect(() => {
-    if (!ready || mode === 'lesson' || queue || !pack) return;
-    setQueue(mode === 'practice' ? shuffled(pack.tasks) : remainingTasks(pack, log));
-  }, [ready, queue, pack, log, mode]);
+    if (!ready || !user || mode === 'lesson' || source !== undefined) return;
+    const module = asModule(params.route);
+    if (mode === 'step') setSource(stepSource(user.studentId, module, lang, params.step ?? '', log));
+    else if (mode === 'zh') setSource(zhumbakSource(user.studentId, lang, params.id ?? '', log));
+    else if (mode === 'drill') setSource(drillSource(user.studentId, module, lang, params.chapter ?? ''));
+    else setSource(pack ? currentPackSource(pack, log, mode === 'practice') : null);
+  }, [ready, user, mode, source, params.route, params.step, params.id, params.chapter, lang, log, pack]);
 
   // Lesson: pick the next task whenever there is none on screen.
   useEffect(() => {
@@ -66,58 +70,46 @@ export default function Session() {
   const lessonTotal = useMemo(() => {
     if (mode !== 'lesson' || !pack || lessonLength === null) return 0;
     const skip = new Set(done);
-    const left = remainingTasks(pack, log, synced).filter((t) => !skip.has(t.id) && t.id !== current?.task.id).length;
+    const left = remainingTasks(pack, log, synced).filter((x) => !skip.has(x.id) && x.id !== current?.task.id).length;
     const inProgress = current && !done.includes(current.task.id) ? 1 : 0;
     return Math.min(lessonLength, done.length + inProgress + left);
   }, [mode, pack, log, synced, done, current, lessonLength]);
 
   if (ready && !user) return <Redirect href="/welcome" />;
-  if (ready && !pack) return <Redirect href="/" />;
-  const loading = mode === 'lesson' ? !current && !lessonOver : !queue;
-  if (loading || !pack) return <Loading />;
-  if (mode === 'lesson' ? lessonOver && done.length === 0 : queue!.length === 0) return <Redirect href="/" />;
+  if (ready && mode === 'lesson' && !pack) return <Redirect href="/" />;
+  if (mode === 'lesson' ? !current && !lessonOver : source === undefined) return <Loading />;
+  if (mode !== 'lesson' && source === null) return <Redirect href={mode === 'step' ? '/paths' : '/practice'} />;
+  if (mode === 'lesson' ? lessonOver && done.length === 0 : source!.queue.length === 0) return <Redirect href="/" />;
 
-  const task = mode === 'lesson' ? current?.task : queue![index];
-  const taskPack = mode === 'lesson' ? current?.pack ?? pack : pack;
-  const finished = !task;
+  const logged = mode === 'lesson' || source!.logged;
+  const task = mode === 'lesson' ? current?.task : source!.queue[index];
+  const taskPack = mode === 'lesson' ? (current?.pack ?? pack!) : source!.pack;
   const answer = task && selection ? answerFor(task, selection) : null;
 
   const onSubmit = async () => {
-    if (!task || !answer || busy) return;
-    setBusy(true);
+    if (!task || !answer || shown) return;
+    const suspectRight = task.format === 'investigation' && answer.type === 'verdict' ? answer.suspectId === task.culprit : undefined;
     try {
-      if (mode === 'practice') {
+      if (!logged) {
         const res = checkPractice(task, answer);
         if (res) {
           const next = { score: sessionScore.score + res.score, max: sessionScore.max + res.maxScore };
           setSessionScore(next);
           setShown({ kind: 'closed', correct: res.correct, taskScore: { score: res.score, max: res.maxScore }, packScore: next, practice: true });
         } else {
-          setShown({ kind: 'open', practice: true });
+          setShown({ kind: 'open', practice: true, suspectRight });
         }
-      } else {
-        const outcome = await submit(taskPack, task, answer);
-        // The lesson can span packs (a background sync may bring a new one), so its score is the session's.
-        const running = outcome.result
-          ? { score: sessionScore.score + outcome.result.score, max: sessionScore.max + outcome.result.maxScore }
-          : sessionScore;
-        setSessionScore(running);
-        if (mode === 'lesson') setDone((d) => [...d, task.id]);
-        setShown(
-          outcome.result
-            ? {
-                kind: 'closed',
-                correct: outcome.result.correct,
-                taskScore: { score: outcome.result.score, max: outcome.result.maxScore },
-                packScore:
-                  mode === 'lesson'
-                    ? { score: running.score, max: running.max }
-                    : { score: outcome.packScore.score, max: outcome.packScore.maxScore },
-                practice: false,
-              }
-            : { kind: 'open', practice: false },
-        );
+        return;
       }
+      const outcome = await submit(taskPack, task, answer);
+      const running = outcome.result ? { score: sessionScore.score + outcome.result.score, max: sessionScore.max + outcome.result.maxScore } : sessionScore;
+      setSessionScore(running);
+      if (mode === 'lesson') setDone((d) => [...d, task.id]);
+      setShown(
+        outcome.result
+          ? { kind: 'closed', correct: outcome.result.correct, taskScore: { score: outcome.result.score, max: outcome.result.maxScore }, packScore: running, practice: false }
+          : { kind: 'open', practice: false, suspectRight },
+      );
     } catch {
       // Already answered on another screen: just move on.
       setShown(null);
@@ -127,8 +119,6 @@ export default function Session() {
       } else {
         setIndex((i) => i + 1);
       }
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -141,66 +131,101 @@ export default function Session() {
     }
     const nextIndex = index + 1;
     setIndex(nextIndex);
-    if (nextIndex >= queue!.length && mode === 'diagnostic' && user?.diagnostic === 'pending') {
+    if (nextIndex >= source!.queue.length && mode === 'diagnostic' && user?.diagnostic === 'pending') {
       await updateUser({ diagnostic: 'done' });
       router.replace('/level');
     }
   };
 
-  if (finished) {
-    const total = mode === 'diagnostic' ? (() => {
-      const s = packScoreOf(log, pack);
-      return { score: s.score, max: s.maxScore };
-    })() : sessionScore;
-    const title =
-      mode === 'diagnostic' ? t('diagnostic.doneTitle') : mode === 'practice' ? t('session.practiceFinished') : t('session.finished');
-    return (
-      <Screen footer={<Button title={t('common.toToday')} onPress={goHome} />}>
-        <Gap size={space.lg} />
-        <Box tint="sun" style={{ padding: 18 }}>
-          <Txt v="d2" header>
-            {title}
-          </Txt>
-          <Gap size={space.sm} />
-          <Txt v="num">{t('session.finishedScore', { score: total.score, max: total.max })}</Txt>
-          {mode === 'practice' && (
-            <Txt v="small" color={colors.ink} style={{ marginTop: space.sm }}>
-              {t('result.practiceNote')}
-            </Txt>
-          )}
-        </Box>
-      </Screen>
-    );
-  }
+  if (!task) return <Finish mode={mode} source={source ?? null} score={mode === 'diagnostic' && pack ? toScore(packScoreOf(log, pack)) : sessionScore} />;
 
-  const modeTitle = mode === 'diagnostic' ? t('session.diagnostic') : mode === 'practice' ? t('session.practice') : t('session.lesson');
+  const modeTitle = t(TITLES[mode]);
   const n = mode === 'lesson' ? done.length + (shown ? 0 : 1) : index + 1;
-  const of = mode === 'lesson' ? lessonTotal : queue!.length;
+  const of = mode === 'lesson' ? lessonTotal : source!.queue.length;
   return (
     <Screen
       header={
         <View style={styles.top}>
-          <IconButton icon="close" label={t('common.toToday')} onPress={goHome} />
+          <IconButton icon="close" label={t('common.toToday')} onPress={() => (router.canGoBack() ? router.back() : goHome())} />
           <View style={{ flex: 1 }}>
             <ProgressBar value={of ? (n / of) * 100 : 0} color={colors.blue} />
           </View>
           <Txt v="caption">{t('task.counter', { n, total: of })}</Txt>
         </View>
       }
-      footer={
-        shown ? (
-          <Button title={t('common.next')} onPress={() => void onNext()} />
-        ) : (
-          <Button title={t('task.submit')} onPress={() => void onSubmit()} disabled={!answer || busy} />
-        )
-      }
+      footer={shown ? <Button title={t('common.next')} onPress={onNext} /> : <Button title={t(task.format === 'investigation' ? 'v2.zh.send' : 'task.submit')} onPress={onSubmit} disabled={!answer} />}
     >
       <Txt v="caption" color={colors.blue}>
         {modeTitle.toUpperCase()}
+        {!logged && mode !== 'practice' && mode !== 'drill' ? ` · ${t('v2.session.repeat').toUpperCase()}` : ''}
       </Txt>
       <Gap size={space.sm} />
       <TaskView key={`${task.id}-${mode === 'lesson' ? done.length : index}`} task={task} t={t} selection={selection} onSelect={setSelection} revealed={!!shown} />
       {shown && <ResultView task={task} result={shown} t={t} />}
+    </Screen>
+  );
+}
+
+const TITLES = {
+  lesson: 'session.lesson',
+  diagnostic: 'session.diagnostic',
+  practice: 'session.practice',
+  step: 'v2.session.step',
+  zh: 'v2.zh.title',
+  drill: 'v2.session.drill',
+} as const;
+
+const toScore = (s: { score: number; maxScore: number }) => ({ score: s.score, max: s.maxScore });
+
+/** The end of a session: the score, and for a route step whether it is passed and what opens next. */
+function Finish({ mode, source, score }: { mode: Mode; source: SessionSource | null; score: { score: number; max: number } }) {
+  const { t, lang, log } = useApp();
+  const step = source?.step;
+  const view = step ? routeView(step.module, lang, log) : null;
+  const state = step && view ? view.states.find((s) => s.step.id === step.stepId) : undefined;
+  const passed = !!source?.logged && state?.status === 'done';
+  const next = view?.current;
+  const title =
+    mode === 'diagnostic'
+      ? t('diagnostic.doneTitle')
+      : passed
+        ? t('v2.session.stepPassed')
+        : mode === 'step'
+          ? t('v2.session.repeatDone')
+          : mode === 'practice' || mode === 'drill'
+            ? t('session.practiceFinished')
+            : t('session.finished');
+  return (
+    <Screen
+      footer={
+        step ? (
+          <>
+            {passed && next && (
+              <Button title={t('v2.session.nextStep', { n: next.index + 1, title: next.step.title })} onPress={() => router.replace({ pathname: '/session', params: { mode: 'step', route: step.module, step: next.step.id } })} />
+            )}
+            <Button kind={passed && next ? 'secondary' : 'primary'} title={t('v2.session.toRoute')} onPress={() => router.navigate('/paths')} />
+          </>
+        ) : (
+          <Button title={t('common.toToday')} onPress={goHome} />
+        )
+      }
+    >
+      <Gap size={space.lg} />
+      <Box tint={step?.module === 'math' ? 'sky' : 'sun'} style={{ padding: 18 }}>
+        {state && (
+          <Txt v="kicker">
+            {t('v2.paths.stepN', { n: state.index + 1 })} · {state.step.title}
+          </Txt>
+        )}
+        <Txt v="d2" header style={{ marginTop: state ? space.sm : 0 }}>
+          {title}
+        </Txt>
+        <Gap size={space.sm} />
+        {score.max > 0 && <Txt v="num">{t('session.finishedScore', { score: score.score, max: score.max })}</Txt>}
+        <Txt v="small" color={colors.ink} style={{ marginTop: space.sm }}>
+          {passed ? (next ? t('v2.session.opened', { n: next.index + 1, title: next.step.title }) : t('v2.session.routeDone')) : source && !source.logged ? t('v2.session.notCounted') : ''}
+        </Txt>
+      </Box>
     </Screen>
   );
 }
