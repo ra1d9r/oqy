@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import pg from 'pg';
 import { createAiClientFromEnv } from './ai/deepseek';
+import { AI_CONCURRENCY, queueClient } from './ai/queue';
 import { createApp } from './app';
 import { loadContent } from './content';
 import { loadDotEnv } from './env';
@@ -32,9 +33,11 @@ const { storage, kind: storageKind } = await openStorage();
 const aiClient = createAiClientFromEnv();
 const ai = aiClient.real
   ? {
-      client: limitClient(aiClient.client, new RateLimiter(AI_CALLS_PER_MINUTE)),
+      // At most AI_CONCURRENCY calls at once across all students; over the per-minute limit a call fails like any AI failure.
+      client: queueClient(limitClient(aiClient.client, new RateLimiter(AI_CALLS_PER_MINUTE)), AI_CONCURRENCY),
       onFailed: (id: string, reason: string) => console.warn(`AI could not grade ${id}: ${reason}`),
       onChoiceFailed: (reason: string) => console.warn(`AI pack choice not used (${reason}), code pack instead`),
+      onPlanFailed: (reason: string) => console.warn(`AI daily plan not used (${reason}), code plan instead`),
     }
   : undefined;
 const app = createApp(
@@ -43,6 +46,8 @@ const app = createApp(
     pool: content.tasks,
     skills: content.skills,
     fixedPacks: content.fixedPacks,
+    routes: content.routes,
+    onPlanError: (err: unknown) => console.error('daily plan failed:', err),
     onRejected: (entry, reason) => console.warn(`rejected entry ${entry.id}: ${reason}`),
     ai,
     random: Math.random,
@@ -59,5 +64,5 @@ const port = Number(process.env.PORT) || 8787;
 serve({ fetch: app.fetch, port }, (info) => {
   console.log(`Server on http://localhost:${info.port} (${content.tasks.length} tasks, ${content.skills.length} skills)`);
   console.log(`Storage: ${storageKind}. Web app: ${hasWeb ? 'served from apps/mobile/dist' : 'not built'}`);
-  console.log(ai ? 'AI: DeepSeek grades open answers and chooses pack tasks' : 'AI: off (no DEEPSEEK_API_KEY): open answers stay pending, packs are chosen by code');
+  console.log(ai ? 'AI: DeepSeek grades open answers, chooses pack tasks and the daily plan' : 'AI: off (no DEEPSEEK_API_KEY): open answers stay pending, packs and plans are chosen by code');
 });

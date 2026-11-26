@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import { isClosedTask, type ModuleName, type StepState } from '@orleu/core';
 import { SKILLS, taskById } from '../../src/content/bundled';
+import { subjectLevels } from '../../src/logic/plan';
 import { routeView } from '../../src/logic/routes';
 import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
@@ -19,18 +20,12 @@ const DOODLES: Record<ModuleName, FigmaSvgName[]> = {
   math: ['mathRuler', 'mathGraph', 'mathDice', 'mathRuler'],
 };
 
-/** The level shown on a route until the knowledge model (stage 2) takes over: from the average mastery of the subject. */
-function levelOf(mastery: number[]): 'base' | 'mid' | 'high' {
-  const avg = mastery.length ? mastery.reduce((a, b) => a + b, 0) / mastery.length : 0;
-  return avg < 0.45 ? 'base' : avg < 0.7 ? 'mid' : 'high';
-}
-
 /**
  * Routes: chapters of steps on a dotted path. Steps open in order; a step is
  * passed only when all its tasks are answered, a repeat never moves it.
  */
 export default function Paths() {
-  const { profile, log, lang, t } = useApp();
+  const { log, reviews, lang, t } = useApp();
   const [module, setModule] = useState<ModuleName>('reading');
   const [sheet, setSheet] = useState<StepState | null>(null);
   const [width, setWidth] = useState(335);
@@ -38,8 +33,8 @@ export default function Paths() {
   const currentY = useRef<number | null>(null);
   const view = routeView(module, lang, log);
   const c = routeColors[module === 'math' ? 'math' : 'read'];
-  const skills = SKILLS.filter((s) => s.module === module).map((s) => profile?.skills.find((x) => x.skillId === s.id)?.mastery ?? 0);
-  const level = levelOf(skills);
+  // From the subject rate: ≥ 80 % up, ≤ 40 % down, at most once per 5 answers.
+  const level = subjectLevels(log, reviews)[module].level;
 
   // Scroll to «Ты здесь» when the route or the subject changes.
   useEffect(() => {

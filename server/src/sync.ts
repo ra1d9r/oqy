@@ -1,5 +1,18 @@
+import { createHash } from 'node:crypto';
 import {
+  DEFAULT_TZ_OFFSET_MINUTES,
+  MODULES,
+  PLAN_SIZE,
   SyncResponse,
+  codePlan,
+  dayAtOffset,
+  keptItems,
+  mergePlanChoice,
+  planState,
+  type DailyPlan,
+  type ModuleName,
+  type PlanInput,
+  type Route,
   answerMatchesTask,
   applyAnswerToProfile,
   resolveReviewPack,
@@ -26,7 +39,8 @@ import {
 import type { AiClient } from './ai/client';
 import { AI_CHOICE_TIMEOUT_MS, RECENT_ANSWERS, chooseTasks, safeRationale } from './ai/choose';
 import { AI_MAX_SCORE, gradeOpenAnswer } from './ai/grade';
-import type { ProcessedEntry, Storage } from './storage';
+import { AI_PLAN_TIMEOUT_MS, PLAN_RECENT_ANSWERS, choosePlan } from './ai/plan';
+import type { ProcessedEntry, Storage, StoredPlan } from './storage';
 
 export const DEFAULT_PACK_SIZE = 5;
 
@@ -52,6 +66,11 @@ export interface SyncAiDeps {
   choiceTimeoutMs?: number;
   /** Called when the AI choice failed or was unusable; the code pack is used. */
   onChoiceFailed?: (reason: string) => void;
+  /** Let the AI choose the daily plan (default true). */
+  planDay?: boolean;
+  planTimeoutMs?: number;
+  /** Called when the AI plan failed or was unusable; the code plan is used and the entries are analysed again next time. */
+  onPlanFailed?: (reason: string) => void;
 }
 
 export interface SyncDeps {
@@ -73,6 +92,10 @@ export interface SyncDeps {
   ai?: SyncAiDeps;
   /** Randomness for task selection, in [0, 1). Omit for deterministic packs (tests). */
   random?: () => number;
+  /** Routes of every subject and language, for the daily plan. */
+  routes?: readonly Route[];
+  /** A bug in the daily plan must not fail the sync: it is reported here and the plan is left out. */
+  onPlanError?: (err: unknown) => void;
 }
 
 /** One sync at a time per student, so two parallel requests cannot double-apply. */
@@ -235,6 +258,18 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
 
   // The student's language decides what is selected; fixed packs resolve from the whole pool.
   const lang: Lang = request.lang ?? 'ru';
+  // The daily plan runs next to the pack choice; it is saved once the answers are stored.
+  const planPromise = dailyPlanStep({
+    deps,
+    studentId,
+    lang,
+    now,
+    tzOffsetMinutes: request.tzOffsetMinutes ?? DEFAULT_TZ_OFFSET_MINUTES,
+    fresh: [...newlyProcessed, ...regraded],
+  }).catch((err: unknown) => {
+    deps.onPlanError?.(err);
+    return null;
+  });
   const own = pool.filter((t) => t.lang === lang);
   const other = pool.filter((t) => t.lang !== lang);
   // A solved task is solved in both languages.
@@ -319,6 +354,9 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
     }
   }
 
+  const planned = await planPromise;
+  if (planned?.save) await storage.savePlan(studentId, planned.save.stored, planned.save.analyzed, now);
+
   const reviewsById = new Map<string, Review>();
   for (const p of [...processed.values(), ...newlyProcessed, ...regraded]) {
     if (p.review && p.studentId === studentId) reviewsById.set(p.entry.id, p.review);
@@ -331,5 +369,99 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
     ...regraded.filter((p) => !requested.has(p.entry.id)).flatMap((p) => (p.review ? [p.review] : [])),
   ];
 
-  return SyncResponse.parse({ profile, reviews, pack });
+  return SyncResponse.parse({ profile, reviews, pack, ...(planned ? { plan: planned.plan } : {}) });
+}
+
+/** The library the plan offers zhumbaks from; Russian until the Kazakh one lands (same as the app). */
+const libraryId = (lang: Lang) => `zhumbaktar-${lang}-v2`;
+
+function routesFor(routes: readonly Route[], lang: Lang): Partial<Record<ModuleName, Route>> {
+  const out: Partial<Record<ModuleName, Route>> = {};
+  for (const m of MODULES) {
+    const route = routes.find((r) => r.module === m && r.lang === lang) ?? routes.find((r) => r.module === m && r.lang === 'ru');
+    if (route) out[m] = route;
+  }
+  return out;
+}
+
+/**
+ * Today's plan (stage 4), replayed from every stored answer of the student
+ * by their local day.
+ *
+ * Analysed once: answers with a known result (closed, or open with a grade)
+ * that no plan has used yet are «new data». With none and a plan for today
+ * already stored, that plan is returned as is: resending the same answers
+ * changes nothing. Otherwise the plan is rebuilt (items done today stay) and
+ * the analysis is keyed by day, language and the ids of the new answers.
+ * They are marked analysed when the AI plan is used, or when there is no AI;
+ * after an AI failure the code plan is stored but the answers stay new, so
+ * the next sync asks the AI again.
+ */
+async function dailyPlanStep(args: {
+  deps: SyncDeps;
+  studentId: string;
+  lang: Lang;
+  now: Date;
+  tzOffsetMinutes: number;
+  fresh: readonly ProcessedEntry[];
+}): Promise<{ plan: DailyPlan; save: { stored: StoredPlan; analyzed: string[] } | null }> {
+  const { deps, studentId, lang, now } = args;
+  const dayOf = dayAtOffset(args.tzOffsetMinutes);
+  const today = dayOf(now);
+  const byId = new Map((await deps.storage.getLog(studentId)).map((p) => [p.entry.id, p]));
+  for (const p of args.fresh) byId.set(p.entry.id, p);
+  const entries = [...byId.values()].sort((a, b) => Date.parse(a.entry.answeredAt) - Date.parse(b.entry.answeredAt));
+  // The server's own scores, never the client's.
+  const log = entries.map((p) => ({ ...p.entry, localScore: p.kind === 'closed' ? p.score : null }));
+  const reviews = entries.flatMap((p) => (p.review ? [p.review] : []));
+  const known = (p: ProcessedEntry) => p.kind === 'closed' || p.review?.status === 'checked';
+  const unanalyzed = entries.filter((p) => known(p) && !p.analyzedAt).map((p) => p.entry.id).sort();
+
+  const previous = await deps.storage.getPlan(studentId);
+  const sameDay = previous?.plan.day === today && previous.plan.lang === lang;
+  if (previous && sameDay && unanalyzed.length === 0) return { plan: previous.plan, save: null };
+  const key = `${today}:${lang}:${createHash('sha256').update(unanalyzed.join(',')).digest('hex').slice(0, 16)}`;
+  if (previous && sameDay && previous.key === key && previous.plan.selectedBy === 'ai') {
+    return { plan: previous.plan, save: { stored: previous, analyzed: unanalyzed } };
+  }
+
+  const routes = routesFor(deps.routes ?? [], lang);
+  const libraryDef = deps.fixedPacks?.find((d) => d.id === libraryId(lang)) ?? deps.fixedPacks?.find((d) => d.id === libraryId('ru'));
+  const input: PlanInput = {
+    lang,
+    log,
+    reviews,
+    skills: deps.skills,
+    pool: deps.pool,
+    routes,
+    library: libraryDef ? resolveFixedPack(libraryDef, deps.pool, studentId).tasks : [],
+    isDiagnostic: (packId) => deps.fixedPacks?.some((d) => d.id === packId && (d.kind ?? 'closed') === 'closed') ?? false,
+    today,
+    dayOf,
+  };
+  const state = planState(input);
+  const kept = keptItems(previous?.plan, today, lang, { log, pool: deps.pool, routes });
+  const fallback = codePlan(state.candidates, kept);
+  const byCode: DailyPlan = { day: today, lang, items: fallback, selectedBy: 'code' };
+  const ai = deps.ai;
+  const slots = PLAN_SIZE - kept.length;
+  if (!ai || ai.planDay === false || slots <= 0 || state.candidates.length === 0) {
+    return { plan: byCode, save: { stored: { plan: byCode, key }, analyzed: unanalyzed } };
+  }
+
+  const outcome = await choosePlan(
+    { lang, slots, state, skills: deps.skills, kept, recent: [...entries].reverse().slice(0, PLAN_RECENT_ANSWERS), pool: deps.pool, suggested: fallback },
+    ai.client,
+    { timeoutMs: ai.planTimeoutMs ?? AI_PLAN_TIMEOUT_MS },
+  );
+  const failed = (reason: string) => {
+    ai.onPlanFailed?.(reason);
+    return { plan: byCode, save: { stored: { plan: byCode, key }, analyzed: [] } };
+  };
+  if (!outcome.ok) return failed(outcome.reason);
+  const merged = mergePlanChoice({ candidates: state.candidates, chosenIds: outcome.choice.itemIds, fallback, kept });
+  if (merged.accepted === 0) return failed('no valid ids');
+  const rationale = safeRationale(outcome.choice.rationale);
+  const plan: DailyPlan = { day: today, lang, items: merged.items, selectedBy: 'ai', ...(rationale ? { rationale } : {}) };
+  return { plan, save: { stored: { plan, key }, analyzed: unanalyzed } };
 }

@@ -67,7 +67,7 @@ export async function syncNow(store: AppStore, opts: SyncOptions = {}): Promise<
   let batches = syncBatches(entriesToSend(await store.readLog(), await store.loadSyncedIds(), await store.loadReviews()));
   let whole = false;
   for (let i = 0; ; i++) {
-    const request: SyncRequest = { ...(await buildSyncRequest(store, user.studentId, batches[i]!)), lang: user.lang };
+    const request: SyncRequest = { ...(await buildSyncRequest(store, user.studentId, batches[i]!)), lang: user.lang, tzOffsetMinutes: deviceTzOffset() };
     const reply = await post(request, opts);
     if ('status' in reply) return reply;
     if (reply.profile.version < request.profileVersion && !whole) {
@@ -118,7 +118,12 @@ async function post(request: SyncRequest, opts: SyncOptions): Promise<SyncRespon
   return parsed.data;
 }
 
-async function apply(store: AppStore, request: SyncRequest, { profile: fromServer, pack, reviews }: SyncResponse): Promise<Profile> {
+/** Minutes to add to UTC for the device's local time (UTC+5 → 300), as the server expects. */
+export function deviceTzOffset(at: Date = new Date()): number {
+  return Math.max(-840, Math.min(840, Math.round(-at.getTimezoneOffset())));
+}
+
+async function apply(store: AppStore, request: SyncRequest, { profile: fromServer, pack, reviews, plan }: SyncResponse): Promise<Profile> {
   // Answers the server profile does not include yet: given while this sync was
   // in flight, or waiting in a later batch. They go on top, so the screen does
   // not step back. Entries synced earlier are already in the server profile.
@@ -129,6 +134,7 @@ async function apply(store: AppStore, request: SyncRequest, { profile: fromServe
   await store.saveProfile(profile);
   await store.savePack(pack);
   await store.saveReviews(reviews);
+  if (plan) await store.savePlan(plan);
   await store.markSynced(request.log.map((e) => e.id));
   return profile;
 }

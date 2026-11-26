@@ -35,18 +35,6 @@ export function studentStats(log: readonly AnswerLogEntry[], reviews: readonly R
   };
 }
 
-/** Tasks a day counts toward «На сегодня» until the daily plan (stage 4) replaces it. */
-export const DAILY_GOAL = 4;
-
-/**
- * «На сегодня N/4»: answers given today by the local calendar, capped at the
- * goal. One number for Home and Practice, so the two screens never disagree.
- */
-export function todayProgress(log: readonly AnswerLogEntry[], now: Date = new Date()): { done: number; goal: number } {
-  const today = localDay(now);
-  return { done: Math.min(DAILY_GOAL, answersByDay(log, today).get(today) ?? 0), goal: DAILY_GOAL };
-}
-
 const DIAGNOSTIC_PACK_IDS = new Set(Object.values(DIAGNOSTICS).map((d) => d.id));
 
 /**

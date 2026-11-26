@@ -4,7 +4,7 @@ import ru from '../i18n/ru.json';
 import kk from '../i18n/kk.json';
 import { SKILLS, zhumbakPack } from '../src/content/bundled';
 import { answerFor, registerStudent, submitAnswer } from '../src/logic/session';
-import { DAILY_GOAL, hasLittleEvidence, studentKnowledge, studentReview, studentStats, todayProgress } from '../src/logic/stats';
+import { hasLittleEvidence, studentKnowledge, studentReview, studentStats } from '../src/logic/stats';
 import { reviewSource } from '../src/logic/routes';
 import { AppStore } from '../src/storage/appStore';
 import { MemoryKeyValueStore } from '../src/storage/kv';
@@ -41,18 +41,6 @@ describe('studentStats', () => {
     }
     expect(ru['streak.weekdays'].split(',')).toHaveLength(7);
     expect(new Set(kk['streak.weekdays'].split(',')).size).toBe(7);
-  });
-});
-
-describe('todayProgress', () => {
-  it('counts today\'s answers by the local day and stops at the goal', () => {
-    const now = new Date(2026, 10, 26, 18);
-    const at = (d: Date) => ({ answeredAt: d.toISOString() }) as never;
-    const yesterday = new Date(2026, 10, 25, 23, 30);
-    const morning = new Date(2026, 10, 26, 0, 10);
-    expect(todayProgress([at(yesterday)], now)).toEqual({ done: 0, goal: DAILY_GOAL });
-    expect(todayProgress([at(yesterday), at(morning), at(now)], now)).toEqual({ done: 2, goal: DAILY_GOAL });
-    expect(todayProgress(Array.from({ length: 9 }, () => at(now)), now).done).toBe(DAILY_GOAL);
   });
 });
 

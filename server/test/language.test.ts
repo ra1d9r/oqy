@@ -27,7 +27,7 @@ const closedOf = (lang: Lang) => tasks.filter((t) => t.lang === lang && isClosed
 
 function setup(ai?: SyncAiDeps) {
   let minute = 0;
-  const app = createApp({ storage: new MemoryStorage(), pool: tasks, skills, fixedPacks, now: () => new Date('2026-11-26T14:00:00.000Z'), ...(ai ? { ai } : {}) });
+  const app = createApp({ storage: new MemoryStorage(), pool: tasks, skills, fixedPacks, now: () => new Date('2026-11-26T14:00:00.000Z'), ...(ai ? { ai: { planDay: false, ...ai } } : {}) });
   const device = new MemoryLocalStore();
   const sync = async (lang?: Lang) => {
     const body = { ...(await buildSyncRequest(device, STUDENT)), ...(lang ? { lang } : {}) };

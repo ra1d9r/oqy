@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   AnswerLogEntry,
+  DailyPlan,
   IsoDateTime,
   Lang,
   Pack,
@@ -34,6 +35,7 @@ const KEYS = {
   synced: 'syncedIds',
   reviews: 'reviews',
   lastSync: 'lastSyncAt',
+  plan: 'plan',
 } as const;
 
 /**
@@ -168,6 +170,15 @@ export class AppStore implements LocalStore {
       for (const r of reviews) byId.set(r.entryId, Review.parse(r));
       await this.write(KEYS.reviews, [...byId.values()]);
     });
+  }
+
+  /** Today's plan as the server sent it (the device builds its own when this one is not for today). */
+  loadPlan() {
+    return this.read(KEYS.plan, DailyPlan);
+  }
+
+  savePlan(plan: DailyPlan) {
+    return this.serial(async () => this.write(KEYS.plan, DailyPlan.parse(plan)));
   }
 
   loadLastSyncAt() {

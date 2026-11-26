@@ -52,7 +52,8 @@ async function setup(ai: Omit<SyncAiDeps, 'onChoiceFailed'>) {
     pool: all,
     skills,
     now: () => SYNC_AT,
-    ai: { ...ai, onChoiceFailed: (reason) => failures.push(reason) },
+    // The daily plan has its own tests (sync.plan.test.ts).
+    ai: { planDay: false, ...ai, onChoiceFailed: (reason) => failures.push(reason) },
   });
   const profile = createProfile(STUDENT, skills.map((s) => s.id), T0);
   const pack: Pack = buildPack(profile, tasks, 5, { now: T0, id: 'pack-1' });

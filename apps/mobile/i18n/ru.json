@@ -330,6 +330,8 @@
   "v2.practice.review": "Повторение",
   "v2.practice.reviewDue": "Пора повторить",
   "v2.practice.reviewOverdue": "Просрочено на {n} дн.",
+  "v2.practice.topic": "Тренировка темы",
+  "v2.practice.topicMeta": "Подтянем эту тему",
   "v2.practice.zhTitleMath": "Загадки и ошибки в решениях",
   "v2.practice.zhMath": "Задачи-загадки и поиск ошибки в чужом решении",
   "v2.practice.testsMath": "Задачи по темам: проценты, уравнения, графики, вероятность",
