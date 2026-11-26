@@ -5,6 +5,7 @@ import { Card } from './Card';
 import { Detective, Reading } from './illustrations';
 import { Tappable } from './Tappable';
 import { Txt } from './Txt';
+import { formatSize, useT } from './useT';
 
 type Props = {
   book: Book;
@@ -14,20 +15,14 @@ type Props = {
   onDownload: () => void;
 };
 
-const formatMb = (mb: number) => `${mb.toString().replace('.', ',')} МБ`;
-
 /** «Книга · …» (Figma 07): cover card 176 pt, meta caption, download status. */
 export function BookCard({ book, downloaded, online, onOpen, onDownload }: Props) {
-  const available = downloaded || online;
+  const t = useT();
+  const size = formatSize(t, book.size_mb);
+  const status = downloaded ? t('ui.book.statusDownloaded') : online ? t('ui.book.openOnline') : t('ui.common.needNetwork');
   return (
     <View style={{ flex: 1, gap: spacing.sm }}>
-      <Card
-        tone={book.tone}
-        padding={spacing.md}
-        style={{ height: 176, gap: spacing.xs }}
-        onPress={onOpen}
-        label={`${book.title}. ${book.meta}. ${downloaded ? 'Скачано' : available ? 'Открыть онлайн' : 'Нужна сеть'}`}
-      >
+      <Card tone={book.tone} padding={spacing.md} style={{ height: 176, gap: spacing.xs }} onPress={onOpen} label={`${book.title}. ${book.meta}. ${status}`}>
         <Txt variant="kicker">{book.kicker}</Txt>
         <Txt variant="displayM" numberOfLines={2}>
           {book.title}
@@ -43,19 +38,17 @@ export function BookCard({ book, downloaded, online, onOpen, onDownload }: Props
       <Txt variant="caption">{book.meta}</Txt>
       {downloaded ? (
         <Txt variant="labelM" color={colors.success}>
-          ↓  Скачано
+          {t('ui.book.downloaded')}
         </Txt>
       ) : online ? (
-        <Tappable label={`Скачать «${book.title}», ${formatMb(book.size_mb)}`} onPress={onDownload} style={{ minHeight: 18, justifyContent: 'center' }} hitSlop={12}>
-          <Txt variant="labelM">↓  Скачать · {formatMb(book.size_mb)}</Txt>
+        <Tappable label={t('ui.book.downloadA11y', { title: book.title, size })} onPress={onDownload} style={{ minHeight: 18, justifyContent: 'center' }} hitSlop={12}>
+          <Txt variant="labelM">{t('ui.book.download', { size })}</Txt>
         </Tappable>
       ) : (
         <Txt variant="labelM" color={colors.textSecondary}>
-          Нужна сеть
+          {t('ui.common.needNetwork')}
         </Txt>
       )}
     </View>
   );
 }
-
-export { formatMb };

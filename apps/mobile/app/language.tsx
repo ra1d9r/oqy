@@ -8,6 +8,7 @@ import { Card } from '../src/ui/Card';
 import { Mascot } from '../src/ui/illustrations';
 import { Screen } from '../src/ui/Screen';
 import { Txt } from '../src/ui/Txt';
+import { useT } from '../src/ui/useT';
 
 const LANGS: { id: Language; title: string; hint: string }[] = [
   { id: 'ru', title: 'Русский', hint: 'Тексты и подсказки на русском' },
@@ -18,6 +19,7 @@ const LANGS: { id: Language; title: string; hint: string }[] = [
 export default function LanguageScreen() {
   const router = useRouter();
   const { profile, setLanguage, finishOnboarding } = useStore();
+  const t = useT();
 
   return (
     <Screen standalone gap={spacing.lg}>
@@ -31,7 +33,7 @@ export default function LanguageScreen() {
         {LANGS.map((l) => {
           const on = profile.language === l.id;
           return (
-            <Card key={l.id} tone={on ? 'lavender' : 'white'} onPress={() => setLanguage(l.id)} label={`${l.title}${on ? ', выбран' : ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+            <Card key={l.id} tone={on ? 'lavender' : 'white'} onPress={() => setLanguage(l.id)} label={`${l.title}${on ? t('ui.answer.selected') : ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
               <View style={{ flex: 1, gap: spacing.xs }}>
                 <Txt variant="displayM">{l.title}</Txt>
                 <Txt variant="caption" color={colors.textSecondary}>
@@ -44,10 +46,10 @@ export default function LanguageScreen() {
         })}
       </View>
       <Txt variant="caption" color={colors.textSecondary} align="center">
-        Язык можно сменить в настройках профиля.
+        {t('ui.lang.hint')}
       </Txt>
       <Button
-        title="Продолжить"
+        title={t('ui.common.continue')}
         onPress={() => {
           finishOnboarding();
           router.replace('/auth');

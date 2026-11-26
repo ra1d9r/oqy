@@ -6,6 +6,7 @@ import { useStore } from '../src/data/store';
 import { colors, spacing } from '../src/theme';
 import { Mascot } from '../src/ui/illustrations';
 import { Txt } from '../src/ui/Txt';
+import { useT } from '../src/ui/useT';
 
 const SPLASH_MS = 900;
 
@@ -13,11 +14,12 @@ const SPLASH_MS = 900;
 export default function Splash() {
   const { ready, onboarded, signedIn } = useStore();
   const router = useRouter();
+  const t = useT();
 
   useEffect(() => {
     if (!ready) return;
-    const t = setTimeout(() => router.replace(!onboarded ? '/onboarding' : !signedIn ? '/auth' : '/home'), SPLASH_MS);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => router.replace(!onboarded ? '/onboarding' : !signedIn ? '/auth' : '/home'), SPLASH_MS);
+    return () => clearTimeout(timer);
   }, [ready, onboarded, signedIn, router]);
 
   return (
@@ -27,7 +29,7 @@ export default function Splash() {
         <Txt variant="displayNumber" accessibilityRole="header">
           oqy!
         </Txt>
-        <Txt variant="kicker">Читай между строк</Txt>
+        <Txt variant="kicker">{t('ui.home.kicker')}</Txt>
       </View>
     </SafeAreaView>
   );

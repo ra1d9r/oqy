@@ -2,6 +2,7 @@ import { View } from 'react-native';
 import { colors, radius, spacing, stroke } from '../theme';
 import { Tappable } from './Tappable';
 import { Txt } from './Txt';
+import { useT } from './useT';
 
 export type AnswerState = 'idle' | 'selected' | 'correct' | 'wrong';
 
@@ -12,7 +13,7 @@ const look: Record<AnswerState, { bg: string; badge: string; badgeInk: string; m
   wrong: { bg: colors.dangerSoft, badge: colors.danger, badgeInk: colors.textOnDark, mark: '✕' },
 };
 
-const stateWord: Record<AnswerState, string> = { idle: '', selected: ', выбран', correct: ', верно', wrong: ', неверно' };
+const stateKey = { selected: 'ui.answer.selected', correct: 'ui.answer.correct', wrong: 'ui.answer.wrong' } as const;
 
 type Props = {
   letter: string;
@@ -25,10 +26,12 @@ type Props = {
 /** Answer А/Б/В (Figma 03): letter badge, Body/L, sky when chosen. */
 export function AnswerOption({ letter, text, state, onPress, disabled }: Props) {
   const l = look[state];
+  const t = useT();
+  const stateWord = state === 'idle' ? '' : t(stateKey[state]);
   return (
     <Tappable
       role="radio"
-      label={`${letter}: ${text}${stateWord[state]}`}
+      label={`${letter}: ${text}${stateWord}`}
       accessibilityState={{ checked: state !== 'idle', disabled: !!disabled }}
       onPress={onPress}
       disabled={disabled}

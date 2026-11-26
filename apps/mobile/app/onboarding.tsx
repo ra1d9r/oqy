@@ -8,28 +8,24 @@ import { CaseFiles, Mascot, Reading } from '../src/ui/illustrations';
 import { Screen } from '../src/ui/Screen';
 import { Tappable } from '../src/ui/Tappable';
 import { Txt } from '../src/ui/Txt';
+import { useT } from '../src/ui/useT';
+import type { MessageKey } from '../src/i18n';
 
-type Slide = { kicker: string; title: string; text: string; tone: Tone; art: ReactNode };
+type Slide = { id: 1 | 2 | 3; tone: Tone; art: ReactNode };
 
 const SLIDES: Slide[] = [
   {
-    kicker: 'Что такое oqy!',
-    title: 'Читай между строк',
-    text: 'Короткие тексты, детективы и споры источников. Учимся понимать главное, замечать детали и делать выводы.',
+    id: 1,
     tone: 'sky',
     art: <Reading big width={150} />,
   },
   {
-    kicker: 'Знакомься',
-    title: 'Это Листик',
-    text: 'Твой ИИ-напарник. Он разбирает ответы, подсказывает и никогда не ругает за ошибки.',
+    id: 2,
     tone: 'mint',
     art: <Mascot width={130} />,
   },
   {
-    kicker: 'Без сети',
-    title: 'Скачал — и читай',
-    text: 'Книги и задания работают офлайн. Ответы сохранятся на телефоне и отправятся, когда появится интернет.',
+    id: 3,
     tone: 'sun',
     art: <CaseFiles size={170} />,
   },
@@ -38,9 +34,11 @@ const SLIDES: Slide[] = [
 /** Onboarding (not in Figma): 3 slides, then the language choice. */
 export default function Onboarding() {
   const router = useRouter();
+  const t = useT();
   const [i, setI] = useState(0);
   const slide = SLIDES[i]!;
   const last = i === SLIDES.length - 1;
+  const text = (part: 'kicker' | 'title' | 'text') => t(`ui.onb.s${slide.id}.${part}` as MessageKey);
   const next = () => (last ? router.replace('/language') : setI(i + 1));
 
   return (
@@ -50,8 +48,8 @@ export default function Onboarding() {
           oqy!
         </Txt>
         {last ? null : (
-          <Tappable label="Пропустить" onPress={() => router.replace('/language')} style={{ justifyContent: 'center', paddingHorizontal: spacing.sm }}>
-            <Txt variant="labelM">Пропустить</Txt>
+          <Tappable label={t('ui.onb.skip')} onPress={() => router.replace('/language')} style={{ justifyContent: 'center', paddingHorizontal: spacing.sm }}>
+            <Txt variant="labelM">{t('ui.onb.skip')}</Txt>
           </Tappable>
         )}
       </View>
@@ -59,17 +57,17 @@ export default function Onboarding() {
       <Card tone={slide.tone} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xl }}>
         {slide.art}
         <View style={{ gap: spacing.sm, alignItems: 'center' }} accessibilityLiveRegion="polite">
-          <Txt variant="kicker">{slide.kicker}</Txt>
+          <Txt variant="kicker">{text('kicker')}</Txt>
           <Txt variant="displayXL" align="center" accessibilityRole="header">
-            {slide.title}
+            {text('title')}
           </Txt>
           <Txt variant="bodyL" align="center">
-            {slide.text}
+            {text('text')}
           </Txt>
         </View>
       </Card>
 
-      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: spacing.sm }} accessible accessibilityLabel={`Слайд ${i + 1} из ${SLIDES.length}`}>
+      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: spacing.sm }} accessible accessibilityLabel={t('ui.onb.dotsA11y', { i: i + 1, n: SLIDES.length })}>
         {SLIDES.map((_, k) => (
           <View
             key={k}
@@ -78,7 +76,7 @@ export default function Onboarding() {
         ))}
       </View>
 
-      <Button title={last ? 'Начать' : 'Дальше'} onPress={next} />
+      <Button title={t(last ? 'ui.onb.start' : 'ui.common.next')} onPress={next} />
     </Screen>
   );
 }

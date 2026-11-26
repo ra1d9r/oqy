@@ -1,4 +1,5 @@
-import { Platform, StyleSheet, Text, type TextProps, type TextStyle } from 'react-native';
+import { Children, type ReactNode } from 'react';
+import { StyleSheet, Text, type TextProps, type TextStyle } from 'react-native';
 import { colors, fonts, type TypeVariant, type as typeScale } from '../theme';
 
 type Props = TextProps & {
@@ -10,20 +11,30 @@ type Props = TextProps & {
 };
 
 /** All text goes through here: one place for the Figma text styles. */
-export function Txt({ variant = 'bodyM', color = colors.textPrimary, align, scale = 1, style, ...rest }: Props) {
+export function Txt({ variant = 'bodyM', color = colors.textPrimary, align, scale = 1, style, children, ...rest }: Props) {
   const base = typeScale[variant];
   const sized =
     scale === 1 ? base : { ...base, fontSize: Math.round(base.fontSize * scale), lineHeight: Math.round(base.lineHeight * scale) };
-  return <Text {...rest} style={[sized, { color }, align ? { textAlign: align } : null, style, webFallback(style, base.fontFamily)]} />;
+  return (
+    <Text {...rest} style={[sized, { color }, align ? { textAlign: align } : null, style, kazakhFace(style, base.fontFamily, children)]}>
+      {children}
+    </Text>
+  );
 }
 
+/** Letters of the Kazakh alphabet that Unbounded lacks (і is there). */
+const KAZAKH = /[әғқңөұүһӘҒҚҢӨҰҮҺ]/;
+
 /**
- * The Unbounded build in @expo-google-fonts has no Kazakh letters (ә ғ қ ң ұ ү һ):
- * on the web «Жұмбақ» fell back to a serif. Nunito has them, so it backs
- * Unbounded up per glyph. Android does per-glyph fallback by itself.
+ * The Unbounded build in @expo-google-fonts has no Kazakh letters, so «Жұмбақ»
+ * came out in two fonts. A heading with such a letter is set whole in
+ * Nunito Black, which has them: one face per line, on Android and on the web.
  */
-function webFallback(style: TextProps['style'], baseFamily: string): TextStyle | null {
-  if (Platform.OS !== 'web') return null;
+function kazakhFace(style: TextProps['style'], baseFamily: string, children: ReactNode): TextStyle | null {
   const family = (StyleSheet.flatten(style)?.fontFamily as string | undefined) ?? baseFamily;
-  return family.startsWith('Unbounded') ? { fontFamily: `${family}, ${fonts.nunitoBlack}, sans-serif` } : null;
+  if (!family.startsWith('Unbounded')) return null;
+  const text = Children.toArray(children)
+    .filter((c) => typeof c === 'string' || typeof c === 'number')
+    .join('');
+  return KAZAKH.test(text) ? { fontFamily: fonts.nunitoBlack } : null;
 }

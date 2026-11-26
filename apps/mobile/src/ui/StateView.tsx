@@ -4,15 +4,11 @@ import { Button } from './Button';
 import { Card } from './Card';
 import { Mascot } from './illustrations';
 import { Txt } from './Txt';
+import { useT } from './useT';
 
 export type StateKind = 'empty' | 'loading' | 'error' | 'offline';
 
-const defaults: Record<StateKind, { title: string; text: string; tone: 'white' | 'sky' | 'peach' | 'sun' }> = {
-  loading: { title: 'Листаю страницы…', text: 'Секунду, всё почти готово.', tone: 'white' },
-  empty: { title: 'Пока пусто', text: 'Здесь появится то, что ты добавишь.', tone: 'sun' },
-  error: { title: 'Что-то пошло не так', text: 'Это не твоя ошибка. Попробуй ещё раз.', tone: 'peach' },
-  offline: { title: 'Нужна сеть', text: 'Ты офлайн. Скачанные материалы открываются и без интернета.', tone: 'sky' },
-};
+const tones = { loading: 'white', empty: 'sun', error: 'peach', offline: 'sky' } as const;
 
 type Props = {
   kind: StateKind;
@@ -23,12 +19,13 @@ type Props = {
 
 /** One look for loading, empty, error and no-network, on every list and screen. */
 export function StateView({ kind, title, text, action }: Props) {
-  const d = defaults[kind];
+  const t = useT();
+  const d = { tone: tones[kind], title: t(`ui.state.${kind}.title`), text: t(`ui.state.${kind}.text`) };
   return (
     <Card tone={d.tone} style={{ alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl }}>
       {kind === 'loading' ? (
         <View style={{ height: 84, justifyContent: 'center' }}>
-          <ActivityIndicator size="large" color={colors.textPrimary} accessibilityLabel="Загрузка" />
+          <ActivityIndicator size="large" color={colors.textPrimary} accessibilityLabel={t('ui.a11y.loading')} />
         </View>
       ) : (
         <Mascot mood={kind === 'empty' ? 'happy' : 'thinking'} width={64} />

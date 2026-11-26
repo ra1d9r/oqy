@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { reviewFor, taskItem } from '../../../src/data/api';
-import { tasks } from '../../../src/data/mock';
+import { localTasks } from '../../../src/data/l10n';
 import { useStore } from '../../../src/data/store';
 import { spacing } from '../../../src/theme';
 import { Button } from '../../../src/ui/Button';
@@ -12,26 +12,28 @@ import { Screen } from '../../../src/ui/Screen';
 import { StateView } from '../../../src/ui/StateView';
 import { TopBar } from '../../../src/ui/TopBar';
 import { Txt } from '../../../src/ui/Txt';
+import { useT } from '../../../src/ui/useT';
 
 /** Figma 05 · Разбор ответа (24:18454). */
 export default function Review() {
   const router = useRouter();
   const { online } = useStore();
+  const t = useT();
   const p = useLocalSearchParams<{ item?: string; option?: string; i?: string; s?: string }>();
   const item = p.item ? taskItem(p.item) : undefined;
-  const task = item ? tasks.find((t) => t.id === item.task_id) : undefined;
-  const topBar = <TopBar left="back" title="Твой разбор" right={{ kind: 'icon', icon: 'iconStar', label: 'Достижения', href: '/profile/achievements' }} />;
+  const task = item ? localTasks(t.lang).find((x) => x.id === item.task_id) : undefined;
+  const topBar = <TopBar left="back" title={t('ui.review.kicker')} right={{ kind: 'icon', icon: 'iconStar', label: t('ui.a11y.achievements'), href: '/profile/achievements' }} />;
 
   if (!item || !task) {
     return (
       <Screen topBar={topBar}>
-        <StateView kind="empty" title="Разбора пока нет" text="Ответь на вопрос — и Листик разберёт ответ." action={{ title: 'К практике', onPress: () => router.replace('/practice') }} />
+        <StateView kind="empty" title={t('ui.review.emptyTitle')} text={t('ui.review.emptyText')} action={{ title: t('ui.review.toPractice'), onPress: () => router.replace('/practice') }} />
       </Screen>
     );
   }
 
   const correct = p.option === item.correct_option_id;
-  const review = reviewFor(item, correct);
+  const review = reviewFor(item, correct, t.lang);
   const index = Number(p.i ?? 0) || 0;
   const last = item.position >= item.total;
 
@@ -46,7 +48,7 @@ export default function Review() {
       topBar={topBar}
       footer={
         <View style={{ paddingHorizontal: spacing.xl, paddingBottom: spacing.xl, paddingTop: spacing.sm }}>
-          <Button title="Тренироваться дальше" onPress={next} />
+          <Button title={t('ui.review.next')} onPress={next} />
         </View>
       }
     >
@@ -56,8 +58,8 @@ export default function Review() {
 
       <Card style={{ minHeight: 134, flexDirection: 'row', alignItems: 'center', gap: spacing.lg }}>
         <View style={{ flex: 1, gap: spacing.xs }}>
-          <Txt variant="kicker">Твой ИИ-напарник</Txt>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }} accessible accessibilityLabel={`${review.score} из ${review.max_score}`}>
+          <Txt variant="kicker">{t('ui.review.partner')}</Txt>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }} accessible accessibilityLabel={t('ui.review.scoreA11y', { score: review.score, max: review.max_score })}>
             <Txt variant="displayNumber">{review.score}</Txt>
             <Txt variant="displayL"> / {review.max_score}</Txt>
           </View>
@@ -67,12 +69,12 @@ export default function Review() {
       </Card>
 
       <Card tone="mint" style={{ gap: spacing.xs }}>
-        <Txt variant="labelL">✓  Сильная сторона</Txt>
+        <Txt variant="labelL">{t('ui.review.strength')}</Txt>
         <Txt variant="bodyL">{review.strength.join('\n')}</Txt>
       </Card>
 
       <Card tone="peach" style={{ gap: spacing.xs }}>
-        <Txt variant="labelL">!  Чего не хватило</Txt>
+        <Txt variant="labelL">{t('ui.review.gap')}</Txt>
         <Txt variant="bodyL">{review.gap.join('\n')}</Txt>
       </Card>
 
@@ -81,7 +83,7 @@ export default function Review() {
         <Txt variant="bodyM">{review.advice.join('\n')}</Txt>
       </Card>
 
-      {online ? null : <Txt variant="bodyL">Ответ сохранён. ИИ проверит его после подключения</Txt>}
+      {online ? null : <Txt variant="bodyL">{t('ui.review.savedOffline')}</Txt>}
     </Screen>
   );
 }

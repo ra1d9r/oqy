@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { roadmapSteps } from '../../../src/data/mock';
+import { localSteps } from '../../../src/data/l10n';
 import type { RoadmapStep as Step } from '../../../src/data/schema';
 import { useStore } from '../../../src/data/store';
 import { colors, radius, spacing } from '../../../src/theme';
@@ -15,6 +15,7 @@ import { Screen } from '../../../src/ui/Screen';
 import { Sheet } from '../../../src/ui/Sheet';
 import { TopBar } from '../../../src/ui/TopBar';
 import { Txt } from '../../../src/ui/Txt';
+import { useT } from '../../../src/ui/useT';
 
 /** Step coins from Figma («Маршрут · 7 шагов»), moved to the 372-wide content box. */
 const STEP_POS = [
@@ -27,12 +28,13 @@ const STEP_POS = [
   { left: 46, top: 384 },
 ];
 
-const statusTitle = { done: 'пройден', current: 'сейчас', locked: 'закрыт' } as const;
 
 /** Figma 08 · Roadmap «Путь читателя» (48:314). */
 export default function Roadmap() {
   const router = useRouter();
   const { downloads, online, profile } = useStore();
+  const t = useT();
+  const roadmapSteps = localSteps(t.lang);
   const [picked, setPicked] = useState<Step | null>(null);
   const done = roadmapSteps.filter((s) => s.status === 'done').length;
   const total = roadmapSteps.length;
@@ -48,41 +50,41 @@ export default function Roadmap() {
       background={colors.accentSkySoft}
       gap={0}
       contentStyle={{ paddingHorizontal: 24, paddingTop: 20 }}
-      topBar={<TopBar title="Книжная полка" divider right={{ kind: 'avatar' }} />}
+      topBar={<TopBar title={t('ui.library.kicker')} divider right={{ kind: 'avatar' }} />}
       footer={
         <View style={{ backgroundColor: colors.bgSurface, paddingHorizontal: 24, paddingTop: spacing.sm, paddingBottom: 14, gap: 10, borderBottomWidth: 1, borderBottomColor: colors.borderSoft }}>
           <Txt variant="caption" color={colors.textSecondary}>
-            Следующий шаг — новая глава
+            {t('ui.roadmap.next')}
           </Txt>
-          <Button title="Продолжить чтение" variant="sun" onPress={() => current && read(current)} label={current ? `Продолжить чтение: шаг ${current.position}` : 'Продолжить чтение'} />
+          <Button title={t('ui.library.continue')} variant="sun" onPress={() => current && read(current)} label={current ? t('ui.roadmap.continueA11y', { n: current.position }) : t('ui.library.continue')} />
         </View>
       }
     >
       <View
         style={{ minHeight: 76, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, backgroundColor: colors.bgSurface, justifyContent: 'center', paddingLeft: 75, paddingRight: spacing.lg }}
         accessible
-        accessibilityLabel={`Глава за главой. Читай понемногу каждый день. Дней подряд: ${profile.streak_days}`}
+        accessibilityLabel={t('ui.roadmap.dailyA11y', { n: profile.streak_days })}
       >
         <Fire width={87} number={profile.streak_days} style={{ position: 'absolute', left: -6, top: -4 }} />
-        <Txt variant="labelL">Глава за главой</Txt>
+        <Txt variant="labelL">{t('ui.roadmap.daily')}</Txt>
         <Txt variant="caption" color={colors.textSecondary} style={{ marginTop: 5 }}>
-          Читай понемногу каждый день
+          {t('ui.roadmap.dailyText')}
         </Txt>
       </View>
 
       <Txt variant="kicker" color={colors.textSecondary} style={{ marginTop: 19 }}>
-        Твоя книжная история
+        {t('ui.roadmap.kicker')}
       </Txt>
       <Txt variant="displayL" accessibilityRole="header">
-        Путь читателя
+        {t('ui.roadmap.title')}
       </Txt>
       <View style={{ flexDirection: 'row', marginTop: spacing.sm, marginBottom: 2 }}>
         <Txt variant="bodyM" color={colors.textSecondary} style={{ flex: 1 }}>
-          {done} из {total} шагов пройдено
+          {t('ui.roadmap.done', { d: done, t: total })}
         </Txt>
         <Txt variant="labelM">{percent}%</Txt>
       </View>
-      <ProgressBar percent={percent} fill={colors.textPrimary} track={colors.bgSurface} label={`Пройдено ${done} из ${total} шагов`} />
+      <ProgressBar percent={percent} fill={colors.textPrimary} track={colors.bgSurface} label={t('ui.roadmap.done', { d: done, t: total })} />
 
       <View style={{ marginTop: 28, marginBottom: spacing.xl }}>
         <ScaledBox baseWidth={372} baseHeight={440}>
@@ -99,26 +101,26 @@ export default function Roadmap() {
         </ScaledBox>
       </View>
 
-      <Sheet visible={!!picked} onClose={() => setPicked(null)} closeTitle="Закрыть">
+      <Sheet visible={!!picked} onClose={() => setPicked(null)} closeTitle={t('ui.common.close')}>
         {picked ? (
           <>
             {/* «Сейчас Шаг» callout (Figma 48:432). */}
             <Txt variant="kicker">
-              {picked.status === 'current' ? `Сейчас · шаг ${picked.position}` : `Шаг ${picked.position} · ${statusTitle[picked.status]}`}
+              {picked.status === 'current' ? t('ui.roadmap.now', { n: picked.position }) : t('ui.roadmap.stepStatus', { n: picked.position, status: t(`ui.roadmap.status.${picked.status}`) })}
             </Txt>
             <Txt variant="displayL">{picked.title}</Txt>
             <Txt variant="bodyM" color={colors.textSecondary}>
               {picked.status === 'locked'
-                ? `Откроется после шага ${currentIndex}.`
+                ? t('ui.roadmap.locked', { n: currentIndex })
                 : readable(picked)
                   ? picked.status === 'done'
-                    ? 'Уже прочитано. Можно перечитать.'
-                    : 'Новая глава ждёт тебя.'
-                  : 'Эта книга не скачана, а сети сейчас нет.'}
+                    ? t('ui.roadmap.reread')
+                    : t('ui.roadmap.newChapter')
+                  : t('ui.roadmap.noNet')}
             </Txt>
             {readable(picked) ? (
               <Button
-                title={picked.status === 'done' ? 'Перечитать' : 'Читать'}
+                title={t(picked.status === 'done' ? 'ui.roadmap.rereadBtn' : 'ui.roadmap.read')}
                 variant="sun"
                 onPress={() => {
                   setPicked(null);

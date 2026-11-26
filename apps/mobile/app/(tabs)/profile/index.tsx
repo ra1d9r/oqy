@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
-import { skillProgress, skills } from '../../../src/data/mock';
+import { localSkills } from '../../../src/data/l10n';
+import { skillProgress } from '../../../src/data/mock';
 import { useStore } from '../../../src/data/store';
 import { colors, spacing, type Tone } from '../../../src/theme';
 import { Card } from '../../../src/ui/Card';
@@ -9,24 +10,24 @@ import { ProgressBar } from '../../../src/ui/ProgressBar';
 import { Screen } from '../../../src/ui/Screen';
 import { TopBar } from '../../../src/ui/TopBar';
 import { Txt } from '../../../src/ui/Txt';
-
-/** «с ноября»: month in the genitive. */
-const SINCE = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+import { useT } from '../../../src/ui/useT';
 
 /** Figma 06 · Профиль (24:18484). */
 export default function Profile() {
   const router = useRouter();
   const { profile } = useStore();
-  const since = SINCE[new Date(profile.joined_at).getMonth()] ?? '';
+  const t = useT();
+  // «с ноября» / «қарашадан бері»: the month form each language needs.
+  const month = t('ui.profile.months').split(',')[new Date(profile.joined_at).getMonth()] ?? '';
 
-  const stats: { value: string; label: string; tone: Tone }[] = [
-    { value: String(profile.texts_read), label: 'текстов', tone: 'sun' },
-    { value: `${profile.comprehension_percent}%`, label: 'понимание', tone: 'mint' },
-    { value: String(profile.streak_days), label: 'дней подряд', tone: 'peach' },
+  const stats: { value: string; label: string; tone: Tone; streak?: boolean }[] = [
+    { value: String(profile.texts_read), label: t.plural('ui.profile.texts', profile.texts_read), tone: 'sun' },
+    { value: `${profile.comprehension_percent}%`, label: t('ui.profile.understanding'), tone: 'mint' },
+    { value: String(profile.streak_days), label: t.plural('ui.profile.days', profile.streak_days), tone: 'peach', streak: true },
   ];
 
   return (
-    <Screen topBar={<TopBar title="Мой профиль" right={{ kind: 'avatar', href: '/profile/settings', label: 'Настройки профиля' }} />}>
+    <Screen topBar={<TopBar title={t('ui.profile.kicker')} right={{ kind: 'avatar', href: '/profile/settings', label: t('ui.a11y.profileSettings') }} />}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xl, minHeight: 110 }}>
         <Avatar size={98} />
         <View style={{ flex: 1, gap: spacing.xs }}>
@@ -35,7 +36,7 @@ export default function Profile() {
           </Txt>
           <Txt variant="bodyL">{profile.motto}</Txt>
           <Txt variant="caption" color={colors.textSecondary}>
-            {`${profile.streak_days} дней в ритме  ·  с ${since}`}
+            {t.plural('ui.profile.rhythm', profile.streak_days, { month })}
           </Txt>
         </View>
       </View>
@@ -47,7 +48,7 @@ export default function Profile() {
             tone={s.tone}
             padding={spacing.md}
             style={{ flex: 1, height: 86, gap: spacing.xs }}
-            onPress={() => router.navigate(s.label === 'дней подряд' ? '/profile/achievements' : '/home/skills')}
+            onPress={() => router.navigate(s.streak ? '/profile/achievements' : '/home/skills')}
             label={`${s.value} ${s.label}`}
           >
             <Txt variant="displayL">{s.value}</Txt>
@@ -58,9 +59,9 @@ export default function Profile() {
 
       <Card style={{ gap: spacing.md }}>
         <Txt variant="displayM" accessibilityRole="header">
-          Мои суперсилы
+          {t('ui.profile.superpowers')}
         </Txt>
-        {skills.map((skill) => {
+        {localSkills(t.lang).map((skill) => {
           const percent = skillProgress.find((p) => p.skill_id === skill.id)?.percent ?? 0;
           return (
             <View key={skill.id} style={{ gap: spacing.xs }}>
@@ -76,14 +77,19 @@ export default function Profile() {
         })}
       </Card>
 
-      <Card tone="sky" onPress={() => router.navigate('/practice/zhumbak')} label="Детали решают. Ищи две улики для каждого вывода. У тебя получится! В Жұмбақ" style={{ gap: spacing.xs }}>
-        <Txt variant="displayM">Детали решают</Txt>
-        <Txt variant="bodyL">{'Ищи две улики для каждого\nвывода. У тебя получится!'}</Txt>
-        <Txt variant="labelM">В «Жұмбақ»  →</Txt>
+      <Card
+        tone="sky"
+        onPress={() => router.navigate('/practice/zhumbak')}
+        label={`${t('ui.profile.nextTitle')}. ${t('ui.profile.nextText')} ${t('ui.profile.nextLink')}`}
+        style={{ gap: spacing.xs }}
+      >
+        <Txt variant="displayM">{t('ui.profile.nextTitle')}</Txt>
+        <Txt variant="bodyL">{t('ui.profile.nextText')}</Txt>
+        <Txt variant="labelM">{t('ui.profile.nextLink')}</Txt>
       </Card>
 
       <Txt variant="caption" color={colors.textSecondary}>
-        Твой темп важнее чужих рекордов.
+        {t('ui.profile.pace')}
       </Txt>
     </Screen>
   );

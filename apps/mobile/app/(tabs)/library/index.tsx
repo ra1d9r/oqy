@@ -5,7 +5,7 @@ import { api, useLoad } from '../../../src/data/api';
 import type { Book } from '../../../src/data/schema';
 import { useStore } from '../../../src/data/store';
 import { colors, spacing } from '../../../src/theme';
-import { BookCard, formatMb } from '../../../src/ui/BookCard';
+import { BookCard } from '../../../src/ui/BookCard';
 import { Card } from '../../../src/ui/Card';
 import { Chip } from '../../../src/ui/Chip';
 import { ProgressBar } from '../../../src/ui/ProgressBar';
@@ -13,19 +13,21 @@ import { Screen } from '../../../src/ui/Screen';
 import { StateView } from '../../../src/ui/StateView';
 import { TopBar } from '../../../src/ui/TopBar';
 import { Txt } from '../../../src/ui/Txt';
+import { formatSize, useT } from '../../../src/ui/useT';
 
 type Filter = 'all' | 'reading' | 'downloaded';
-const FILTERS: { id: Filter; title: string }[] = [
-  { id: 'all', title: 'Все книги' },
-  { id: 'reading', title: 'Читаю' },
-  { id: 'downloaded', title: 'Скачано' },
-];
+const FILTERS = [
+  { id: 'all', title: 'ui.library.all' },
+  { id: 'reading', title: 'ui.library.reading' },
+  { id: 'downloaded', title: 'ui.library.downloaded' },
+] as const satisfies readonly { id: Filter; title: string }[];
 
 /** Figma 07 · Библиотека (24:18536). */
 export default function Library() {
   const router = useRouter();
   const { downloads, progress, online, download } = useStore();
-  const books = useLoad(api.books, []);
+  const t = useT();
+  const books = useLoad(() => api.books(t.lang), [t.lang]);
   const [filter, setFilter] = useState<Filter>('all');
 
   const current = progress['book-city'];
@@ -36,49 +38,49 @@ export default function Library() {
   return (
     <Screen
       background={colors.bgSurface}
-      topBar={<TopBar title="Книжная полка" right={{ kind: 'icon', icon: 'iconDownload', label: 'Управлять загрузками', href: '/library/downloads' }} />}
+      topBar={<TopBar title={t('ui.library.kicker')} right={{ kind: 'icon', icon: 'iconDownload', label: t('ui.a11y.manageDownloads'), href: '/library/downloads' }} />}
     >
       <View style={{ gap: spacing.xs }}>
         <Txt variant="displayL" accessibilityRole="header">
-          Ещё одну главу?
+          {t('ui.library.title')}
         </Txt>
-        <Txt variant="bodyM">Истории, после которых смотришь иначе.</Txt>
+        <Txt variant="bodyM">{t('ui.library.subtitle')}</Txt>
       </View>
 
       <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
         {FILTERS.map((f) => (
-          <Chip key={f.id} title={f.title} selected={filter === f.id} onPress={() => setFilter(f.id)} />
+          <Chip key={f.id} title={t(f.title)} selected={filter === f.id} onPress={() => setFilter(f.id)} />
         ))}
       </View>
 
       <Txt variant="displayM" accessibilityRole="header">
-        На твоей полке
+        {t('ui.library.onShelf')}
       </Txt>
 
       {current && filter !== 'downloaded' ? (
         <Card
           tone="lilac"
           onPress={() => router.navigate('/library/roadmap')}
-          label={`Продолжить чтение: Сад на крыше, ${current.percent}% прочитано, осталось ${current.minutes_left} минуты`}
+          label={t('ui.library.continueA11y', { title: 'Сад на крыше', p: current.percent, m: current.minutes_left })}
           style={{ minHeight: 108, justifyContent: 'center' }}
         >
           <View style={{ gap: spacing.xs, maxWidth: 260 }}>
-            <Txt variant="kicker">Продолжить чтение</Txt>
+            <Txt variant="kicker">{t('ui.library.continue')}</Txt>
             <Txt variant="displayM">Сад на крыше</Txt>
-            <ProgressBar percent={current.percent} height={10} fill={colors.lilac} track={colors.bgSunken} label={`Прочитано ${current.percent}%`} />
-            <Txt variant="caption">{`${current.percent}% прочитано  ·  осталось ${current.minutes_left} мин`}</Txt>
+            <ProgressBar percent={current.percent} height={10} fill={colors.lilac} track={colors.bgSunken} label={t('ui.library.readA11y', { p: current.percent })} />
+            <Txt variant="caption">{t('ui.library.readLeft', { p: current.percent, m: current.minutes_left })}</Txt>
           </View>
         </Card>
       ) : null}
 
       {books.status === 'loading' ? <StateView kind="loading" /> : null}
-      {books.status === 'error' ? <StateView kind={books.offline ? 'offline' : 'error'} action={{ title: 'Повторить', onPress: books.retry }} /> : null}
+      {books.status === 'error' ? <StateView kind={books.offline ? 'offline' : 'error'} action={{ title: t('ui.common.retry'), onPress: books.retry }} /> : null}
       {books.status === 'ready' && shown(books.data).length === 0 ? (
         <StateView
           kind="empty"
-          title={filter === 'downloaded' ? 'Пока ничего не скачано' : 'Ты ещё ничего не читаешь'}
-          text={filter === 'downloaded' ? 'Скачай книгу, чтобы читать без сети.' : 'Открой любую книгу — она появится здесь.'}
-          action={{ title: 'Все книги', onPress: () => setFilter('all') }}
+          title={t(filter === 'downloaded' ? 'ui.library.emptyDownloaded' : 'ui.library.emptyReading')}
+          text={t(filter === 'downloaded' ? 'ui.library.emptyDownloadedText' : 'ui.library.emptyReadingText')}
+          action={{ title: t('ui.library.all'), onPress: () => setFilter('all') }}
         />
       ) : null}
       {books.status === 'ready' ? (
@@ -105,20 +107,13 @@ export default function Library() {
         style={{ gap: spacing.xs }}
         onPress={() => router.navigate('/library/downloads')}
         role="link"
-        label={`С собой, даже без сети. Скачано материалов: ${downloads.length}. Управлять загрузками`}
+        label={t('ui.library.offlineA11y', { n: downloads.length })}
       >
-        <Txt variant="labelL">С собой, даже без сети</Txt>
-        <Txt variant="bodyM">{`${downloads.length} ${plural(downloads.length)} скачаны · ${formatMb(Math.round(downloadedSize * 10) / 10)}`}</Txt>
-        <Txt variant="labelM">Управлять загрузками  →</Txt>
+        <Txt variant="labelL">{t('ui.library.offlineTitle')}</Txt>
+        <Txt variant="bodyM">{t.plural('ui.library.offlineCount', downloads.length, { size: formatSize(t, downloadedSize) })}</Txt>
+        <Txt variant="labelM">{t('ui.library.manage')}</Txt>
       </Card>
     </Screen>
   );
 }
 
-function plural(n: number) {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return 'материал';
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'материала';
-  return 'материалов';
-}

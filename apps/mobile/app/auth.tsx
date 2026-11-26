@@ -9,6 +9,7 @@ import { Chip } from '../src/ui/Chip';
 import { Mascot } from '../src/ui/illustrations';
 import { Screen } from '../src/ui/Screen';
 import { Txt } from '../src/ui/Txt';
+import { useT } from '../src/ui/useT';
 
 const CODE_LENGTH = 6;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -22,6 +23,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export default function Auth() {
   const router = useRouter();
   const { signIn, continueAsGuest, online } = useStore();
+  const t = useT();
   const [mode, setMode] = useState<'signup' | 'signin'>('signup');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -31,9 +33,9 @@ export default function Auth() {
   const [error, setError] = useState<string | null>(null);
 
   const sendCode = () => {
-    if (mode === 'signup' && !name.trim()) return setError('Напиши, как тебя зовут.');
-    if (!EMAIL.test(email.trim())) return setError('Проверь почту: похоже, в адресе опечатка.');
-    if (!online) return setError('Чтобы получить код, нужна сеть. Можно продолжить без аккаунта.');
+    if (mode === 'signup' && !name.trim()) return setError(t('ui.auth.errName'));
+    if (!EMAIL.test(email.trim())) return setError(t('ui.auth.errEmail'));
+    if (!online) return setError(t('ui.auth.errOffline'));
     setError(null);
     setBusy(true);
     setTimeout(() => {
@@ -43,7 +45,7 @@ export default function Auth() {
   };
 
   const verify = () => {
-    if (code.length !== CODE_LENGTH) return setError(`В коде ${CODE_LENGTH} цифр.`);
+    if (code.length !== CODE_LENGTH) return setError(t('ui.auth.errCode', { n: CODE_LENGTH }));
     setError(null);
     signIn(name, email.trim());
     router.replace('/home');
@@ -54,30 +56,30 @@ export default function Auth() {
       <View style={{ alignItems: 'center', gap: spacing.sm, marginTop: spacing.lg }}>
         <Mascot width={80} />
         <Txt variant="displayL" align="center" accessibilityRole="header">
-          {step === 'code' ? 'Проверь почту' : mode === 'signup' ? 'Давай познакомимся' : 'С возвращением!'}
+          {t(step === 'code' ? 'ui.auth.checkMail' : mode === 'signup' ? 'ui.auth.signUpTitle' : 'ui.auth.signInTitle')}
         </Txt>
         <Txt variant="bodyM" align="center">
-          {step === 'code' ? `Мы отправили код на ${email.trim()}` : 'Аккаунт сохранит прогресс, даже если сменишь телефон.'}
+          {step === 'code' ? t('ui.auth.codeSent', { email: email.trim() }) : t('ui.auth.why')}
         </Txt>
       </View>
 
       {step === 'form' ? (
         <>
           <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: spacing.sm, justifyContent: 'center' }}>
-            <Chip title="Регистрация" selected={mode === 'signup'} onPress={() => setMode('signup')} />
-            <Chip title="Вход" selected={mode === 'signin'} onPress={() => setMode('signin')} />
+            <Chip title={t('ui.auth.signUp')} selected={mode === 'signup'} onPress={() => setMode('signup')} />
+            <Chip title={t('ui.auth.signIn')} selected={mode === 'signin'} onPress={() => setMode('signin')} />
           </View>
           <Card style={{ gap: spacing.md }}>
-            {mode === 'signup' ? <Field label="Имя" value={name} onChangeText={setName} autoComplete="given-name" placeholder="Например, Амина" /> : null}
-            <Field label="E-mail" value={email} onChangeText={setEmail} autoComplete="email" keyboardType="email-address" autoCapitalize="none" placeholder="name@mail.kz" />
+            {mode === 'signup' ? <Field label={t('ui.auth.name')} value={name} onChangeText={setName} autoComplete="given-name" placeholder={t('ui.auth.namePlaceholder')} /> : null}
+            <Field label={t('ui.auth.email')} value={email} onChangeText={setEmail} autoComplete="email" keyboardType="email-address" autoCapitalize="none" placeholder="name@mail.kz" />
           </Card>
-          <Button title="Получить код" onPress={sendCode} loading={busy} />
+          <Button title={t('ui.auth.getCode')} onPress={sendCode} loading={busy} />
         </>
       ) : (
         <>
           <Card style={{ gap: spacing.md }}>
             <Field
-              label="Код из письма"
+              label={t('ui.auth.code')}
               value={code}
               onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, CODE_LENGTH))}
               keyboardType="number-pad"
@@ -86,8 +88,8 @@ export default function Auth() {
               big
             />
           </Card>
-          <Button title="Войти" onPress={verify} />
-          <Button title="Изменить почту" variant="secondary" onPress={() => setStep('form')} />
+          <Button title={t('ui.auth.enter')} onPress={verify} />
+          <Button title={t('ui.auth.changeEmail')} variant="secondary" onPress={() => setStep('form')} />
         </>
       )}
 
@@ -100,7 +102,7 @@ export default function Auth() {
       ) : null}
 
       <Button
-        title="Продолжить без аккаунта"
+        title={t('ui.auth.guest')}
         variant="secondary"
         onPress={() => {
           continueAsGuest();
@@ -108,7 +110,7 @@ export default function Auth() {
         }}
       />
       <Txt variant="caption" color={colors.textSecondary} align="center">
-        Без аккаунта прогресс хранится только на этом телефоне.
+        {t('ui.auth.guestNote')}
       </Txt>
     </Screen>
   );

@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { zhumbakCase as kase } from '../../../src/data/mock';
+import { localCase } from '../../../src/data/l10n';
 import type { Clue } from '../../../src/data/schema';
 import { useStore } from '../../../src/data/store';
 import { colors, fonts, radius, spacing, stroke } from '../../../src/theme';
@@ -15,6 +15,7 @@ import { Sheet } from '../../../src/ui/Sheet';
 import { Tappable } from '../../../src/ui/Tappable';
 import { TopBar } from '../../../src/ui/TopBar';
 import { Txt } from '../../../src/ui/Txt';
+import { useT, type T } from '../../../src/ui/useT';
 
 /**
  * Card boxes in Figma coordinates (04 · Жұмбақ, group 50:715), moved so the
@@ -45,6 +46,8 @@ const TAPES = [
 export default function Zhumbak() {
   const router = useRouter();
   const { solveCase } = useStore();
+  const t = useT();
+  const kase = localCase(t.lang);
   const lockedTotal = kase.clues.filter((c) => c.locked).length;
   const [opened, setOpened] = useState<string[]>([]);
   const [shown, setShown] = useState<Clue | null>(null);
@@ -73,7 +76,7 @@ export default function Zhumbak() {
   return (
     <Screen
       gap={spacing.lg}
-      topBar={<TopBar left="back" title={`Дело № ${kase.number}`} right={{ kind: 'icon', icon: 'iconPractice', label: 'Материалы дела', onPress: () => setShowFile(true) }} />}
+      topBar={<TopBar left="back" title={t('ui.result.case', { n: kase.number })} right={{ kind: 'icon', icon: 'iconPractice', label: t('ui.zhumbak.files'), onPress: () => setShowFile(true) }} />}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <View style={{ gap: spacing.xs, flex: 1 }}>
@@ -92,7 +95,7 @@ export default function Zhumbak() {
           return (
             <Tappable
               key={clue.id}
-              label={open ? `Улика ${clue.n}: ${clue.title}` : `Улика ${clue.n}, закрыта. Открыть`}
+              label={open ? t('ui.zhumbak.clueOpen', { n: clue.n, title: clue.title }) : t('ui.zhumbak.clueLocked', { n: clue.n })}
               onPress={() => openClue(clue)}
               style={{ position: 'absolute', left: box.left, top: box.top, width: box.w, height: box.h, transform: [{ rotate: box.rotate }] }}
             >
@@ -144,7 +147,7 @@ export default function Zhumbak() {
       </ScaledBox>
 
       <Tappable
-        label={`Открыть улику, открыто ${opened.length} из ${lockedTotal}`}
+        label={t('ui.zhumbak.openClueA11y', { o: opened.length, t: lockedTotal })}
         onPress={openNext}
         disabled={opened.length >= lockedTotal}
         style={{
@@ -158,19 +161,19 @@ export default function Zhumbak() {
         }}
       >
         <Txt variant="caption">
-          Открыть улику {opened.length}/{lockedTotal}
+          {t('ui.zhumbak.openClue', { o: opened.length, t: lockedTotal })}
         </Txt>
       </Tappable>
 
       <View style={{ flexDirection: 'row', gap: spacing.lg, height: 216 }}>
-        <CaseFile index={fileIndex} name={chosen?.name} sex={chosen?.sex} citizenship={chosen?.citizenship} testimony={chosen?.testimony} />
+        <CaseFile t={t} index={fileIndex} name={chosen?.name} sex={chosen?.sex} citizenship={chosen?.citizenship} testimony={chosen?.testimony} />
         <View
           accessible
-          accessibilityLabel={chosen ? `Твоя версия: ${chosen.name}` : 'Кто виноват? Выбери подозреваемого ниже'}
+          accessibilityLabel={chosen ? t('ui.zhumbak.myGuessA11y', { name: chosen.name }) : t('ui.zhumbak.whoDidItA11y')}
           style={{ flex: 1, backgroundColor: colors.accentSun, borderWidth: 1, borderColor: colors.black, borderRadius: 20, alignItems: 'center', justifyContent: 'center', padding: spacing.md }}
         >
           <Txt style={{ fontFamily: fonts.nunitoBold, fontSize: 20, lineHeight: 30 }} color={colors.black} align="center">
-            {chosen ? `Думаю, это\n${chosen.name}` : 'Кто виноват?'}
+            {chosen ? t('ui.zhumbak.myGuess', { name: chosen.name }) : t('ui.zhumbak.whoDidIt')}
           </Txt>
         </View>
       </View>
@@ -205,12 +208,12 @@ export default function Zhumbak() {
         </View>
       </Card>
 
-      <Button title="Отправить вывод" onPress={submit} disabled={!chosen} label={chosen ? `Отправить вывод: ${chosen.name}` : 'Отправить вывод. Сначала выбери подозреваемого'} />
+      <Button title={t('ui.zhumbak.submit')} onPress={submit} disabled={!chosen} label={chosen ? t('ui.zhumbak.submitA11y', { name: chosen.name }) : t('ui.zhumbak.submitDisabledA11y')} />
 
       <Sheet visible={!!shown} onClose={() => setShown(null)}>
         {shown ? (
           <>
-            <Txt variant="kicker">Улика {String(shown.n).padStart(2, '0')}</Txt>
+            <Txt variant="kicker">{t('ui.zhumbak.clueKicker', { nn: String(shown.n).padStart(2, '0') })}</Txt>
             <Txt variant="displayL">{shown.title}</Txt>
             <Txt variant="bodyL">{shown.text}</Txt>
           </>
@@ -218,14 +221,14 @@ export default function Zhumbak() {
       </Sheet>
 
       <Sheet visible={showFile} onClose={() => setShowFile(false)}>
-        <Txt variant="kicker">Материалы дела № {kase.number}</Txt>
+        <Txt variant="kicker">{t('ui.zhumbak.filesTitle', { n: kase.number })}</Txt>
         {kase.clues.map((c) => (
           <Txt key={c.id} variant="bodyL">
-            {String(c.n).padStart(2, '0')}  {isOpen(c) ? `${c.title}: ${c.text}` : 'Улика ещё закрыта'}
+            {String(c.n).padStart(2, '0')}  {isOpen(c) ? `${c.title}: ${c.text}` : t('ui.zhumbak.clueClosed')}
           </Txt>
         ))}
         <Txt variant="labelL" style={{ marginTop: spacing.sm }}>
-          Показания
+          {t('ui.zhumbak.testimonies')}
         </Txt>
         {kase.suspects.map((s) => (
           <Txt key={s.id} variant="bodyM">
@@ -238,7 +241,7 @@ export default function Zhumbak() {
 }
 
 /** «Личное дело №N» (Figma 58:598): paper sheet with a photo slot and form lines. */
-function CaseFile({ index, name, sex, citizenship, testimony }: { index: number; name?: string; sex?: string; citizenship?: string; testimony?: string }) {
+function CaseFile({ t, index, name, sex, citizenship, testimony }: { t: T; index: number; name?: string; sex?: string; citizenship?: string; testimony?: string }) {
   const row = (label: string, value: string | undefined, line: 'dossierLineName' | 'dossierLineSex' | 'dossierLineCitizenship') => (
     <View style={{ height: 15, flexDirection: 'row', alignItems: 'flex-end' }}>
       <Txt style={{ fontFamily: fonts.nunitoSemiBold, fontSize: 10, lineHeight: 14 }} color={colors.black}>
@@ -253,18 +256,18 @@ function CaseFile({ index, name, sex, citizenship, testimony }: { index: number;
     </View>
   );
   return (
-    <View style={{ flex: 1.07 }} accessible accessibilityLabel={name ? `Личное дело: ${name}. ${testimony ?? ''}` : `Личное дело №${index}, подозреваемый не выбран`}>
+    <View style={{ flex: 1.07 }} accessible accessibilityLabel={name ? t('ui.zhumbak.fileA11y', { name, testimony: testimony ?? '' }) : t('ui.zhumbak.fileEmptyA11y', { i: index })}>
       <View style={{ position: 'absolute', left: 5, top: 4, right: -4, bottom: 0, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.black, borderRadius: 3 }} />
       <View style={{ flex: 1, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.black, borderRadius: 3, padding: 11, gap: 6 }}>
         <Txt style={{ fontFamily: fonts.nunitoSemiBold, fontSize: 15, lineHeight: 22 }} color={colors.black} align="center">
-          Личное дело №{index}
+          {t('ui.zhumbak.file', { i: index })}
         </Txt>
         <View style={{ flexDirection: 'row', gap: 7 }}>
           <View style={{ width: 45, height: 52, backgroundColor: colors.bgSunken, borderWidth: 1.5, borderColor: colors.black, borderRadius: 2 }} />
           <View style={{ flex: 1, gap: 1 }}>
-            {row('Имя:', name, 'dossierLineName')}
-            {row('Пол:', sex, 'dossierLineSex')}
-            {row('Гражданство:', citizenship, 'dossierLineCitizenship')}
+            {row(t('ui.zhumbak.name'), name, 'dossierLineName')}
+            {row(t('ui.zhumbak.sex'), sex, 'dossierLineSex')}
+            {row(t('ui.zhumbak.citizenship'), citizenship, 'dossierLineCitizenship')}
           </View>
         </View>
         {testimony ? (

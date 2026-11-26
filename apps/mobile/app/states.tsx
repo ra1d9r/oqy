@@ -3,16 +3,18 @@ import { Screen } from '../src/ui/Screen';
 import { StateView } from '../src/ui/StateView';
 import { TopBar } from '../src/ui/TopBar';
 import { Txt } from '../src/ui/Txt';
+import { useT } from '../src/ui/useT';
 
 /** All four list states on one page, for review (opened from the settings). */
 export default function States() {
+  const t = useT();
   return (
-    <Screen standalone gap={spacing.lg} topBar={<TopBar left="back" title="Состояния экранов" />}>
-      <Txt variant="bodyM">Так выглядят списки и экраны, когда данных нет, они грузятся, случилась ошибка или пропала сеть.</Txt>
+    <Screen standalone gap={spacing.lg} topBar={<TopBar left="back" title={t('ui.states.kicker')} />}>
+      <Txt variant="bodyM">{t('ui.states.text')}</Txt>
       <StateView kind="loading" />
       <StateView kind="empty" />
-      <StateView kind="error" action={{ title: 'Повторить', onPress: () => undefined }} />
-      <StateView kind="offline" action={{ title: 'Открыть скачанное', onPress: () => undefined }} />
+      <StateView kind="error" action={{ title: t('ui.common.retry'), onPress: () => undefined }} />
+      <StateView kind="offline" action={{ title: t('ui.states.openDownloaded'), onPress: () => undefined }} />
     </Screen>
   );
 }

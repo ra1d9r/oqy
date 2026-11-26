@@ -9,25 +9,27 @@ import { StateView } from '../../../src/ui/StateView';
 import { Tappable } from '../../../src/ui/Tappable';
 import { TopBar } from '../../../src/ui/TopBar';
 import { Txt } from '../../../src/ui/Txt';
+import { useT } from '../../../src/ui/useT';
 
 /** Figma 02 · Практика (24:18365). */
 export default function Practice() {
   const router = useRouter();
-  const tasks = useLoad(api.tasks, []);
-  const recommended = tasks.status === 'ready' ? tasks.data.find((t) => t.recommended) : undefined;
+  const t = useT();
+  const tasks = useLoad(() => api.tasks(t.lang), [t.lang]);
+  const recommended = tasks.status === 'ready' ? tasks.data.find((x) => x.recommended) : undefined;
 
   return (
-    <Screen topBar={<TopBar title="Твоя тренировка" right={{ kind: 'icon', icon: 'iconStar', label: 'Достижения', href: '/profile/achievements' }} />}>
+    <Screen topBar={<TopBar title={t('ui.practice.kicker')} right={{ kind: 'icon', icon: 'iconStar', label: t('ui.a11y.achievements'), href: '/profile/achievements' }} />}>
       <View style={{ gap: spacing.xs, maxWidth: 260, marginBottom: 15 }}>
         <Txt variant="displayL" accessibilityRole="header">
-          {'Прокачай\nсвой взгляд'}
+          {t('ui.practice.title')}
         </Txt>
-        <Txt variant="bodyM">Каждый текст — новый поворот.</Txt>
+        <Txt variant="bodyM">{t('ui.practice.subtitle')}</Txt>
       </View>
 
       {recommended ? (
         <Tappable
-          label={`Рекомендуем: начни с «${recommended.title}»`}
+          label={`${t('ui.practice.recommend')}: ${t('ui.practice.startWith', { title: recommended.title })}`}
           tactile
           onPress={() => router.navigate(taskRoute[recommended.kind])}
           style={{
@@ -41,21 +43,21 @@ export default function Practice() {
           }}
         >
           <Txt variant="kicker" color={colors.lavenderInk}>
-            Рекомендуем
+            {t('ui.practice.recommend')}
           </Txt>
           <Txt variant="labelL" color={colors.lavenderInk}>
-            Начни с «{recommended.title}»
+            {t('ui.practice.startWith', { title: recommended.title })}
           </Txt>
         </Tappable>
       ) : null}
 
       <Txt variant="displayM" accessibilityRole="header">
-        Выбери, что исследуем
+        {t('ui.practice.choose')}
       </Txt>
 
       {tasks.status === 'loading' ? <StateView kind="loading" /> : null}
-      {tasks.status === 'error' ? <StateView kind={tasks.offline ? 'offline' : 'error'} action={{ title: 'Повторить', onPress: tasks.retry }} /> : null}
-      {tasks.status === 'ready' && tasks.data.length === 0 ? <StateView kind="empty" title="Заданий пока нет" text="Скоро здесь появятся новые тексты." /> : null}
+      {tasks.status === 'error' ? <StateView kind={tasks.offline ? 'offline' : 'error'} action={{ title: t('ui.common.retry'), onPress: tasks.retry }} /> : null}
+      {tasks.status === 'ready' && tasks.data.length === 0 ? <StateView kind="empty" title={t('ui.practice.emptyTitle')} text={t('ui.practice.emptyText')} /> : null}
       {tasks.status === 'ready'
         ? tasks.data.map((task) => (
             <Card

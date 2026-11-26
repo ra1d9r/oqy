@@ -4,6 +4,7 @@ import { useStore } from '../data/store';
 import { spacing } from '../theme';
 import { Card } from './Card';
 import { Txt } from './Txt';
+import { useT } from './useT';
 
 /**
  * «Офлайн-статус» (Figma 01). Offline: the Figma text. Online it says the
@@ -12,14 +13,15 @@ import { Txt } from './Txt';
 export function OfflineBanner() {
   const { online, downloads } = useStore();
   const router = useRouter();
-  const text = online ? `Загружено: ${downloads.length}. Доступно и без сети.` : 'Ты офлайн. Загруженное доступно.';
+  const t = useT();
+  const text = online ? t('ui.offline.online', { n: downloads.length }) : t('ui.offline.offline');
   return (
     <Card
       corner="md"
       raised={false}
       padding={spacing.md}
       onPress={() => router.navigate('/library/downloads')}
-      label={`${text} Открыть загрузки`}
+      label={`${text} ${t('ui.offline.open')}`}
       role="link"
       style={{ minHeight: 50 }}
     >

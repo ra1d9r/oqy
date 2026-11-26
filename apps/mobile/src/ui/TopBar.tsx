@@ -6,6 +6,7 @@ import type { FigmaSvgName } from './figmaSvgs';
 import { Avatar } from './illustrations';
 import { Tappable } from './Tappable';
 import { Txt } from './Txt';
+import { useT } from './useT';
 
 type Right =
   | { kind: 'avatar'; href?: Href; label?: string }
@@ -26,6 +27,7 @@ type Props = {
 /** «Верхняя панель»: 52 pt, side padding 20, gap 12. */
 export function TopBar({ title, left = 'brand', right = { kind: 'none' }, onBack, divider }: Props) {
   const router = useRouter();
+  const t = useT();
   const back = onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/home')));
 
   return (
@@ -42,7 +44,7 @@ export function TopBar({ title, left = 'brand', right = { kind: 'none' }, onBack
       }}
     >
       {left === 'back' ? (
-        <Tappable label="Назад" onPress={back} style={{ marginLeft: -10, alignItems: 'center', justifyContent: 'center' }}>
+        <Tappable label={t('ui.a11y.back')} onPress={back} style={{ marginLeft: -10, alignItems: 'center', justifyContent: 'center' }}>
           <FigmaSvg name="iconBack" />
         </Tappable>
       ) : (
@@ -54,7 +56,7 @@ export function TopBar({ title, left = 'brand', right = { kind: 'none' }, onBack
         {title}
       </Txt>
       {right.kind === 'avatar' ? (
-        <Tappable label={right.label ?? 'Мой профиль'} role="link" onPress={() => router.navigate(right.href ?? '/profile')} style={{ alignItems: 'center', justifyContent: 'center' }}>
+        <Tappable label={right.label ?? t('ui.a11y.myProfile')} role="link" onPress={() => router.navigate(right.href ?? '/profile')} style={{ alignItems: 'center', justifyContent: 'center' }}>
           <Avatar size={44} />
         </Tappable>
       ) : null}

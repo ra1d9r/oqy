@@ -12,11 +12,12 @@ import { StateView } from '../../../../src/ui/StateView';
 import { Tappable } from '../../../../src/ui/Tappable';
 import { TopBar } from '../../../../src/ui/TopBar';
 import { Txt } from '../../../../src/ui/Txt';
+import { useT } from '../../../../src/ui/useT';
 
 const SIZES = [
-  { title: 'Аа', scale: 0.9, label: 'Мелкий шрифт' },
-  { title: 'Аа+', scale: 1, label: 'Обычный шрифт' },
-  { title: 'Аа++', scale: 1.2, label: 'Крупный шрифт' },
+  { title: 'Аа', scale: 0.9 },
+  { title: 'Аа+', scale: 1 },
+  { title: 'Аа++', scale: 1.2 },
 ];
 const WORDS_PER_MINUTE = 120;
 
@@ -25,14 +26,15 @@ export default function Reader() {
   const router = useRouter();
   const p = useLocalSearchParams<{ id: string; chapter?: string }>();
   const store = useStore();
+  const t = useT();
   const downloaded = store.downloads.includes(p.id);
-  const book = useLoad(() => api.book(p.id, { online: store.online, downloaded }), [p.id, store.online, downloaded]);
+  const book = useLoad(() => api.book(p.id, { online: store.online, downloaded, lang: t.lang }), [p.id, store.online, downloaded, t.lang]);
   const saved = store.progress[p.id];
   const [chapterId, setChapterId] = useState(p.chapter ?? saved?.chapter_id);
   const [sizesOpen, setSizesOpen] = useState(false);
   const [percent, setPercent] = useState(saved?.chapter_id === chapterId ? (saved?.percent ?? 0) : 0);
   const lastSaved = useRef(percent);
-  const title = bookById(p.id)?.title ?? 'Книга';
+  const title = bookById(p.id)?.title ?? t('ui.reader.book');
 
   const topBar = <TopBar left="back" title={title} />;
 
@@ -46,11 +48,11 @@ export default function Reader() {
           ) : book.offline ? (
             <StateView
               kind="offline"
-              text="Эта книга не скачана. Подключись к сети или открой скачанные."
-              action={{ title: 'Скачанные книги', onPress: () => router.replace('/library/downloads') }}
+              text={t('ui.reader.offlineText')}
+              action={{ title: t('ui.reader.downloadedBooks'), onPress: () => router.replace('/library/downloads') }}
             />
           ) : (
-            <StateView kind="error" title="Книга не открылась" action={{ title: 'Повторить', onPress: book.retry }} />
+            <StateView kind="error" title={t('ui.reader.error')} action={{ title: t('ui.common.retry'), onPress: book.retry }} />
           )}
         </View>
       </SafeAreaView>
@@ -89,12 +91,12 @@ export default function Reader() {
       <View style={{ paddingHorizontal: screenPadding, gap: spacing.sm, paddingBottom: spacing.sm }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Txt variant="caption" style={{ flex: 1 }}>
-            {`${percent}% прочитано  ·  осталось ${minutesLeft} мин`}
+            {t('ui.library.readLeft', { p: percent, m: minutesLeft })}
           </Txt>
-          <Tappable label={marked ? 'Убрать закладку' : 'Поставить закладку'} onPress={() => store.setProgress(p.id, { chapter_id: chapter.id, bookmark_paragraph: marked ? null : 0 })} style={pill(marked)}>
-            <Txt variant="labelM">{marked ? '★ Закладка' : '☆ Закладка'}</Txt>
+          <Tappable label={t(marked ? 'ui.reader.bookmarkRemove' : 'ui.reader.bookmarkAdd')} onPress={() => store.setProgress(p.id, { chapter_id: chapter.id, bookmark_paragraph: marked ? null : 0 })} style={pill(marked)}>
+            <Txt variant="labelM">{`${marked ? '★' : '☆'} ${t('ui.reader.bookmark')}`}</Txt>
           </Tappable>
-          <Tappable label="Размер текста" accessibilityState={{ expanded: sizesOpen }} onPress={() => setSizesOpen((o) => !o)} style={pill(sizesOpen)}>
+          <Tappable label={t('ui.task.textSize')} accessibilityState={{ expanded: sizesOpen }} onPress={() => setSizesOpen((o) => !o)} style={pill(sizesOpen)}>
             <Txt variant="labelL">Аа</Txt>
           </Tappable>
         </View>
@@ -105,12 +107,12 @@ export default function Reader() {
             ))}
           </View>
         ) : null}
-        <ProgressBar percent={percent} height={10} fill={colors.lilac} track={colors.bgSunken} label={`Прочитано ${percent}%`} />
+        <ProgressBar percent={percent} height={10} fill={colors.lilac} track={colors.bgSunken} label={t('ui.library.readA11y', { p: percent })} />
       </View>
 
       <ScrollView onScroll={onScroll} scrollEventThrottle={100} contentContainerStyle={{ padding: screenPadding, paddingTop: spacing.md, gap: spacing.lg }}>
         <Txt variant="kicker">
-          Глава {index + 1} из {chapters.length}
+          {t('ui.reader.chapter', { i: index + 1, n: chapters.length })}
         </Txt>
         <Txt variant="displayL" accessibilityRole="header">
           {chapter.title}
@@ -121,13 +123,13 @@ export default function Reader() {
           </Txt>
         ))}
         {chapters[index + 1] ? (
-          <Button title={`Дальше: «${chapters[index + 1]!.title}»`} onPress={() => openChapter(chapters[index + 1]!.id)} />
+          <Button title={t('ui.reader.nextChapter', { title: chapters[index + 1]!.title })} onPress={() => openChapter(chapters[index + 1]!.id)} />
         ) : (
-          <Button title="Книга прочитана — к полке" variant="sun" onPress={() => router.navigate('/library')} />
+          <Button title={t('ui.reader.finished')} variant="sun" onPress={() => router.navigate('/library')} />
         )}
         {downloaded ? null : (
           <Txt variant="caption" color={colors.textSecondary} align="center">
-            Скачай книгу на полке, чтобы читать без сети.
+            {t('ui.reader.downloadHint')}
           </Txt>
         )}
       </ScrollView>
