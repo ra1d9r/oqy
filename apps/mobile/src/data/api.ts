@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as mock from './mock';
-import type { Book, Review, TaskItem } from './schema';
+import { localAchievements, localBooks, localTasks } from './l10n';
+import { kkReviews } from './mock.kk';
+import type { Book, Language, Review, TaskItem } from './schema';
 
 /**
  * Read layer. Today it resolves mocks after a short delay so screens show
@@ -19,13 +21,13 @@ export class OfflineError extends Error {
 }
 
 export const api = {
-  tasks: () => later(mock.tasks),
-  books: () => later(mock.books),
-  achievements: () => later(mock.achievements),
+  tasks: (lang: Language) => later(localTasks(lang)),
+  books: (lang: Language) => later(localBooks(lang)),
+  achievements: (lang: Language) => later(localAchievements(lang)),
   /** Needs the network unless the book is downloaded. */
-  book: (id: string, opts: { online: boolean; downloaded: boolean }) => {
+  book: (id: string, opts: { online: boolean; downloaded: boolean; lang: Language }) => {
     if (!opts.online && !opts.downloaded) return Promise.reject(new OfflineError());
-    const book = mock.books.find((b) => b.id === id);
+    const book = localBooks(opts.lang).find((b) => b.id === id);
     return book ? later(book) : Promise.reject(new Error('not found'));
   },
 };
@@ -42,37 +44,57 @@ export function bookById(id: string): Book | undefined {
   return mock.books.find((b) => b.id === id);
 }
 
-/** Figma review for the garden; for the other items it is built from the answer. */
-export function reviewFor(item: TaskItem, correct: boolean): Review {
-  const fixed = mock.reviews.find((r) => r.id === item.review_id);
-  if (fixed && correct) return fixed;
-  const right = item.options.find((o) => o.id === item.correct_option_id);
-  if (correct) {
-    return {
-      id: `review-${item.id}`,
+type ReviewText = Omit<Review, 'id' | 'score' | 'max_score' | 'next_task_id'>;
+
+/** Template reviews until the AI grades answers: the same feedback in both languages. */
+const TEMPLATES: Record<Language, { right: (title: string) => ReviewText; miss: (title: string, answer: string) => ReviewText }> = {
+  ru: {
+    right: (title) => ({
       title: 'Мысль на месте!',
-      score: 10,
-      max_score: 10,
-      for_what: `За разбор «${item.text_title}»`,
+      for_what: `За разбор «${title}»`,
       strength: ['Ответ найден прямо в тексте.', 'Ты не поддалась на лишние варианты.'],
       gap: ['Попробуй объяснить ответ одной фразой:', 'так вывод станет крепче.'],
       advice_title: 'Попробуй формулу',
       advice: ['Причина → деталь из текста → вывод.'],
-      next_task_id: null,
-    };
-  }
-  return {
-    id: `review-${item.id}-miss`,
-    title: 'Почти получилось',
-    score: 3,
-    max_score: 10,
-    for_what: `За разбор «${item.text_title}»`,
-    strength: ['Ты дочитала текст до конца', 'и выбрала ответ сама.'],
-    gap: [`Верный ответ: «${right?.text ?? ''}».`, 'Подсказка всегда есть в тексте.'],
-    advice_title: 'Вернись к тексту',
-    advice: ['Найди предложение, где есть ответ,', 'и сравни его с каждым вариантом.'],
-    next_task_id: null,
-  };
+    }),
+    miss: (title, answer) => ({
+      title: 'Почти получилось',
+      for_what: `За разбор «${title}»`,
+      strength: ['Ты дочитала текст до конца', 'и выбрала ответ сама.'],
+      gap: [`Верный ответ: «${answer}».`, 'Подсказка всегда есть в тексте.'],
+      advice_title: 'Вернись к тексту',
+      advice: ['Найди предложение, где есть ответ,', 'и сравни его с каждым вариантом.'],
+    }),
+  },
+  kk: {
+    right: (title) => ({
+      title: 'Ой дәл түсті!',
+      for_what: `«${title}» талдауы үшін`,
+      strength: ['Жауап мәтіннің өзінен табылды.', 'Артық нұсқаларға алданбадың.'],
+      gap: ['Жауапты бір сөйлеммен түсіндіріп көр:', 'сонда қорытынды бекемірек болады.'],
+      advice_title: 'Формуланы қолданып көр',
+      advice: ['Себеп → мәтіндегі дерек → қорытынды.'],
+    }),
+    miss: (title, answer) => ({
+      title: 'Сәл қалды',
+      for_what: `«${title}» талдауы үшін`,
+      strength: ['Мәтінді соңына дейін оқыдың', 'және жауапты өзің таңдадың.'],
+      gap: [`Дұрыс жауап: «${answer}».`, 'Кеңес әрқашан мәтінде бар.'],
+      advice_title: 'Мәтінге орал',
+      advice: ['Жауабы бар сөйлемді тауып,', 'оны әр нұсқамен салыстыр.'],
+    }),
+  },
+};
+
+/** Figma review for the garden; for the other items it is built from the answer. */
+export function reviewFor(item: TaskItem, correct: boolean, lang: Language): Review {
+  const fixed = mock.reviews.find((r) => r.id === item.review_id);
+  if (fixed && correct) return lang === 'kk' && kkReviews[fixed.id] ? { ...fixed, ...kkReviews[fixed.id] } : fixed;
+  const right = item.options.find((o) => o.id === item.correct_option_id);
+  const t = TEMPLATES[lang];
+  return correct
+    ? { id: `review-${item.id}`, score: 10, max_score: 10, next_task_id: null, ...t.right(item.text_title) }
+    : { id: `review-${item.id}-miss`, score: 3, max_score: 10, next_task_id: null, ...t.miss(item.text_title, right?.text ?? '') };
 }
 
 export type LoadState<T> =
