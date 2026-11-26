@@ -288,3 +288,21 @@ describe('diagnosticScore', () => {
     expect(user.studentId).toBeTruthy();
   });
 });
+
+describe('answerFor with own words and confidence (methods v2)', () => {
+  it('puts the recall on picks and the confidence on closed answers only', async () => {
+    const { answerFor } = await import('../src/logic/session');
+    const { Answer } = await import('@orleu/core');
+    const { BUNDLED_TASKS } = await import('../src/content/bundled');
+    const mcq = BUNDLED_TASKS.find((t) => t.format === 'mcq_text')!;
+    const num = BUNDLED_TASKS.find((t) => t.format === 'numeric')!;
+    const zh = BUNDLED_TASKS.find((t) => t.format === 'zhumbak')!;
+    const id = 'options' in mcq ? mcq.options[0]!.id : '';
+    const pick = answerFor(mcq, { kind: 'option', id }, { recall: 'своими словами', confidence: 'sure' });
+    expect(pick).toEqual({ type: 'choice', optionId: id, recall: 'своими словами', confidence: 'sure' });
+    expect(Answer.safeParse(pick).success).toBe(true);
+    expect(answerFor(num, { kind: 'number', raw: '12' }, { recall: 'x', confidence: 'guess' })).toEqual({ type: 'number', value: 12, confidence: 'guess' });
+    expect(answerFor(zh, { kind: 'text', text: 'Ответ' }, { confidence: 'sure' })).toEqual({ type: 'free_text', text: 'Ответ' });
+    expect(answerFor(mcq, { kind: 'option', id })).toEqual({ type: 'choice', optionId: id });
+  });
+});

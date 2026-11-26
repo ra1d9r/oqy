@@ -261,9 +261,21 @@ export type Pack = z.infer<typeof Pack>;
 
 export const MAX_FREE_TEXT = 4000;
 
+/**
+ * Retrieval practice and confidence, both optional so older clients stay valid:
+ * - `recall`: what the student wrote in their own words before the options
+ *   appeared (may be empty: asked but skipped). The server compares it with
+ *   the right answer itself (recallVerdict); a verdict is never sent.
+ * - `confidence`: said before answering — sure, think, guess.
+ */
+export const Confidence = z.enum(['sure', 'think', 'guess']);
+export type Confidence = z.infer<typeof Confidence>;
+const recall = z.string().max(500).optional();
+const confidence = Confidence.optional();
+
 export const Answer = z.discriminatedUnion('type', [
   /** `hintsUsed`: riddle hints opened before answering; absent when none (and from older clients). */
-  z.strictObject({ type: z.literal('choice'), optionId: Id, hintsUsed: z.number().int().min(1).max(3).optional() }),
+  z.strictObject({ type: z.literal('choice'), optionId: Id, hintsUsed: z.number().int().min(1).max(3).optional(), recall, confidence }),
   z.strictObject({ type: z.literal('free_text'), text: z.string().min(1).max(MAX_FREE_TEXT) }),
   /**
    * Self-explanation: after a right closed answer the app sometimes asks
@@ -271,14 +283,15 @@ export const Answer = z.discriminatedUnion('type', [
    * logged as its own entry and never counts as a second answer to the task.
    */
   z.strictObject({ type: z.literal('explanation'), entryId: z.uuid(), text: z.string().min(1).max(MAX_FREE_TEXT) }),
-  z.strictObject({ type: z.literal('error_ref'), location: Id }),
-  z.strictObject({ type: z.literal('number'), value: z.number().finite() }),
+  z.strictObject({ type: z.literal('error_ref'), location: Id, recall, confidence }),
+  z.strictObject({ type: z.literal('number'), value: z.number().finite(), confidence }),
   z.strictObject({
     type: z.literal('error_set'),
     locations: z
       .array(Id)
       .max(40)
       .refine((l) => new Set(l).size === l.length, { message: 'locations must be unique' }),
+    confidence,
   }),
   z.strictObject({ type: z.literal('verdict'), suspectId: Id, text: z.string().min(1).max(MAX_FREE_TEXT) }),
 ]);

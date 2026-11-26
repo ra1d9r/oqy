@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { MASTERY_PCT, blockPack, hintsAllowed, localDay, nextTaskInPack, shouldAskWhy, workedExample, type AnswerLogEntry, packScoreOf, type ModuleName, type Pack, type Task } from '@orleu/core';
+import { MASTERY_PCT, blockPack, hintsAllowed, isClosedTask, localDay, nextTaskInPack, shouldAskWhy, workedExample, type AnswerLogEntry, type Confidence, packScoreOf, type ModuleName, type Pack, type Task } from '@orleu/core';
 import { answerFor, checkPractice, remainingTasks, type Selection } from '../src/logic/session';
 import { currentPackSource, drillSource, reviewSource, routeView, stepSource, zhumbakSource, type SessionSource } from '../src/logic/routes';
+import type { MessageKey } from '../src/i18n';
 import { useApp } from '../src/state/AppState';
-import { Box, Button, Gap, IconButton, Loading, ProgressBar, Screen, Txt, colors, space } from '../src/ui/kit';
+import { Box, Button, Gap, IconButton, Loading, Notice, ProgressBar, Screen, Seg, Txt, colors, space } from '../src/ui/kit';
 import { goHome } from '../src/ui/nav';
 import { ExampleView, ResultView, TaskView, WhyBox, type ShownResult } from '../src/ui/TaskView';
 import { BUNDLED_TASKS } from '../src/content/bundled';
@@ -49,6 +50,7 @@ export default function Session() {
   const [lessonLength, setLessonLength] = useState<number | null>(null);
   const [done, setDone] = useState<string[]>([]);
   const [selection, setSelection] = useState<Selection | null>(null);
+  const [extras, setExtras] = useState<{ key: string; recall?: string; confidence?: Confidence }>({ key: '' });
   const [shown, setShown] = useState<ShownResult | null>(null);
   const [sessionScore, setSessionScore] = useState({ score: 0, max: 0 });
   // Self-explanation of the last right answer, when the app asks «почему?».
@@ -101,7 +103,10 @@ export default function Session() {
   const logged = mode === 'lesson' || source!.logged;
   const task = mode === 'lesson' ? current?.task : source!.queue[index];
   const taskPack = mode === 'lesson' ? (current?.pack ?? pack!) : source!.pack;
-  const answer = task && selection ? answerFor(task, selection) : null;
+  // Own words and confidence belong to the task on screen; a new task starts without them.
+  const taskKey = task ? `${task.id}-${mode === 'lesson' ? done.length : index}` : '';
+  const ex = extras.key === taskKey ? extras : { key: taskKey };
+  const answer = task && selection ? answerFor(task, selection, { recall: ex.recall, confidence: ex.confidence }) : null;
 
   const onSubmit = async () => {
     if (!task || !answer || shown) return;
@@ -182,7 +187,10 @@ export default function Session() {
   const rate = knowledge.topics.find((x) => x.skillId === skill)?.rate ?? null;
   const maxHints = task.format === 'riddle' ? hintsAllowed(task.hints.length, rate) : undefined;
   // Retrieval practice: in reviews and harder tasks, recall first, then choose.
-  const recallFirst = logged && mode !== 'diagnostic' && (mode === 'review' || task.difficulty >= 0.5);
+  // Retrieval practice: own words first where the answer is a pick among phrasings (not where the options are the material).
+  const recallFirst = logged && mode !== 'diagnostic' && ['mcq_text', 'who_said_what', 'riddle'].includes(task.format) && (mode === 'review' || task.difficulty >= 0.5);
+  // Confidence before answering: where the answer is a pick and the review rating depends on it.
+  const askConfidence = logged && mode !== 'diagnostic' && isClosedTask(task) && (mode === 'review' || task.difficulty >= 0.4);
 
   const modeTitle = t(TITLES[mode]);
   const n = mode === 'lesson' ? done.length + (shown ? 0 : 1) : index + 1;
@@ -206,7 +214,7 @@ export default function Session() {
       </Txt>
       <Gap size={space.sm} />
       <TaskView
-        key={`${task.id}-${mode === 'lesson' ? done.length : index}`}
+        key={taskKey}
         task={task}
         t={t}
         selection={selection}
@@ -214,7 +222,11 @@ export default function Session() {
         revealed={!!shown}
         maxHints={maxHints}
         recallFirst={recallFirst}
+        onRecall={(text) => setExtras({ ...ex, recall: text })}
       />
+      {askConfidence && !shown && <ConfidenceRow t={t} value={ex.confidence} onChange={(c) => setExtras({ ...ex, confidence: c })} />}
+      {shown?.kind === 'closed' && ex.confidence === 'sure' && !shown.correct && <Notice tone="warn" text={t('v2.conf.trap')} />}
+      {shown?.kind === 'closed' && ex.confidence === 'guess' && shown.correct && <Notice text={t('v2.conf.lucky')} />}
       {shown && <ResultView task={task} result={shown} t={t} answer={answer} />}
       {shown && why && (
         <WhyBox
@@ -311,3 +323,14 @@ function Finish({ mode, source, score }: { mode: Mode; source: SessionSource | n
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: space.sm, paddingRight: space.lg, height: 52 },
 });
+
+/** «Насколько ты уверен?» — optional; it changes the review rating and tells a trap from a lucky guess. */
+function ConfidenceRow({ t, value, onChange }: { t: (k: MessageKey) => string; value: Confidence | undefined; onChange: (c: Confidence) => void }) {
+  return (
+    <View style={{ marginTop: space.lg }}>
+      <Txt v="kicker">{t('v2.conf.title')}</Txt>
+      <Gap size={space.sm} />
+      <Seg items={(['sure', 'think', 'guess'] as const).map((c) => ({ key: c, label: t(`v2.conf.${c}` as MessageKey) }))} value={value ?? ''} onChange={(c) => onChange(c as Confidence)} />
+    </View>
+  );
+}

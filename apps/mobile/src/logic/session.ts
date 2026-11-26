@@ -10,6 +10,7 @@ import {
   remainingInPack,
   type Answer,
   type CheckResult,
+  type Confidence,
   type Lang,
   type ModuleName,
   type CriterionResult,
@@ -50,7 +51,21 @@ export function parseTyped(raw: string): number | null {
 }
 
 /** Turns a selection into the Answer the task format expects, or null if it does not fit / is empty. */
-export function answerFor(task: Task, selection: Selection): Answer | null {
+/** Said or written around the answer: own words before the options, and how sure the student was. */
+export interface AnswerExtras {
+  recall?: string;
+  confidence?: Confidence;
+}
+
+export function answerFor(task: Task, selection: Selection, extras: AnswerExtras = {}): Answer | null {
+  const base = answerOf(task, selection);
+  if (!base) return null;
+  const recall = extras.recall !== undefined && (base.type === 'choice' || base.type === 'error_ref') ? { recall: extras.recall.slice(0, 500) } : {};
+  const confidence = extras.confidence && (base.type === 'choice' || base.type === 'error_ref' || base.type === 'number' || base.type === 'error_set') ? { confidence: extras.confidence } : {};
+  return { ...base, ...recall, ...confidence } as Answer;
+}
+
+function answerOf(task: Task, selection: Selection): Answer | null {
   const type = ANSWER_TYPE_BY_FORMAT[task.format];
   const optionIds = 'options' in task ? new Set(task.options.map((o) => o.id)) : new Set<string>();
   switch (type) {

@@ -1,5 +1,6 @@
 import { isClosedTask, type AnswerLogEntry, type ClosedTask, type ModuleName, type OpenTask, type Review, type Skill, type Task } from './contracts';
 import { correctAnswerOf, maxScoreOf } from './check';
+import { recallTextOf, recallVerdict } from './recall';
 import { localDay, type DayNumber, type DayOf } from './stats';
 
 /**
@@ -101,6 +102,9 @@ export function bktOf(input: BktInput): TopicBkt[] {
       right = task.format === 'error_hunt' ? share >= 0.5 : share >= 1;
       const why = explained.get(e.id);
       if (right && why !== undefined) guess = why >= BKT.GOOD_SCORE ? BKT.GUESS_CONFIRMED : why < BKT.WEAK_SCORE ? Math.max(guess, BKT.GUESS_DOUBTFUL) : guess;
+      // Recalled in own words before the options: not a guess. «Угадываю»: barely evidence.
+      if (right && isClosedTask(task) && recallVerdict(task, recallTextOf(e.answer)) === 'match') guess = BKT.GUESS_CONFIRMED;
+      if (right && 'confidence' in e.answer && e.answer.confidence === 'guess') guess = Math.max(guess, BKT.GUESS_DOUBTFUL);
     } else {
       const score = scores.get(e.id);
       if (score === undefined) continue;

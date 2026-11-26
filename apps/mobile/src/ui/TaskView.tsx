@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
-import { MAX_FREE_TEXT, errorsFound, isClosedTask, rightAnswerText, type Answer, type ClosedTask, type Task } from '@orleu/core';
+import { MAX_FREE_TEXT, errorsFound, isClosedTask, recallVerdict, rightAnswerText, type Answer, type ClosedTask, type Task } from '@orleu/core';
 import type { MessageKey, Params } from '../i18n';
 import { parseTyped, type Selection } from '../logic/session';
 import { ErrorHuntView, InvestigationView, NumericInput, RiddleView } from './formats';
@@ -28,6 +28,74 @@ export function blankSelection(task: Task): Selection | null {
 }
 
 /**
+ * Retrieval practice: before the options, the answer in the student's own
+ * words. Once the task is answered the words are compared with the right
+ * answer (recallVerdict, the same function the server uses for the review
+ * rating), and the student sees what that means for the next review.
+ */
+function RecallGate({ task, t, active, revealed, wrong, onRecall, children }: { task: Task; t: T; active: boolean; revealed: boolean; wrong: boolean; onRecall?: (text: string) => void; children: ReactNode }) {
+  const [open, setOpen] = useState(!active);
+  const [text, setText] = useState('');
+  if (!active || !isClosedTask(task)) return <>{children}</>;
+  if (!open && !revealed) {
+    return (
+      <View style={styles.recall}>
+        <Txt v="kicker">{t('v2.recall.title')}</Txt>
+        <Txt v="small" style={{ marginTop: 4 }}>
+          {t('v2.recall.body')}
+        </Txt>
+        <TextInput
+          style={[styles.input, { minHeight: 70, marginTop: space.sm }]}
+          multiline
+          maxLength={300}
+          placeholder={t('v2.recall.placeholder')}
+          placeholderTextColor={colors.ink3}
+          value={text}
+          onChangeText={setText}
+          textAlignVertical="top"
+          accessibilityLabel={t('v2.recall.placeholder')}
+        />
+        <Gap size={space.sm} />
+        <Button
+          small
+          kind="secondary"
+          title={t('v2.recall.show')}
+          onPress={() => {
+            setOpen(true);
+            onRecall?.(text.trim());
+          }}
+        />
+      </View>
+    );
+  }
+  const verdict = revealed ? recallVerdict(task, text) : null;
+  const tone = verdict === 'match' ? colors.ok : verdict === 'near' ? colors.blue : colors.ink2;
+  return (
+    <>
+      {!revealed && text.trim() !== '' && (
+        <Txt v="caption" style={{ marginBottom: space.sm }}>
+          {t('v2.recall.yours', { text: text.trim() })}
+        </Txt>
+      )}
+      {children}
+      {verdict && (
+        <Box tint="white" style={{ marginTop: space.sm, borderColor: tone }}>
+          <Txt v="label" color={tone} style={{ fontSize: 14 }}>
+            {t(`v2.recall.verdict.${verdict}` as MessageKey)}
+          </Txt>
+          {/* A wrong pick brings the topic back tomorrow anyway: the words change nothing then. */}
+          {!wrong && (
+            <Txt v="caption" style={{ marginTop: 2 }}>
+              {t(`v2.recall.next.${verdict}` as MessageKey)}
+            </Txt>
+          )}
+        </Box>
+      )}
+    </>
+  );
+}
+
+/**
  * One task, rendered by format. Never shows the difficulty. After the answer
  * (`revealed`) the inputs lock and the right answer is highlighted.
  */
@@ -39,6 +107,7 @@ export function TaskView({
   revealed,
   maxHints,
   recallFirst,
+  onRecall,
 }: {
   task: Task;
   t: T;
@@ -49,9 +118,9 @@ export function TaskView({
   maxHints?: number;
   /** Retrieval practice: answer in your own words first, then the options appear. */
   recallFirst?: boolean;
+  /** The words written before the options (maybe empty), once the options are opened. */
+  onRecall?: (text: string) => void;
 }) {
-  const [recalled, setRecalled] = useState(!recallFirst);
-  const [recallText, setRecallText] = useState('');
   const [hints, setHints] = useState(0);
   const [read, setRead] = useState<ReadonlySet<string>>(new Set());
   const rightId = revealed ? correctOptionId(task) : null;
@@ -98,6 +167,7 @@ export function TaskView({
           }}
         />
         <Gap size={space.md} />
+        <RecallGate task={task} t={t} active={!!recallFirst} revealed={revealed} wrong={revealed && selectedId !== rightId} onRecall={onRecall}>
         <View style={styles.grid}>
           {task.options.map((o, i) => (
             <View key={o.id} style={styles.cell}>
@@ -105,6 +175,7 @@ export function TaskView({
             </View>
           ))}
         </View>
+        </RecallGate>
       </View>
     );
   }
@@ -124,42 +195,15 @@ export function TaskView({
       </Txt>
       <Gap size={space.md} />
 
-      {(task.format === 'mcq_text' || task.format === 'who_said_what') && !recalled && !revealed && (
-        <View style={styles.recall}>
-          <Txt v="kicker">{t('v2.recall.title')}</Txt>
-          <Txt v="small" style={{ marginTop: 4 }}>
-            {t('v2.recall.body')}
-          </Txt>
-          <TextInput
-            style={[styles.input, { minHeight: 70, marginTop: space.sm }]}
-            multiline
-            maxLength={300}
-            placeholder={t('v2.recall.placeholder')}
-            placeholderTextColor={colors.ink3}
-            value={recallText}
-            onChangeText={setRecallText}
-            textAlignVertical="top"
-            accessibilityLabel={t('v2.recall.placeholder')}
-          />
-          <Gap size={space.sm} />
-          <Button small kind="secondary" title={t('v2.recall.show')} onPress={() => setRecalled(true)} />
-        </View>
+      {(task.format === 'mcq_text' || task.format === 'who_said_what') && (
+        <RecallGate task={task} t={t} active={!!recallFirst} revealed={revealed} wrong={revealed && selectedId !== rightId} onRecall={onRecall}>
+          {task.options.map((o, i) => (
+            <Choice key={o.id} marker={LETTERS[i] ?? String(i + 1)} text={o.text} selected={selectedId === o.id} tone={tone(o.id)} disabled={revealed} onPress={() => onSelect({ kind: 'option', id: o.id })} />
+          ))}
+        </RecallGate>
       )}
 
-      {(task.format === 'mcq_text' || task.format === 'who_said_what') &&
-        recalled &&
-        recallText.trim() !== '' && (
-          <Txt v="caption" style={{ marginBottom: space.sm }}>
-            {t('v2.recall.yours', { text: recallText.trim() })}
-          </Txt>
-        )}
-
-      {(task.format === 'mcq_text' || task.format === 'who_said_what') &&
-        (recalled || revealed) &&
-        task.options.map((o, i) => (
-          <Choice key={o.id} marker={LETTERS[i] ?? String(i + 1)} text={o.text} selected={selectedId === o.id} tone={tone(o.id)} disabled={revealed} onPress={() => onSelect({ kind: 'option', id: o.id })} />
-        ))}
-
+      {/* No recall gate here: the sentences or solution lines are the material the error is found in. */}
       {(task.format === 'find_error' || task.format === 'math_find_error') && (
         <>
           <Txt v="small">{t('task.findErrorHint')}</Txt>
