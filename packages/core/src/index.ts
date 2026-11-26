@@ -15,3 +15,4 @@ export * from './plan';
 export * from './course';
 export * from './accounts';
 export * from './customize';
+export * from './methods';

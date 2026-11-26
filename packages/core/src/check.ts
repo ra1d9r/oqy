@@ -49,6 +49,8 @@ export function errorsFound(task: Task, answer: Answer | null | undefined): numb
 }
 
 export function answerMatchesTask(task: Task, answer: Answer): boolean {
+  // An explanation («почему?») belongs to a closed task.
+  if (answer.type === 'explanation') return isClosedTask(task);
   return ANSWER_TYPE_BY_FORMAT[task.format] === answer.type;
 }
 

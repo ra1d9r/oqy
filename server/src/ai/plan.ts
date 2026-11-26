@@ -64,6 +64,8 @@ export function buildPlanPrompt(ctx: PlanContext): ChatMessage[] {
       rate_pct: pct(state.knowledge.topics.find((k) => k.skillId === t.skillId)?.rate ?? null),
       due_for_review: t.dueDay !== null && state.spaced.due.some((d) => d.skillId === t.skillId),
       overdue_days: t.overdueDays,
+      // BKT: the chance the topic is really known, guessing taken into account.
+      p_known: Math.round(100 * (state.bkt.find((b) => b.skillId === t.skillId)?.pKnown ?? 0)) / 100,
     })),
     recent_answers: ctx.recent.map((p) => {
       const task = tasks.get(p.entry.taskId);
@@ -86,6 +88,7 @@ export function buildPlanPrompt(ctx: PlanContext): ChatMessage[] {
     '4. Если есть оба предмета, включи хотя бы по одному пункту из каждого.',
     '5. Шаг маршрута (step) держит ученика в движении: включай его, если ученик не застрял на слабых темах.',
     '6. Смотри на recent_answers: после серии ошибок — повторение и тренировка, после серии верных ответов — шаг маршрута и жумбак.',
+    '7. p_known — вероятность, что тема действительно освоена (с поправкой на угадывание). Тему с p_known ≥ 0.95 не тренируй, если её повторение не наступило.',
     'kept_today — пункты, которые ученик уже сделал или начал сегодня; они остаются в плане, выбери только остальные. code_suggestion — что выбрал бы алгоритм; можешь согласиться или улучшить.',
     `rationale — одно-два коротких доброжелательных предложения ученику на ${lang} языке: что сегодня в плане и почему.`,
     'В rationale нельзя упоминать уровни, проценты, баллы и любые числа: ученик их не видит.',

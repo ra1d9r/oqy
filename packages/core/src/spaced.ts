@@ -66,7 +66,7 @@ export function spacedReviewOf(input: SpacedReviewInput): SpacedReview {
   for (const e of log) {
     const day = dayOf(new Date(e.answeredAt));
     const task = taskOf(e.taskId);
-    if (day > today || !task) continue;
+    if (day > today || !task || e.answer.type === 'explanation') continue;
     let quality: number;
     if (e.localScore !== null) quality = qualityOf(task, e.answer, { score: e.localScore, maxScore: maxScoreOf(task) });
     else {

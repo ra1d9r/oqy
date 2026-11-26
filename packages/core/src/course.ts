@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AnswerLogEntry, Id, IsoDateTime, Lang, ModuleName, PlanItemKind, SyncResponse, Task, type Pack } from './contracts';
 import { codePlan, planState, type PlanInput } from './plan';
-import { routeProgress, stepPackId, stepTasksLeft } from './routes';
+import { maxOfPool, routeProgress, stepTasksLeft } from './routes';
 import { reviewPack, reviewPackId, reviewTasks } from './spaced';
 import { isClosedTask } from './contracts';
 
@@ -100,10 +100,11 @@ export function buildCourse(input: PlanInput, args: { id: string; studentId: str
       if (chosen.length) blocks.push({ id: item.id, kind: item.kind, module: item.module, title, skillId: item.skillId, packId: reviewPackId(lang, item.skillId, today), tasks: chosen });
     } else if (item.kind === 'step') {
       const route = routes[item.module];
-      const state = route && routeProgress(route, log, isOpen).find((s) => s.step.id === item.stepId);
+      const state = route && routeProgress(route, log, isOpen, maxOfPool(pool)).find((s) => s.step.id === item.stepId);
       if (!route || !state) continue;
       const left = stepTasksLeft(state, log, isOpen).flatMap((id) => tasks.get(id) ?? []);
-      if (left.length) blocks.push({ id: item.id, kind: 'step', module: item.module, title, packId: stepPackId(route, state.step), tasks: left.slice(0, 8) });
+      // The pack of the current attempt (mastery learning: a step below 80 % is tried again in a new pack).
+      if (left.length) blocks.push({ id: item.id, kind: 'step', module: item.module, title, packId: state.packId, tasks: left.slice(0, 8) });
     } else if (item.kind === 'zhumbak' && item.taskId) {
       const task = tasks.get(item.taskId);
       if (task) blocks.push({ id: item.id, kind: 'zhumbak', module: item.module, title, packId: args.libraryPackId, tasks: [task] });

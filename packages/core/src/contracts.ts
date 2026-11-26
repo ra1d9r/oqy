@@ -265,6 +265,12 @@ export const Answer = z.discriminatedUnion('type', [
   /** `hintsUsed`: riddle hints opened before answering; absent when none (and from older clients). */
   z.strictObject({ type: z.literal('choice'), optionId: Id, hintsUsed: z.number().int().min(1).max(3).optional() }),
   z.strictObject({ type: z.literal('free_text'), text: z.string().min(1).max(MAX_FREE_TEXT) }),
+  /**
+   * Self-explanation: after a right closed answer the app sometimes asks
+   * «почему?». `entryId` is that answer; the AI checks the reasoning. It is
+   * logged as its own entry and never counts as a second answer to the task.
+   */
+  z.strictObject({ type: z.literal('explanation'), entryId: z.uuid(), text: z.string().min(1).max(MAX_FREE_TEXT) }),
   z.strictObject({ type: z.literal('error_ref'), location: Id }),
   z.strictObject({ type: z.literal('number'), value: z.number().finite() }),
   z.strictObject({

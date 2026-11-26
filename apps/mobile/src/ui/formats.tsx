@@ -94,6 +94,10 @@ export function RiddleView({ task, t, hintsOpen, onHint }: { task: Extract<Task,
         ))}
       </Box>
       <Gap size={space.xl} />
+      {task.hints.length === 0 ? (
+        <Txt v="caption">{t('v2.riddle.noHints')}</Txt>
+      ) : (
+      <>
       <Row style={{ justifyContent: 'space-between' }}>
         <Txt v="kicker">{t('v2.riddle.hints')}</Txt>
         <Txt v="caption">{t('v2.riddle.opened', { n: hintsOpen, total: task.hints.length })}</Txt>
@@ -124,6 +128,8 @@ export function RiddleView({ task, t, hintsOpen, onHint }: { task: Extract<Task,
           );
         })}
       </View>
+      </>
+      )}
       <Gap size={space.lg} />
       <Txt v="label" style={{ fontSize: 17, lineHeight: 23 }}>
         {task.question}

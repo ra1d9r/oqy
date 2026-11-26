@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { answersByDay, localDay } from '@orleu/core';
 import { SKILLS } from '../../src/content/bundled';
 import { skillTitle, type MessageKey } from '../../src/i18n';
-import { hasLittleEvidence, studentKnowledge, studentReview, studentStats } from '../../src/logic/stats';
+import { hasLittleEvidence, studentBkt, studentKnowledge, studentReview, studentStats } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { Icon } from '../../src/ui/Icon';
 import { Avatar, Box, Button, Gap, IconButton, Panel, ProgressBar, Row, Screen, Txt, colors, space } from '../../src/ui/kit';
@@ -20,6 +20,7 @@ export default function Profile() {
   const today = localDay(now);
   const { streak, period, achievements } = studentStats(log, reviews, pack, now);
   const knowledge = studentKnowledge(log, reviews, pack, now);
+  const bkt = studentBkt(log, reviews, pack, now);
   const spaced = studentReview(log, reviews, pack, now);
   const rates = [
     { key: 'overall', label: t('v2.profile.overall'), tint: 'sun' as const, k: knowledge.overall },
@@ -136,13 +137,15 @@ export default function Profile() {
               const little = hasLittleEvidence(topic);
               const pct = Math.round(topic?.rate ?? 0);
               const due = spaced.topics.find((x) => x.skillId === k.id)?.dueDay ?? null;
+              // BKT: known for sure, guessing taken into account.
+              const mastered = bkt.find((x) => x.skillId === k.id)?.mastered ?? false;
               return (
                 <View key={k.id} style={{ marginTop: space.md }}>
                   <Row style={{ justifyContent: 'space-between' }}>
                     <Txt v="small" color={colors.ink} style={{ fontFamily: 'Nunito_700Bold' }}>
                       {skillTitle(lang, k.id, k.title)}
                     </Txt>
-                    <Txt v="caption">{little ? t('v2.profile.littleData') : `${pct}%`}</Txt>
+                    <Txt v="caption">{little ? t('v2.profile.littleData') : mastered ? `${pct}% · ✓ ${t('v2.profile.mastered')}` : `${pct}%`}</Txt>
                   </Row>
                   <View style={{ marginTop: 6 }}>
                     <ProgressBar value={little ? 0 : pct} color={math ? colors.blue : colors.sunInk} />

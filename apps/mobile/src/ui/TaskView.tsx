@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
-import { MAX_FREE_TEXT, errorsFound, isClosedTask, type Answer, type Task } from '@orleu/core';
+import { MAX_FREE_TEXT, errorsFound, isClosedTask, rightAnswerText, type Answer, type ClosedTask, type Task } from '@orleu/core';
 import type { MessageKey, Params } from '../i18n';
 import { parseTyped, type Selection } from '../logic/session';
 import { ErrorHuntView, InvestigationView, NumericInput, RiddleView } from './formats';
-import { Box, Choice, Gap, Panel, Row, Txt, colors, space } from './kit';
+import { Box, Button, Choice, Gap, Panel, Row, Txt, colors, space } from './kit';
 import { fonts } from './theme';
 
 type T = (key: MessageKey, params?: Params) => string;
@@ -37,13 +37,21 @@ export function TaskView({
   selection,
   onSelect,
   revealed,
+  maxHints,
+  recallFirst,
 }: {
   task: Task;
   t: T;
   selection: Selection | null;
   onSelect: (s: Selection) => void;
   revealed: boolean;
+  /** Scaffolding and fading: riddle hints offered for this topic rate (all when undefined). */
+  maxHints?: number;
+  /** Retrieval practice: answer in your own words first, then the options appear. */
+  recallFirst?: boolean;
 }) {
+  const [recalled, setRecalled] = useState(!recallFirst);
+  const [recallText, setRecallText] = useState('');
   const [hints, setHints] = useState(0);
   const [read, setRead] = useState<ReadonlySet<string>>(new Set());
   const rightId = revealed ? correctOptionId(task) : null;
@@ -79,7 +87,7 @@ export function TaskView({
     return (
       <View>
         <RiddleView
-          task={task}
+          task={maxHints === undefined ? task : { ...task, hints: task.hints.slice(0, maxHints) }}
           t={t}
           hintsOpen={hints}
           onHint={() => {
@@ -116,7 +124,38 @@ export function TaskView({
       </Txt>
       <Gap size={space.md} />
 
+      {(task.format === 'mcq_text' || task.format === 'who_said_what') && !recalled && !revealed && (
+        <View style={styles.recall}>
+          <Txt v="kicker">{t('v2.recall.title')}</Txt>
+          <Txt v="small" style={{ marginTop: 4 }}>
+            {t('v2.recall.body')}
+          </Txt>
+          <TextInput
+            style={[styles.input, { minHeight: 70, marginTop: space.sm }]}
+            multiline
+            maxLength={300}
+            placeholder={t('v2.recall.placeholder')}
+            placeholderTextColor={colors.ink3}
+            value={recallText}
+            onChangeText={setRecallText}
+            textAlignVertical="top"
+            accessibilityLabel={t('v2.recall.placeholder')}
+          />
+          <Gap size={space.sm} />
+          <Button small kind="secondary" title={t('v2.recall.show')} onPress={() => setRecalled(true)} />
+        </View>
+      )}
+
       {(task.format === 'mcq_text' || task.format === 'who_said_what') &&
+        recalled &&
+        recallText.trim() !== '' && (
+          <Txt v="caption" style={{ marginBottom: space.sm }}>
+            {t('v2.recall.yours', { text: recallText.trim() })}
+          </Txt>
+        )}
+
+      {(task.format === 'mcq_text' || task.format === 'who_said_what') &&
+        (recalled || revealed) &&
         task.options.map((o, i) => (
           <Choice key={o.id} marker={LETTERS[i] ?? String(i + 1)} text={o.text} selected={selectedId === o.id} tone={tone(o.id)} disabled={revealed} onPress={() => onSelect({ kind: 'option', id: o.id })} />
         ))}
@@ -235,7 +274,94 @@ export function ResultView({ task, result, t, answer }: { task: Task; result: Sh
   );
 }
 
+/**
+ * Self-explanation: after a right closed answer, now and then, «почему?».
+ * Optional; the AI checks the reasoning when the phone is online.
+ */
+export function WhyBox({ t, status, onSend, onSkip }: { t: T; status: 'ask' | 'sent' | 'skipped'; onSend: (text: string) => void; onSkip: () => void }) {
+  const [text, setText] = useState('');
+  if (status === 'skipped') return null;
+  return (
+    <View style={[styles.recall, { marginTop: space.md }]}>
+      <Txt v="kicker">{t('v2.why.title')}</Txt>
+      {status === 'sent' ? (
+        <Txt v="small" style={{ marginTop: 4 }}>
+          {t('v2.why.sent')}
+        </Txt>
+      ) : (
+        <>
+          <Txt v="small" style={{ marginTop: 4 }}>
+            {t('v2.why.body')}
+          </Txt>
+          <TextInput
+            style={[styles.input, { minHeight: 80, marginTop: space.sm }]}
+            multiline
+            maxLength={MAX_FREE_TEXT}
+            placeholder={t('v2.why.placeholder')}
+            placeholderTextColor={colors.ink3}
+            value={text}
+            onChangeText={setText}
+            textAlignVertical="top"
+            accessibilityLabel={t('v2.why.placeholder')}
+          />
+          <Gap size={space.sm} />
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            <View style={{ flex: 1 }}>
+              <Button small title={t('v2.why.send')} onPress={() => onSend(text.trim())} disabled={text.trim().length < 3} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button small kind="secondary" title={t('v2.why.skip')} onPress={onSkip} />
+            </View>
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
+/** Worked example: a solved task of a new topic, read before the first task of it. */
+export function ExampleView({ example, t }: { example: ClosedTask; t: T }) {
+  const body = example.format === 'riddle' ? [example.body, ...example.facts.map((f, i) => `${i + 1}. ${f}`)].join('\n') : example.body;
+  const lines = example.format === 'math_find_error' ? example.options : null;
+  const wrongLine = example.format === 'math_find_error' ? example.errorLocation : null;
+  return (
+    <View>
+      <Txt v="kicker" color={colors.blue}>
+        {t('v2.example.title').toUpperCase()}
+      </Txt>
+      <Txt v="small" style={{ marginTop: 4 }}>
+        {t(lines ? 'v2.example.bodyError' : 'v2.example.body')}
+      </Txt>
+      <Gap size={space.md} />
+      <View style={styles.doc}>
+        <Txt v="reading" style={{ fontSize: 15, lineHeight: 24 }}>
+          {body}
+        </Txt>
+      </View>
+      <Gap size={space.md} />
+      <Txt v="label">{example.question}</Txt>
+      {lines && (
+        <View style={{ marginTop: space.sm }}>
+          {lines.map((o, i) => (
+            <Txt key={o.id} v="small" color={o.id === wrongLine ? colors.bad : colors.ink} style={{ marginTop: 4, fontFamily: o.id === wrongLine ? fonts.bold : undefined }}>
+              {`${i + 1}. ${o.text}${o.id === wrongLine ? `  ← ${t('v2.example.errorHere')}` : ''}`}
+            </Txt>
+          ))}
+        </View>
+      )}
+      <Gap size={space.md} />
+      <Box tint="sky" style={{ padding: 14 }}>
+        <Txt v="label">{t('v2.example.answer', { answer: rightAnswerText(example) })}</Txt>
+        <Txt v="small" style={{ marginTop: 6 }}>
+          {example.explanation}
+        </Txt>
+      </Box>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  recall: { backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.ink, borderRadius: 14, padding: 14, marginBottom: space.md },
   doc: { backgroundColor: '#fffdf6', borderWidth: 1, borderColor: colors.line2, borderRadius: 6, paddingVertical: 16, paddingHorizontal: 18 },
   question: { fontSize: 18, lineHeight: 24 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
