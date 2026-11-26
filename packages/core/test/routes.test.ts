@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { AnswerLogEntry } from '../src/contracts';
-import { MASTERY_PCT, Route, routeProgress, routeStepPacks, stepAttemptPack, stepAttemptPackId, stepPackId, stepTasksLeft } from '../src/routes';
+import type { AnswerLogEntry, Task } from '../src/contracts';
+import { validTasks } from './fixtures';
+import { MASTERY_PCT, Route, routeProgress, routeStepPacks, stepAttemptPack, stepAttemptPackId, stepAttemptTasks, stepPackId, stepTasksLeft } from '../src/routes';
 
 const route = Route.parse({
   id: 'read-ru',
@@ -95,9 +96,53 @@ describe('mastery learning on a route', () => {
   });
 
   it('builds a later attempt pack from the step, and nothing else', () => {
-    const pool = ['a', 'b', 'c', 'open', 'd'].map((id) => ({ id }));
+    // Every closed task of the pool is in the route: no fresh one to swap in, so the step's own tasks stay.
+    const pool = ['a', 'b', 'c', 'open', 'd'].map((id) => (id === 'open' ? { ...validTasks.zhumbak, id } : { ...validTasks.mcq_text, id })) as Task[];
     expect(stepAttemptPack('step.read-ru.s1.t3', [route], pool, 'stu')?.tasks.map((t) => t.id)).toEqual(['a', 'b']);
     for (const bad of ['step.read-ru.s1', 'step.read-ru.s1.t1', 'step.read-ru.nope.t2', 'review.ru.x.1']) expect(stepAttemptPack(bad, [route], pool, 'stu')).toBeNull();
     expect(MASTERY_PCT).toBe(80);
+  });
+});
+
+describe('mastery learning v2 (M5)', () => {
+  const scored = (taskId: string, packId: string, localScore: number): AnswerLogEntry => ({ ...entry(taskId, packId), localScore });
+  const T = (id: string, skill: string, difficulty: number, lang: 'ru' | 'kk' = 'ru') => ({ ...validTasks.mcq_text, id, skillIds: [skill], difficulty, lang }) as Task;
+  const r = Route.parse({ id: 'r', module: 'reading', lang: 'ru', chapters: [{ id: 'c', title: 'Глава', steps: [{ id: 's', title: 'Шаг', taskIds: ['a', 'b'] }] }] });
+  const pool = [T('a', 'x', 0.3), T('b', 'y', 0.5), T('a2', 'x', 0.2), T('a3', 'x', 0.35), T('a-hard', 'x', 0.8), T('a-kk', 'x', 0.3, 'kk'), T('b2', 'y', 0.6), T('z', 'z', 0.3)];
+  const step = r.chapters[0]!.steps[0]!;
+
+  it('swaps each task of a retry for a fresh one of the same topic, language and level band', () => {
+    expect(stepAttemptTasks(r, step, 1, pool)).toEqual(['a', 'b']);
+    const t2 = stepAttemptTasks(r, step, 2, pool);
+    expect(['a2', 'a3']).toContain(t2[0]);
+    expect(t2[1]).toBe('b2');
+    // The same everywhere: server and phone pick alike.
+    expect(stepAttemptTasks(r, step, 2, [...pool].reverse())).toEqual(t2);
+  });
+
+  it('keeps a task with no fresh match', () => {
+    expect(stepAttemptTasks(r, step, 2, pool.filter((t) => t.id !== 'b2'))[1]).toBe('b');
+  });
+
+  it('scores a retry by its own tasks and passes the step on them', () => {
+    const isOpenId = () => false;
+    const at = (taskId: string, packId: string, localScore: number) => ({ ...scored(taskId, packId, localScore) });
+    const first = [at('a', 'step.r.s', 1), at('b', 'step.r.s', 0)];
+    const s1 = routeProgress(r, first, isOpenId, undefined, pool)[0]!;
+    expect(s1).toMatchObject({ status: 'current', attempt: 2, packId: 'step.r.s.t2' });
+    expect(s1.taskIds).toEqual(stepAttemptTasks(r, step, 2, pool));
+    const second = [...first, ...s1.taskIds.map((id) => at(id, s1.packId, 1))];
+    expect(routeProgress(r, second, isOpenId, undefined, pool)[0]!.status).toBe('done');
+    expect(stepAttemptPack('step.r.s.t2', [r], pool, 'stu')!.tasks.map((t) => t.id)).toEqual(s1.taskIds);
+  });
+
+  it('passes a step of five or more closed tasks with one slip', () => {
+    const big = Route.parse({ id: 'big', module: 'reading', lang: 'ru', chapters: [{ id: 'c', title: 'Глава', steps: [{ id: 's', title: 'Шаг', taskIds: ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'] }] }] });
+    // Part-scored tasks: 2 points each; one task half right is 92 %, two tasks half right fail the slip rule but pass by share.
+    const maxOf = () => 2;
+    const log = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((id, i) => scored(id, 'step.big.s', i < 2 ? 0 : 2));
+    expect(routeProgress(big, log, () => false, maxOf)[0]!).toMatchObject({ status: 'current', lastPct: 67 });
+    const oneSlip = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((id, i) => scored(id, 'step.big.s', i < 1 ? 0 : 2));
+    expect(routeProgress(big, oneSlip, () => false, maxOf)[0]!.status).toBe('done');
   });
 });

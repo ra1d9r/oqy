@@ -200,3 +200,16 @@ export function dayStats(
     averageScore: scores.length ? Math.round((10 * scores.reduce((s, x) => s + x, 0)) / scores.length) / 10 : null,
   };
 }
+
+/**
+ * The days the streak tile shows, left to right: from the first day of the
+ * current streak (today when there is none), so a new streak fills from the
+ * left and the days ahead stay empty on the right. A streak longer than the
+ * row shows its last days, today last.
+ */
+export function streakRow(streak: Streak, today: DayNumber, length = 7): DayNumber[] {
+  const lastDone = streak.todayDone ? today : today - 1;
+  const start = streak.current > 0 ? lastDone - streak.current + 1 : today;
+  const from = Math.max(start, today - length + 1);
+  return Array.from({ length }, (_, i) => from + i);
+}

@@ -100,7 +100,7 @@ export function buildCourse(input: PlanInput, args: { id: string; studentId: str
       if (chosen.length) blocks.push({ id: item.id, kind: item.kind, module: item.module, title, skillId: item.skillId, packId: reviewPackId(lang, item.skillId, today), tasks: chosen });
     } else if (item.kind === 'step') {
       const route = routes[item.module];
-      const state = route && routeProgress(route, log, isOpen, maxOfPool(pool)).find((s) => s.step.id === item.stepId);
+      const state = route && routeProgress(route, log, isOpen, maxOfPool(pool), pool).find((s) => s.step.id === item.stepId);
       if (!route || !state) continue;
       const left = stepTasksLeft(state, log, isOpen).flatMap((id) => tasks.get(id) ?? []);
       // The pack of the current attempt (mastery learning: a step below 80 % is tried again in a new pack).

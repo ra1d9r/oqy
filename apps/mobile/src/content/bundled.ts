@@ -105,6 +105,6 @@ export function zhumbaktarPack(studentId: string, lang: Lang): Pack {
 }
 
 /** The fixed pack of one route step. */
-export function stepPack(studentId: string, route: Route, state: Pick<StepState, 'packId' | 'step'>): Pack {
-  return resolveFixedPack({ id: state.packId, lang: route.lang, kind: 'step', taskIds: state.step.taskIds }, BUNDLED_TASKS, studentId);
+export function stepPack(studentId: string, route: Route, state: Pick<StepState, 'packId' | 'taskIds'>): Pack {
+  return resolveFixedPack({ id: state.packId, lang: route.lang, kind: 'step', taskIds: state.taskIds }, BUNDLED_TASKS, studentId);
 }
