@@ -6,7 +6,9 @@ import { Task } from '@orleu/core';
 import { DEFAULT_CONTENT_DIR, loadContent } from '../src/content';
 import { TASK_FILES, buildVariantPrompt, formatTaskFile, idPrefix, nextId, parseDrafts, qualityProblems } from '../src/content-tools';
 
-const { tasks, skills } = loadContent();
+// The tools write drafts into the Russian base.
+const { tasks: all, skills } = loadContent();
+const tasks = all.filter((t) => t.lang === 'ru');
 const norm = (x: string) => x.toLowerCase().replace(/\s+/g, ' ').trim();
 const bodies = new Set(tasks.map((t) => norm(t.body)));
 const base = tasks.find((t) => t.id === 'ru.read.crit.006')!;

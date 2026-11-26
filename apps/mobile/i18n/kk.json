@@ -28,7 +28,7 @@
   "tabs.panel": "Басты бет",
   "tabs.learning": "Оқу",
   "tabs.zhumbak": "Жұмбақтар",
-  "tabs.progress": "Нәтиже",
+  "tabs.progress": "Ілгерілеу",
 
   "panel.weakEmpty": "Бірнеше тапсырма шеш, сонда мұнда неге көңіл бөлу керегі шығады.",
   "panel.allReviews": "Барлық талдау",
@@ -52,6 +52,7 @@
   "today.weakTitle": "Неге көңіл бөлу керек",
   "today.start": "Сабақты бастау",
   "today.continue": "Сабақты жалғастыру",
+  "today.otherLang": "Қазақша тапсырмалар аяқталды, қалғандары орыс тілінде.",
   "today.whatNext": "Әрі қарай не істейміз",
   "today.packTitle": "Телефондағы тапсырмалар",
   "today.packStatus": "{total} тапсырманың {answered} шешілді",
@@ -63,7 +64,7 @@
   "today.allSynced": "Барлық жауап жіберілді",
   "today.awaitingAi": "ЖИ тексеруін күтуде: {count}",
   "today.reviewsTitle": "ЖИ талдауы",
-  "today.reviewScore": "Ұпай: 10 ішінен {score}",
+  "today.reviewScore": "Ұпай: {score}/10",
   "today.reviewAnswer": "Сенің жауабың: «{text}»",
   "today.lastSync": "Соңғы синхрондау: {time}",
   "today.neverSynced": "Синхрондау әлі болған жоқ",
@@ -103,7 +104,7 @@
   "skill.read.locate": "Ақпарат іздеу",
   "skill.read.critical": "Сыни оқу",
 
-  "task.counter": "{total} тапсырманың {n}-сі",
+  "task.counter": "Тапсырма {n}/{total}",
   "task.skills": "Дағдылар: {skills}",
   "task.findErrorHint": "Қатесі бар сөйлемді бас.",
   "task.textPlaceholder": "Жауабыңды өз сөзіңмен жаз",
@@ -111,8 +112,8 @@
 
   "result.correct": "Дұрыс!",
   "result.wrong": "Әзірге қате",
-  "result.taskScore": "Ұпай: {max} ішінен {score}",
-  "result.packScore": "Сабақ бойынша: {max} ішінен {score}",
+  "result.taskScore": "Ұпай: {score}/{max}",
+  "result.packScore": "Сабақ бойынша: {score}/{max}",
   "result.rightAnswer": "Дұрыс жауап: {answer}",
   "result.explanation": "Талдау",
   "result.openSaved": "Жауап сақталды",
@@ -124,11 +125,11 @@
   "session.lesson": "Сабақ",
   "session.practice": "Қайталау",
   "session.finished": "Сабақ аяқталды",
-  "session.finishedScore": "Ұпай: {max} ішінен {score}",
+  "session.finishedScore": "Ұпай: {score}/{max}",
   "session.practiceFinished": "Қайталау аяқталды",
 
   "done.title": "Бүгінгі офлайн курсты өттің",
-  "done.body": "Жаңа тапсырмалар синхрондаудан кейін келеді. Әзірге:",
+  "done.body": "Жаңа тапсырмалар синхрондаудан кейін келеді. Әзірге мынаны істеуге болады:",
   "done.replay": "Кездейсоқ ретпен қайта өту",
   "done.replayNote": "Қайталаудағы жауаптар профильді өзгертпейді.",
   "done.materials": "Материалдарды оқу",
@@ -137,12 +138,12 @@
   "done.waitNote": "Интернет пайда болғанда, жаңа тапсырмалар өздігінен келеді.",
 
   "materials.title": "Материалдар",
-  "materials.body": "Тапсырмаларыңдағы мәтіндер мен талдаулар.",
+  "materials.body": "Тапсырмаларыңдағы мәтіндер мен олардың талдаулары.",
   "materials.empty": "Мұнда сен шешкен тапсырмалардың мәтіндері шығады.",
 
   "streak.title": "Серия",
   "streak.days": "Қатарынан күн: {n}",
-  "streak.done": "Бүгін жаттығып қойдың, серия есептелді.",
+  "streak.done": "Бүгін сабақ болды, серия есептелді.",
   "streak.keep": "Серияны жоғалтпау үшін бүгін жаттық.",
   "streak.start": "Серияны бастау үшін бір тапсырма шеш.",
   "streak.current": "күн қатарынан",
@@ -172,7 +173,7 @@
   "ach.offlineHero": "Офлайн батыр",
   "ach.offlineHero.how": "Желісіз 10 жауап бер",
   "ach.sleuth": "Тергеуші",
-  "ach.sleuth.how": "Жұмбақ үшін 9 немесе 10 ал",
+  "ach.sleuth.how": "Жұмбақтан 9 немесе 10 ұпай ал",
 
   "toast.achievement": "Жетістік алынды: «{name}»!",
 
@@ -181,5 +182,5 @@
   "profile.skills": "Дағдылар",
   "profile.mastery": "{percent}%",
   "profile.lang": "Тіл",
-  "profile.note": ""
+  "profile.note": "Пайыздар дағдының қаншалықты меңгерілгенін көрсетеді. Олар әр жауаптан кейін жаңарып, синхрондау кезінде нақтыланады."
 }

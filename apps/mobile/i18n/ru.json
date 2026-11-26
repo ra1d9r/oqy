@@ -52,6 +52,7 @@
   "today.weakTitle": "Над чем поработать",
   "today.start": "Начать занятие",
   "today.continue": "Продолжить занятие",
+  "today.otherLang": "Задания на русском закончились, остальные — на другом языке.",
   "today.whatNext": "Что дальше",
   "today.packTitle": "Задания на телефоне",
   "today.packStatus": "Решено {answered} из {total}",

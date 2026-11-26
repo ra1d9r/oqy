@@ -1,5 +1,6 @@
 {
   "id": "diagnostic-ru-v1",
+  "lang": "ru",
   "taskIds": [
     "ru.read.loc.001",
     "ru.read.comp.001",

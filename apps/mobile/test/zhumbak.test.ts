@@ -16,7 +16,7 @@ const T0 = new Date('2026-11-25T08:00:00.000Z');
 async function student() {
   const store = new AppStore(new MemoryKeyValueStore());
   const user = await registerStudent(store, { name: 'Мадина', grade: 9, lang: 'ru' }, SKILLS, T0);
-  return { store, user, library: zhumbakPack(user.studentId) };
+  return { store, user, library: zhumbakPack(user.studentId, 'ru') };
 }
 const text = (task: Task) => answerFor(task, { kind: 'text', text: 'Слова Армана не сходятся с фактами.' })!;
 const checked = (entryId: string, taskId: string, score: number): Review => ({
@@ -28,10 +28,10 @@ const checked = (entryId: string, taskId: string, score: number): Review => ({
 
 describe('the zhumbak library on the device', () => {
   it('is the same as the one the server knows', () => {
-    const server = content.fixedPacks.find(isLibrary)!;
-    expect(ZHUMBAKTAR).toEqual(server);
+    const server = content.fixedPacks.find((p) => isLibrary(p) && p.lang === 'ru')!;
+    expect(ZHUMBAKTAR.ru).toEqual(server);
     const byId = new Map(content.tasks.map((t) => [t.id, t]));
-    for (const t of zhumbakPack('s').tasks) expect(t).toEqual(byId.get(t.id));
+    for (const t of zhumbakPack('s', 'ru').tasks) expect(t).toEqual(byId.get(t.id));
   });
 
   it('goes new -> waiting for the AI -> graded, with the answer and the review', async () => {

@@ -1,4 +1,4 @@
-import { isClosedTask, type Pack, type Profile, type SkillState, type Task } from './contracts';
+import { isClosedTask, type Lang, type Pack, type Profile, type SkillState, type Task } from './contracts';
 import { getSkillState } from './profile';
 import { isDue } from './schedule';
 import { newId } from './ids';
@@ -307,4 +307,27 @@ export function mergePackChoice(input: PackChoiceInput): PackChoiceResult {
   }
 
   return { tasks: [...input.keep, ...picked], accepted, rejected };
+}
+
+const LANGS: readonly Lang[] = ['ru', 'kk'];
+
+/** A task and its translation share the id after the language: ru.read.loc.001 and kk.read.loc.001. */
+export function withTranslations(ids: Iterable<string>): Set<string> {
+  const out = new Set<string>();
+  for (const id of ids) {
+    out.add(id);
+    const dot = id.indexOf('.');
+    if (dot > 0 && (LANGS as readonly string[]).includes(id.slice(0, dot))) for (const l of LANGS) out.add(l + id.slice(dot));
+  }
+  return out;
+}
+
+/**
+ * Is there a closed task in the student's language that is neither answered
+ * (in any language) nor in the pack? Only then does a pack give up its tasks
+ * in the other language. Open tasks do not count: a pack takes one at a time.
+ */
+export function hasFreshOwn(own: readonly Task[], done: ReadonlySet<string>, pack: Pack | null): boolean {
+  const inPack = new Set(pack?.tasks.map((t) => t.id));
+  return own.some((t) => isClosedTask(t) && !done.has(t.id) && !inPack.has(t.id));
 }
