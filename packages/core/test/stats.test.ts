@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ACHIEVEMENTS,
   dayStats,
+  streakRow,
   PERIOD_DAYS,
   READING_FORMATS,
   achievementsOf,
@@ -210,5 +211,18 @@ describe('dayStats', () => {
     expect(s.answers).toEqual([]);
     expect(s.hours).toHaveLength(24);
     expect(s.averageScore).toBeNull();
+  });
+});
+
+describe('streakRow', () => {
+  it('fills from the left: the streak first, today next, the days ahead empty on the right', () => {
+    const today = 100;
+    expect(streakRow({ current: 1, best: 1, todayDone: false }, today)).toEqual([99, 100, 101, 102, 103, 104, 105]);
+    expect(streakRow({ current: 2, best: 2, todayDone: true }, today)).toEqual([99, 100, 101, 102, 103, 104, 105]);
+    expect(streakRow({ current: 0, best: 3, todayDone: false }, today)).toEqual([100, 101, 102, 103, 104, 105, 106]);
+  });
+
+  it('shows the last days of a long streak, today on the right', () => {
+    expect(streakRow({ current: 12, best: 12, todayDone: true }, 100)).toEqual([94, 95, 96, 97, 98, 99, 100]);
   });
 });

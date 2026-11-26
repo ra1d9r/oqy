@@ -15,7 +15,7 @@ export interface RouteView {
 /** A route with the state of every step, from the log alone. */
 export function routeView(module: ModuleName, lang: Lang, log: readonly AnswerLogEntry[]): RouteView {
   const route = routeFor(module, lang);
-  const states = routeProgress(route, log, isOpenTaskId, maxOfPool(BUNDLED_TASKS));
+  const states = routeProgress(route, log, isOpenTaskId, maxOfPool(BUNDLED_TASKS), BUNDLED_TASKS);
   return { route, states, current: states.find((s) => s.status === 'current'), done: states.filter((s) => s.status === 'done').length };
 }
 

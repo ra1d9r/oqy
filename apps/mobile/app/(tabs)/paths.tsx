@@ -205,7 +205,7 @@ function Coin({
 function StepSheet({ state, module, onClose, current }: { state: StepState; module: ModuleName; onClose: () => void; current?: StepState }) {
   const { t } = useApp();
   const c = routeColors[module === 'math' ? 'math' : 'read'];
-  const tasks = state.step.taskIds.flatMap((id) => taskById(id) ?? []);
+  const tasks = state.taskIds.flatMap((id) => taskById(id) ?? []);
   const closed = tasks.filter(isClosedTask).length;
   const open = tasks.length - closed;
   const minutes = closed * 3 + open * 8;

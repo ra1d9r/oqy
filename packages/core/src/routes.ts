@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Id, Lang, ModuleName, type AnswerLogEntry, type Task } from './contracts';
+import { Id, Lang, ModuleName, isClosedTask, type AnswerLogEntry, type Task } from './contracts';
 import { maxScoreOf } from './check';
 import type { FixedPackDefinition } from './packs';
 
@@ -56,7 +56,47 @@ export interface StepState {
   attempt: number;
   /** Share 0..100 of the last finished attempt, null before the first. */
   lastPct: number | null;
+  /** Tasks of the current attempt: the step's own on the first, fresh ones of the same topic and level after (methods M5). */
+  taskIds: string[];
 }
+
+/** Level band of a hidden difficulty: base, middle, high (the same bands as the content tools). */
+const bandOf = (d: number) => (d < 0.4 ? 0 : d < 0.7 ? 1 : 2);
+
+const attemptHash = (s: string) => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+};
+
+/**
+ * The tasks of an attempt of a step (mastery learning v2). The first attempt
+ * is the step itself. From the second on, every closed task is swapped for
+ * one the student has not met in the route: same first topic, language and
+ * level band, chosen by a hash of step, attempt and task, so the server and
+ * the phone pick the same ones from the same content. Without a match the
+ * task stays; open tasks always stay (they are answered once).
+ */
+export function stepAttemptTasks(route: Route, step: RouteStep, attempt: number, pool: readonly Task[]): string[] {
+  if (attempt <= 1 || pool.length === 0) return [...step.taskIds];
+  const byId = new Map(pool.map((t) => [t.id, t]));
+  const inRoute = new Set(route.chapters.flatMap((c) => c.steps.flatMap((s) => s.taskIds)));
+  const used = new Set<string>();
+  return step.taskIds.map((id) => {
+    const task = byId.get(id);
+    if (!task || !isClosedTask(task)) return id;
+    const candidates = pool
+      .filter((t) => isClosedTask(t) && !inRoute.has(t.id) && !used.has(t.id) && t.lang === task.lang && t.skillIds[0] === task.skillIds[0] && bandOf(t.difficulty) === bandOf(task.difficulty))
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
+    if (candidates.length === 0) return id;
+    const pick = candidates[attemptHash(`${step.id}:${attempt}:${id}`) % candidates.length]!;
+    used.add(pick.id);
+    return pick.id;
+  });
+}
+
+/** Mastery: at least MASTERY_PCT % of the points, or in a step of 5+ closed tasks at most one wrong. */
+export const MASTERY_SLIP_FROM = 5;
 
 /** Points of a closed answer as a share: the task's max score from `maxOf` (1 by default). */
 export type MaxScoreOf = (taskId: string) => number;
@@ -79,7 +119,7 @@ export function maxOfPool(pool: readonly Task[]): MaxScoreOf {
  * step is the first one not passed: answering a passed step again (a repeat)
  * never moves the route, and nothing can skip a step.
  */
-export function routeProgress(route: Route, log: readonly AnswerLogEntry[], isOpen: (taskId: string) => boolean, maxOf: MaxScoreOf = () => 1): StepState[] {
+export function routeProgress(route: Route, log: readonly AnswerLogEntry[], isOpen: (taskId: string) => boolean, maxOf: MaxScoreOf = () => 1, pool: readonly Task[] = []): StepState[] {
   const byPack = new Map<string, Map<string, AnswerLogEntry>>();
   for (const e of log) {
     if (e.answer.type === 'explanation') continue;
@@ -93,24 +133,29 @@ export function routeProgress(route: Route, log: readonly AnswerLogEntry[], isOp
   const states: StepState[] = [];
   route.chapters.forEach((chapter, chapterIndex) => {
     for (const step of chapter.steps) {
-      const closed = step.taskIds.filter((id) => !isOpen(id));
       let attempt = 1;
       let lastPct: number | null = null;
       let passed = false;
       let answered = 0;
+      let ids = step.taskIds;
       for (;;) {
+        ids = stepAttemptTasks(route, step, attempt, pool);
+        const closed = ids.filter((id) => !isOpen(id));
         const inPack = byPack.get(stepAttemptPackId(route, step, attempt));
-        answered = step.taskIds.filter((id) => (isOpen(id) ? anywhere.has(id) : inPack?.has(id))).length;
-        if (answered < step.taskIds.length) break;
+        answered = ids.filter((id) => (isOpen(id) ? anywhere.has(id) : inPack?.has(id))).length;
+        if (answered < ids.length) break;
         let got = 0;
         let max = 0;
+        let wrong = 0;
         for (const id of closed) {
           const m = Math.max(1, maxOf(id));
-          got += Math.min(m, Math.max(0, inPack?.get(id)?.localScore ?? 0));
+          const score = Math.min(m, Math.max(0, inPack?.get(id)?.localScore ?? 0));
+          got += score;
           max += m;
+          if (score < m) wrong += 1;
         }
         lastPct = max ? Math.round((100 * got) / max) : 100;
-        if (lastPct >= MASTERY_PCT) {
+        if (lastPct >= MASTERY_PCT || (closed.length >= MASTERY_SLIP_FROM && wrong <= 1)) {
           passed = true;
           break;
         }
@@ -120,7 +165,7 @@ export function routeProgress(route: Route, log: readonly AnswerLogEntry[], isOp
       const status: StepStatus = passed && !currentFound ? 'done' : currentFound ? 'locked' : 'current';
       if (status === 'current') currentFound = true;
       const packId = stepAttemptPackId(route, step, attempt);
-      states.push({ step, chapter, chapterIndex, index: index++, packId, status, answered: passed ? step.taskIds.length : answered, total: step.taskIds.length, attempt, lastPct });
+      states.push({ step, chapter, chapterIndex, index: index++, packId, status, answered: passed ? ids.length : answered, total: ids.length, attempt, lastPct, taskIds: [...ids] });
     }
   });
   return states;
@@ -130,16 +175,17 @@ export function routeProgress(route: Route, log: readonly AnswerLogEntry[], isOp
  * The pack of a later attempt («step.<route>.<step>.t<n>»): same tasks as the
  * step. The server accepts it like the step's own fixed pack.
  */
-export function stepAttemptPack<T extends { id: string }>(packId: string, routes: readonly Route[], pool: readonly T[], studentId: string): { id: string; studentId: string; createdAt: string; profileVersion: number; tasks: T[] } | null {
+export function stepAttemptPack(packId: string, routes: readonly Route[], pool: readonly Task[], studentId: string): { id: string; studentId: string; createdAt: string; profileVersion: number; tasks: Task[] } | null {
   const m = /^(step\..+)\.t(\d{1,2})$/.exec(packId);
   if (!m || Number(m[2]) < 2) return null;
   for (const route of routes) {
     for (const step of route.chapters.flatMap((c) => c.steps)) {
       if (stepPackId(route, step) !== m[1]) continue;
       const byId = new Map(pool.map((t) => [t.id, t]));
-      const tasks = step.taskIds.map((id) => byId.get(id));
+      // The attempt's own tasks: fresh ones of the same topic and level (methods M5).
+      const tasks = stepAttemptTasks(route, step, Number(m[2]), pool).map((id) => byId.get(id));
       if (tasks.some((t) => !t)) return null;
-      return { id: packId, studentId, createdAt: '2026-01-01T00:00:00.000Z', profileVersion: 0, tasks: tasks as T[] };
+      return { id: packId, studentId, createdAt: '2026-01-01T00:00:00.000Z', profileVersion: 0, tasks: tasks as Task[] };
     }
   }
   return null;
@@ -147,5 +193,5 @@ export function stepAttemptPack<T extends { id: string }>(packId: string, routes
 
 /** Tasks of a step still to answer, in the step's order. */
 export function stepTasksLeft(state: StepState, log: readonly AnswerLogEntry[], isOpen: (taskId: string) => boolean): string[] {
-  return state.step.taskIds.filter((id) => !log.some((e) => e.taskId === id && e.answer.type !== 'explanation' && (e.packId === state.packId || isOpen(id))));
+  return state.taskIds.filter((id) => !log.some((e) => e.taskId === id && e.answer.type !== 'explanation' && (e.packId === state.packId || isOpen(id))));
 }

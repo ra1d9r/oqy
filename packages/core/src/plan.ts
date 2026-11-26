@@ -192,7 +192,7 @@ export function planState(input: PlanInput): PlanState {
   for (const module of MODULES) {
     const route = routes[module];
     if (!route) continue;
-    const current = routeProgress(route, log, isOpen, maxOfPool(pool)).find((s) => s.status === 'current');
+    const current = routeProgress(route, log, isOpen, maxOfPool(pool), pool).find((s) => s.status === 'current');
     if (!current) continue;
     const rate = knowledge.subjects[module].rate;
     candidates.push({
@@ -352,7 +352,7 @@ function stepState(item: PlanItem, ctx: PlanProgressContext) {
     const t = tasks.get(id);
     return !!t && !isClosedTask(t);
   };
-  return routeProgress(route, ctx.log, isOpen, maxOfPool(ctx.pool)).find((s) => s.step.id === item.stepId);
+  return routeProgress(route, ctx.log, isOpen, maxOfPool(ctx.pool), ctx.pool).find((s) => s.step.id === item.stepId);
 }
 
 /** Done: today's review pack has nothing left, the step is passed, the zhumbak is answered. */

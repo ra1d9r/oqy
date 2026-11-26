@@ -8,6 +8,8 @@ import {
   isClosedTask,
   resolveFixedPack,
   routeProgress,
+  maxOfPool,
+  stepAttemptPack,
   stepAttemptPackId,
   type AnswerLogEntry,
   type ClosedTask,
@@ -124,12 +126,15 @@ describe('mastery learning on the server', () => {
     const s1 = route.chapters[0]!.steps[0]!;
     const first = resolveFixedPack(fixedPacks.find((d) => d.id === stepAttemptPackId(route, s1, 1))!, all, STUDENT);
     for (const t of first.tasks) await answerOffline(device, first, t.id, isClosedTask(t) ? wrongOf(t) : { type: 'free_text', text: 'Ответ.' }, at());
-    const state = routeProgress(route, await device.readLog(), isOpen)[0]!;
+    const state = routeProgress(route, await device.readLog(), isOpen, maxOfPool(all), all)[0]!;
     expect(state).toMatchObject({ status: 'current', attempt: 2 });
-    const second: Pack = { ...first, id: state.packId };
+    // The retry brings fresh tasks of the same topics (M5): the server builds the same pack from the same content.
+    const second = stepAttemptPack(state.packId, routes, all, STUDENT)! as Pack;
+    expect(second.tasks.map((t) => t.id)).toEqual(state.taskIds);
+    expect(second.tasks.filter(isClosedTask).some((t) => !first.tasks.some((f) => f.id === t.id))).toBe(true);
     for (const t of second.tasks.filter(isClosedTask)) await answerOffline(device, second, t.id, correctAnswerOf(t), at());
     await sync();
     expect(rejected).toEqual([]);
-    expect(routeProgress(route, await device.readLog(), isOpen)[0]!.status).toBe('done');
+    expect(routeProgress(route, await device.readLog(), isOpen, maxOfPool(all), all)[0]!.status).toBe('done');
   });
 });

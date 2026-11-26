@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { answersByDay, flamePhase, localDay, resolveLook } from '@orleu/core';
+import { answersByDay, flamePhase, localDay, resolveLook, streakRow } from '@orleu/core';
 import { zhumbaktar } from '../../src/logic/library';
 import { routeView } from '../../src/logic/routes';
 import { unsyncedCount } from '../../src/logic/session';
@@ -31,7 +31,8 @@ export default function Home() {
   const routes = (['reading', 'math'] as const).map((module) => ({ module, view: routeView(module, lang, log) }));
   const cases = user ? zhumbaktar(user.studentId, lang, 'reading', log, reviews).filter((i) => i.type === 'case') : [];
   const nextCase = cases.find((c) => c.status === 'new' || c.status === 'pending');
-  const weekDays = Array.from({ length: WEEK }, (_, i) => today - (WEEK - 1 - i));
+  // Left to right from the start of the streak; days ahead stay empty on the right.
+  const weekDays = streakRow(streak, today, WEEK);
 
   return (
     <Screen padTop={space.md}>
@@ -79,10 +80,10 @@ export default function Home() {
           </Txt>
           <Row gap={3} style={{ marginTop: space.sm }}>
             {weekDays.map((d) => {
-              const on = (byDay.get(d) ?? 0) > 0;
+              const on = d <= today && (byDay.get(d) ?? 0) > 0;
               const isToday = d === today;
               return (
-                <View key={d} style={[styles.dot, on && styles.dotOn, isToday && !on && styles.dotToday]}>
+                <View key={d} style={[styles.dot, on && styles.dotOn, isToday && !on && styles.dotToday, d > today && styles.dotAhead]}>
                   {on ? <Icon name="check" size={10} strokeWidth={3} color={colors.surface} /> : null}
                 </View>
               );
@@ -177,4 +178,5 @@ const styles = StyleSheet.create({
   dot: { width: 17, height: 17, borderRadius: 9, borderWidth: 2, borderColor: 'rgba(29,27,58,0.25)', alignItems: 'center', justifyContent: 'center' },
   dotOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   dotToday: { borderStyle: 'dashed', borderColor: colors.ink },
+  dotAhead: { borderColor: 'rgba(29,27,58,0.15)' },
 });
