@@ -30,6 +30,8 @@ import formatsRu from '../../../../content/tasks/reading.zhumbaktar.ru.json';
 import formatsKk from '../../../../content/tasks/reading.zhumbaktar.kk.json';
 import mathRu from '../../../../content/tasks/math.ru.json';
 import mathKk from '../../../../content/tasks/math.kk.json';
+import methodsFormatsRu from '../../../../content/tasks/methods.formats.ru.json';
+import methodsFormatsKk from '../../../../content/tasks/methods.formats.kk.json';
 import routeReadRu from '../../../../content/routes/read.ru.json';
 import routeMathRu from '../../../../content/routes/math.ru.json';
 import routeReadKk from '../../../../content/routes/read.kk.json';
@@ -58,12 +60,14 @@ export const BUNDLED_TASKS: readonly Task[] = z
     ...zhumbakRu,
     ...formatsRu,
     ...mathRu,
+    ...methodsFormatsRu,
     ...mcqKk,
     ...findErrorKk,
     ...whoSaidKk,
     ...zhumbakKk,
     ...formatsKk,
     ...mathKk,
+    ...methodsFormatsKk,
   ]);
 const TASK_BY_ID = new Map(BUNDLED_TASKS.map((t) => [t.id, t]));
 export const taskById = (id: string) => TASK_BY_ID.get(id);

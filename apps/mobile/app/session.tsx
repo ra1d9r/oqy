@@ -8,7 +8,7 @@ import type { MessageKey } from '../src/i18n';
 import { useApp } from '../src/state/AppState';
 import { Box, Button, Gap, IconButton, Loading, Notice, ProgressBar, Screen, Seg, Txt, colors, space } from '../src/ui/kit';
 import { goHome } from '../src/ui/nav';
-import { ExampleView, ResultView, TaskView, WhyBox, type ShownResult } from '../src/ui/TaskView';
+import { ExampleView, ResultView, TaskView, WhyBox, blankSelection, type ShownResult } from '../src/ui/TaskView';
 import { BUNDLED_TASKS } from '../src/content/bundled';
 import { studentBkt, studentKnowledge } from '../src/logic/stats';
 
@@ -108,7 +108,9 @@ export default function Session() {
   // Own words and confidence belong to the task on screen; a new task starts without them.
   const taskKey = task ? `${task.id}-${mode === 'lesson' ? done.length : index}` : '';
   const ex = extras.key === taskKey ? extras : { key: taskKey };
-  const answer = task && selection ? answerFor(task, selection, { recall: ex.recall, confidence: ex.confidence }) : null;
+  // A format that starts with a ready answer (an order to keep as is) counts it before the first touch.
+  const shownSelection = selection ?? (task ? blankSelection(task) : null);
+  const answer = task && shownSelection ? answerFor(task, shownSelection, { recall: ex.recall, confidence: ex.confidence }) : null;
 
   const onSubmit = async () => {
     if (!task || !answer || shown) return;

@@ -4,6 +4,7 @@ import { MAX_FREE_TEXT, errorsFound, isClosedTask, recallVerdict, rightAnswerTex
 import type { MessageKey, Params } from '../i18n';
 import { parseTyped, type Selection } from '../logic/session';
 import { ErrorHuntView, InvestigationView, NumericInput, RiddleView } from './formats';
+import { ClozeView, MatchView, OrderView, startOrder } from './newFormats';
 import { Box, Button, Choice, Gap, Panel, Row, Txt, colors, space } from './kit';
 import { fonts } from './theme';
 
@@ -24,6 +25,9 @@ export function blankSelection(task: Task): Selection | null {
   if (task.format === 'numeric') return { kind: 'number', raw: '' };
   if (task.format === 'error_hunt') return { kind: 'set', ids: [] };
   if (task.format === 'investigation') return { kind: 'verdict', suspectId: null, text: '' };
+  if (task.format === 'order') return { kind: 'sequence', ids: startOrder(task) };
+  if (task.format === 'match') return { kind: 'pairs', pairs: {} };
+  if (task.format === 'cloze') return { kind: 'fill', values: {} };
   return null;
 }
 
@@ -138,6 +142,34 @@ export function TaskView({
         read={read}
         onRead={(id) => setRead((r) => new Set([...r, id]))}
       />
+    );
+  }
+
+  if (task.format === 'order' || task.format === 'match' || task.format === 'cloze') {
+    return (
+      <View>
+        <Txt v="kicker">{t(`format.${task.format}` as MessageKey)}</Txt>
+        <Gap size={space.md} />
+        {task.format !== 'cloze' && (
+          <>
+            <View style={styles.doc}>
+              <Txt v="reading" style={{ fontSize: 16, lineHeight: 26 }}>
+                {task.body}
+              </Txt>
+            </View>
+            <Gap size={space.lg} />
+          </>
+        )}
+        <Txt v="label" style={styles.question}>
+          {task.question}
+        </Txt>
+        <Gap size={space.md} />
+        {task.format === 'order' && (
+          <OrderView task={task} ids={selection?.kind === 'sequence' ? selection.ids : startOrder(task)} onChange={(ids) => onSelect({ kind: 'sequence', ids })} revealed={revealed} t={t} />
+        )}
+        {task.format === 'match' && <MatchView task={task} pairs={selection?.kind === 'pairs' ? selection.pairs : {}} onChange={(pairs) => onSelect({ kind: 'pairs', pairs })} revealed={revealed} t={t} />}
+        {task.format === 'cloze' && <ClozeView task={task} values={selection?.kind === 'fill' ? selection.values : {}} onChange={(values) => onSelect({ kind: 'fill', values })} revealed={revealed} t={t} />}
+      </View>
     );
   }
 
@@ -299,6 +331,9 @@ export function ResultView({ task, result, t, answer }: { task: Task; result: Sh
         </Txt>
         {task.format === 'error_hunt' && result.taskScore ? (
           <Txt v="label">{t('v2.hunt.found', { n: errorsFound(task, answer), total: result.taskScore.max })}</Txt>
+        ) : null}
+        {(task.format === 'order' || task.format === 'match' || task.format === 'cloze') && result.taskScore ? (
+          <Txt v="label">{t('v2.parts.score', { n: result.taskScore.score, total: result.taskScore.max })}</Txt>
         ) : null}
       </Row>
       {!result.correct && rightText ? (
