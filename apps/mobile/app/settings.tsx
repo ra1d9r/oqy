@@ -1,14 +1,16 @@
+import { useState } from 'react';
 import { Redirect, router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { unsyncedCount } from '../src/logic/session';
 import { useApp } from '../src/state/AppState';
 import { Icon } from '../src/ui/Icon';
 import type { IconName } from '../src/ui/icons';
-import { Button, Gap, Header, Loading, Panel, Screen, Seg, Txt, colors, space } from '../src/ui/kit';
+import { Box, Button, Gap, Header, Loading, Panel, Screen, Seg, Txt, colors, space } from '../src/ui/kit';
 
 /** Account, grade, language and the state of the offline queue. */
 export default function Settings() {
-  const { ready, user, log, synced, lastSyncAt, connection, t, updateUser, sync } = useApp();
+  const { ready, user, account, log, synced, lastSyncAt, connection, t, updateUser, sync, signOut } = useApp();
+  const [unsentOnLogout, setUnsentOnLogout] = useState<number | null>(null);
   if (!ready) return <Loading />;
   if (!user) return <Redirect href="/welcome" />;
   const unsent = unsyncedCount(log, synced);
@@ -20,12 +22,54 @@ export default function Settings() {
       <Panel>
         <SettingRow
           icon="user"
-          title={user.name ?? t('v2.profile.guest')}
-          sub={user.name ? t('v2.settings.localName') : t('v2.profile.guestNote')}
-          action={user.name ? undefined : t('v2.account.saveShort')}
-          onPress={() => router.push(user.name ? '/avatar' : '/account')}
+          title={account ? account.email : (user.name ?? t('v2.profile.guest'))}
+          sub={account ? (account.expired ? t('v2.settings.expired') : t('v2.settings.signedIn')) : t('v2.settings.guestOnly')}
+          onPress={() => router.push('/avatar')}
         />
       </Panel>
+      <Gap size={space.md} />
+      {!account && (
+        <>
+          <Button title={t('v2.settings.createAccount')} onPress={() => router.push('/account')} />
+          <Gap size={space.sm} />
+          <Button kind="secondary" title={t('v2.settings.login')} onPress={() => router.push('/account?mode=login')} />
+        </>
+      )}
+      {account?.expired && (
+        <>
+          <Button title={t('v2.settings.relogin')} onPress={() => router.push('/account?mode=login')} />
+          <Gap size={space.sm} />
+        </>
+      )}
+      {account && unsentOnLogout === null && (
+        <Button
+          kind="secondary"
+          title={t('v2.settings.logout')}
+          onPress={async () => {
+            const out = await signOut();
+            if (out.status === 'unsent') setUnsentOnLogout(out.count);
+            else router.replace('/welcome');
+          }}
+        />
+      )}
+      {account && unsentOnLogout !== null && (
+        <Box tint="sun">
+          <Txt v="small" color={colors.ink}>
+            {t('v2.settings.logoutUnsent', { count: unsentOnLogout })}
+          </Txt>
+          <Gap size={space.md} />
+          <Button
+            kind="secondary"
+            title={t('v2.settings.logoutAnyway')}
+            onPress={async () => {
+              await signOut(true);
+              router.replace('/welcome');
+            }}
+          />
+          <Gap size={space.sm} />
+          <Button kind="ghost" title={t('v2.settings.cancel')} onPress={() => setUnsentOnLogout(null)} />
+        </Box>
+      )}
 
       <Gap size={space.xl} />
       <Txt v="kicker">{t('v2.settings.study')}</Txt>

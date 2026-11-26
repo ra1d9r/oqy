@@ -13,30 +13,20 @@ import {
   type Review,
   type Task,
 } from '@orleu/core';
-import { apiBaseUrl, applySyncResponse, deviceTzOffset, SYNC_TIMEOUT_MS, type SyncOptions } from '../api/sync';
+import { parseJson, studentCall } from '../api/http';
+import { applySyncResponse, deviceTzOffset, SYNC_TIMEOUT_MS, type SyncOptions } from '../api/sync';
 import { uuidv4 } from '../ids';
 import type { AppStore } from '../storage/appStore';
 import type { CourseFile, CourseFileStore } from '../storage/courseFile';
 
 export type CourseOutcome = { status: 'ok' } | { status: 'offline' } | { status: 'error'; reason: string };
 
-async function postJson(path: string, body: unknown, opts: SyncOptions): Promise<{ ok: true; json: unknown } | CourseOutcome> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? SYNC_TIMEOUT_MS);
-  try {
-    const res = await (opts.fetch ?? fetch)(`${(opts.baseUrl ?? apiBaseUrl()).replace(/\/+$/, '')}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-    if (!res.ok) return { status: 'error', reason: `http ${res.status}` };
-    return { ok: true, json: JSON.parse(await res.text()) as unknown };
-  } catch {
-    return { status: 'offline' };
-  } finally {
-    clearTimeout(timer);
-  }
+async function postJson(store: AppStore, path: string, body: unknown, opts: SyncOptions): Promise<{ ok: true; json: unknown } | CourseOutcome> {
+  const reply = await studentCall(store, path, body, { ...opts, timeoutMs: opts.timeoutMs ?? SYNC_TIMEOUT_MS });
+  if (reply.kind === 'offline') return { status: 'offline' };
+  if (reply.status === 401) return { status: 'error', reason: 'auth' };
+  if (reply.status < 200 || reply.status >= 300) return { status: 'error', reason: `http ${reply.status}` };
+  return { ok: true, json: parseJson(reply.text) };
 }
 
 /**
@@ -48,7 +38,7 @@ export async function downloadCourse(store: AppStore, files: CourseFileStore, op
   if (!user) return { status: 'error', reason: 'no_user' };
   const current = await files.load();
   if (current?.status === 'queued') return { status: 'error', reason: 'queued' };
-  const reply = await postJson('/course', { studentId: user.studentId, lang: user.lang, tzOffsetMinutes: deviceTzOffset() }, opts);
+  const reply = await postJson(store, '/course', { studentId: user.studentId, lang: user.lang, tzOffsetMinutes: deviceTzOffset() }, opts);
   if (!('ok' in reply)) return reply;
   const course = Course.safeParse(reply.json);
   if (!course.success || course.data.studentId !== user.studentId) return { status: 'error', reason: 'invalid_response' };
@@ -103,6 +93,7 @@ export async function sendCourse(store: AppStore, files: CourseFileStore, opts: 
   if (!user) return { status: 'error', reason: 'no_user' };
   const profile = await store.loadProfile();
   const reply = await postJson(
+    store,
     '/course/submit',
     {
       courseId: file.course.id,

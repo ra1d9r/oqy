@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   AnswerLogEntry,
+  AuthTokens,
   DailyPlan,
   IsoDateTime,
   Lang,
@@ -27,6 +28,14 @@ export const StudentUser = z.strictObject({
 });
 export type StudentUser = z.infer<typeof StudentUser>;
 
+/** The login on this device. `expired`: the server refused to renew it; the student logs in again. */
+export const StoredAccount = z.strictObject({
+  email: z.string(),
+  tokens: AuthTokens,
+  expired: z.boolean().default(false),
+});
+export type StoredAccount = z.infer<typeof StoredAccount>;
+
 const KEYS = {
   user: 'user',
   profile: 'profile',
@@ -36,6 +45,7 @@ const KEYS = {
   reviews: 'reviews',
   lastSync: 'lastSyncAt',
   plan: 'plan',
+  account: 'account',
 } as const;
 
 /**
@@ -179,6 +189,53 @@ export class AppStore implements LocalStore {
 
   savePlan(plan: DailyPlan) {
     return this.serial(async () => this.write(KEYS.plan, DailyPlan.parse(plan)));
+  }
+
+  // --- Account -------------------------------------------------------------
+
+  loadAccount() {
+    return this.read(KEYS.account, StoredAccount);
+  }
+
+  saveAccount(account: StoredAccount) {
+    return this.serial(async () => this.write(KEYS.account, StoredAccount.parse(account)));
+  }
+
+  /** The refresh token was refused: keep the email for the login form, never send the tokens again. */
+  markAccountExpired() {
+    return this.serial(async () => {
+      const account = await this.read(KEYS.account, StoredAccount);
+      if (account) await this.write(KEYS.account, { ...account, expired: true });
+    });
+  }
+
+  /** Logout: everything of this student leaves the device, so the next one sees none of it. */
+  clearAll() {
+    return this.serial(async () => {
+      for (const name of Object.values(KEYS)) await this.kv.removeItem(this.key(name));
+    });
+  }
+
+  /**
+   * Login: this device becomes the account's. The one exception to the
+   * append-only log: the account's log from the server replaces it, joined
+   * with `keep` (answers of this device the server has not seen yet, which
+   * stay unsent). Profile, pack and plan go; the next sync brings the
+   * account's.
+   */
+  adoptAccount(input: { user: StudentUser; account: StoredAccount; log: readonly AnswerLogEntry[]; reviews: readonly Review[]; keep: readonly AnswerLogEntry[] }) {
+    return this.serial(async () => {
+      const server = new Set(input.log.map((e) => e.id));
+      const log = [...input.log, ...input.keep.filter((e) => !server.has(e.id))]
+        .map((e) => AnswerLogEntry.parse(e))
+        .sort((a, b) => Date.parse(a.answeredAt) - Date.parse(b.answeredAt));
+      for (const name of [KEYS.profile, KEYS.pack, KEYS.plan, KEYS.lastSync]) await this.kv.removeItem(this.key(name));
+      await this.write(KEYS.user, StudentUser.parse(input.user));
+      await this.write(KEYS.log, log);
+      await this.write(KEYS.synced, [...server]);
+      await this.write(KEYS.reviews, input.reviews.map((r) => Review.parse(r)));
+      await this.write(KEYS.account, StoredAccount.parse(input.account));
+    });
   }
 
   loadLastSyncAt() {

@@ -100,7 +100,7 @@ export interface SyncDeps {
 
 /** One sync at a time per student, so two parallel requests cannot double-apply. */
 const locks = new Map<string, Promise<unknown>>();
-async function withStudentLock<T>(studentId: string, fn: () => Promise<T>): Promise<T> {
+export async function withStudentLock<T>(studentId: string, fn: () => Promise<T>): Promise<T> {
   const previous = locks.get(studentId) ?? Promise.resolve();
   const run = previous.catch(() => undefined).then(fn);
   locks.set(studentId, run);

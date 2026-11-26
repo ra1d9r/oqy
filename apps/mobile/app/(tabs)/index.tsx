@@ -10,14 +10,14 @@ import type { MessageKey } from '../../src/i18n';
 import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
 import { Icon } from '../../src/ui/Icon';
-import { Box, Gap, ProgressBar, Row, Screen, Tile, Txt, TypeTag, colors, space } from '../../src/ui/kit';
+import { Box, Button, Gap, ProgressBar, Row, Screen, Tile, Txt, TypeTag, colors, space } from '../../src/ui/kit';
 import { fonts } from '../../src/ui/theme';
 
 const WEEK = 7;
 
 /** Home: the day at a glance. Every tile leads to its own place. */
 export default function Home() {
-  const { user, pack, log, synced, reviews, plan, connection, syncing, t, lang } = useApp();
+  const { user, account, pack, log, synced, reviews, plan, connection, syncing, t, lang } = useApp();
   const now = new Date();
   const today = localDay(now);
   const byDay = answersByDay(log, today);
@@ -49,6 +49,17 @@ export default function Home() {
       <Txt v="d1" header>
         {user?.name ? t('v2.home.hello', { name: user.name }) : t('v2.home.helloGuest')}
       </Txt>
+      {account?.expired && (
+        <>
+          <Gap size={space.md} />
+          <Box tint="sun" style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+            <Txt v="small" color={colors.ink} style={{ flex: 1 }}>
+              {t('v2.home.relogin')}
+            </Txt>
+            <Button small title={t('v2.settings.relogin')} onPress={() => router.push('/account?mode=login')} />
+          </Box>
+        </>
+      )}
       <Gap size={space.lg} />
 
       <Row gap={space.md} style={{ alignItems: 'stretch' }}>

@@ -14,7 +14,7 @@ const EMBLEM_BG = [colors.sun, colors.sunSoft, colors.sky, colors.sky, colors.su
 
 /** Who I am and how I grow. The only way into the settings. */
 export default function Profile() {
-  const { user, pack, log, reviews, t, lang } = useApp();
+  const { user, account, pack, log, reviews, t, lang } = useApp();
   const now = new Date();
   const today = localDay(now);
   const { streak, period, achievements } = studentStats(log, reviews, pack, now);
@@ -41,7 +41,7 @@ export default function Profile() {
       </Row>
       <Gap size={space.lg} />
       <Row gap={space.lg}>
-        <Pressable onPress={() => router.push(user?.name ? '/avatar' : '/account')} accessibilityRole="button" accessibilityLabel={t('v2.avatar.title')}>
+        <Pressable onPress={() => router.push('/avatar')} accessibilityRole="button" accessibilityLabel={t('v2.avatar.title')}>
           <Avatar name={user?.name ?? null} color={user?.avatar?.color} pattern={user?.avatar?.pattern} size={84} />
           <View style={styles.pencil}>
             <Icon name="pencil" size={13} strokeWidth={2.2} color={colors.ink} />
@@ -54,14 +54,14 @@ export default function Profile() {
           </Txt>
         </View>
       </Row>
-      {!user?.name && (
+      {!account && (
         <>
           <Gap size={space.lg} />
           <Box tint="sun" style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
             <Txt v="small" color={colors.ink} style={{ flex: 1 }}>
               {t('v2.profile.guestNote')}
             </Txt>
-            <Button small title={t('v2.account.saveShort')} onPress={() => router.push('/account')} />
+            <Button small title={t('v2.settings.createAccount')} onPress={() => router.push('/account')} />
           </Box>
         </>
       )}

@@ -16,6 +16,9 @@ import {
 } from '@orleu/core';
 import { BUNDLED_TASKS } from '../content/bundled';
 import type { AppStore } from '../storage/appStore';
+import { apiBaseUrl, DEFAULT_API_URL, parseJson, studentCall } from './http';
+
+export { apiBaseUrl, DEFAULT_API_URL };
 
 /**
  * The server may grade up to 4 open answers with the AI inside one sync
@@ -24,25 +27,19 @@ import type { AppStore } from '../storage/appStore';
  */
 export const SYNC_TIMEOUT_MS = 40_000;
 export const SLOW_SYNC_HINT_MS = 3_000;
-export const DEFAULT_API_URL = 'http://localhost:8787';
 
 export type SyncOutcome =
   | { status: 'ok'; profile: Profile; pack: Pack; reviews: Review[]; sent: number }
   /** No network, server unreachable or timed out. Normal state, not an error. */
   | { status: 'offline' }
-  /** The server answered but something is wrong; nothing was applied. */
-  | { status: 'error'; reason: 'no_user' | 'http' | 'invalid_response' };
+  /** The server answered but something is wrong; nothing was applied. `auth`: the login has expired, the student logs in again. */
+  | { status: 'error'; reason: 'no_user' | 'http' | 'invalid_response' | 'auth' };
 
 export interface SyncOptions {
   baseUrl?: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
   now?: () => Date;
-}
-
-/** EXPO_PUBLIC_* variables are inlined by Expo at build time. */
-export function apiBaseUrl(): string {
-  return process.env.EXPO_PUBLIC_API_URL?.trim() || DEFAULT_API_URL;
 }
 
 /**
@@ -68,7 +65,7 @@ export async function syncNow(store: AppStore, opts: SyncOptions = {}): Promise<
   let whole = false;
   for (let i = 0; ; i++) {
     const request: SyncRequest = { ...(await buildSyncRequest(store, user.studentId, batches[i]!)), lang: user.lang, tzOffsetMinutes: deviceTzOffset() };
-    const reply = await post(request, opts);
+    const reply = await post(store, request, opts);
     if ('status' in reply) return reply;
     if (reply.profile.version < request.profileVersion && !whole) {
       whole = true;
@@ -86,34 +83,12 @@ export async function syncNow(store: AppStore, opts: SyncOptions = {}): Promise<
   }
 }
 
-async function post(request: SyncRequest, opts: SyncOptions): Promise<SyncResponse | Exclude<SyncOutcome, { status: 'ok' }>> {
-  const doFetch = opts.fetch ?? fetch;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? SYNC_TIMEOUT_MS);
-  let text: string;
-  try {
-    const res = await doFetch(`${(opts.baseUrl ?? apiBaseUrl()).replace(/\/+$/, '')}/sync`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-      signal: controller.signal,
-    });
-    if (!res.ok) return { status: 'error', reason: 'http' };
-    // Inside the timeout: on a weak network the body can stall after the headers.
-    text = await res.text();
-  } catch {
-    return { status: 'offline' };
-  } finally {
-    clearTimeout(timer);
-  }
-
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    return { status: 'error', reason: 'invalid_response' };
-  }
-  const parsed = SyncResponse.safeParse(body);
+async function post(store: AppStore, request: SyncRequest, opts: SyncOptions): Promise<SyncResponse | Exclude<SyncOutcome, { status: 'ok' }>> {
+  const reply = await studentCall(store, '/sync', request, { ...opts, timeoutMs: opts.timeoutMs ?? SYNC_TIMEOUT_MS });
+  if (reply.kind === 'offline') return { status: 'offline' };
+  if (reply.status === 401) return { status: 'error', reason: 'auth' };
+  if (reply.status < 200 || reply.status >= 300) return { status: 'error', reason: 'http' };
+  const parsed = SyncResponse.safeParse(parseJson(reply.text));
   if (!parsed.success || parsed.data.profile.studentId !== request.studentId) return { status: 'error', reason: 'invalid_response' };
   return parsed.data;
 }

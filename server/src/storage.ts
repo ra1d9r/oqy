@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { z } from 'zod';
-import { AnswerLogEntry, Course, DailyPlan, Pack, Profile, Review } from '@orleu/core';
+import { AccountSettings, AnswerLogEntry, Course, DailyPlan, IsoDateTime, Pack, Profile, Review } from '@orleu/core';
 
 /**
  * A log entry the server has already handled. Stored under the entry UUID:
@@ -28,6 +28,46 @@ export type StoredPlan = z.infer<typeof StoredPlan>;
 /** An offline course as issued, and when its answers were handed in (once; later files change nothing). */
 export const StoredCourse = z.strictObject({ course: Course, submittedAt: z.string().optional(), entryIds: z.array(z.string()).optional() });
 export type StoredCourse = z.infer<typeof StoredCourse>;
+
+/** An account: an email and a password hash bound to one student id. */
+export const Account = z.strictObject({
+  id: z.string(),
+  email: z.string(),
+  /** scrypt$N$r$p$salt$hash; the password itself is never stored. */
+  passwordHash: z.string(),
+  studentId: z.string(),
+  settings: AccountSettings,
+  createdAt: IsoDateTime,
+});
+export type Account = z.infer<typeof Account>;
+
+/**
+ * One login on one device. Tokens are kept as SHA-256 hashes only. A refresh
+ * makes a new session in the same family and marks this one rotated; a
+ * rotated refresh token used again means it leaked, and the family is revoked.
+ */
+export const AuthSession = z.strictObject({
+  id: z.string(),
+  accountId: z.string(),
+  familyId: z.string(),
+  accessHash: z.string(),
+  accessExpiresAt: IsoDateTime,
+  refreshHash: z.string(),
+  refreshExpiresAt: IsoDateTime,
+  createdAt: IsoDateTime,
+  rotatedAt: IsoDateTime.optional(),
+  revokedAt: IsoDateTime.optional(),
+});
+export type AuthSession = z.infer<typeof AuthSession>;
+
+/** A guest's answers join an account: entries, packs and courses change owner, the dropped duplicates go. */
+export interface StudentMerge {
+  from: string;
+  to: string;
+  dropEntryIds: readonly string[];
+  /** The account's profile replayed over the joined answers. */
+  profile: Profile;
+}
 
 export interface SyncCommit {
   profile: Profile;
@@ -64,6 +104,18 @@ export interface Storage {
   /** The student's course for this day and language that is not handed in yet. */
   findOpenCourse(studentId: string, day: number, lang: string): Promise<StoredCourse | null>;
   saveCourse(stored: StoredCourse): Promise<void>;
+
+  getAccount(accountId: string): Promise<Account | null>;
+  getAccountByEmail(email: string): Promise<Account | null>;
+  getAccountByStudent(studentId: string): Promise<Account | null>;
+  /** Unique email and unique student id, checked and written in one step. */
+  createAccount(account: Account): Promise<'ok' | 'email_taken' | 'student_taken'>;
+  findSessionByRefresh(hash: string): Promise<AuthSession | null>;
+  findSessionByAccess(hash: string): Promise<AuthSession | null>;
+  /** Saves the session; sessions whose refresh token has expired are dropped on the way. */
+  saveSession(session: AuthSession, now: Date): Promise<void>;
+  revokeFamily(familyId: string, at: Date): Promise<void>;
+  mergeStudent(merge: StudentMerge): Promise<void>;
 }
 
 export const Snapshot = z.strictObject({
@@ -75,17 +127,26 @@ export const Snapshot = z.strictObject({
   plans: z.record(z.string(), StoredPlan).default({}),
   /** Added with the offline course. */
   courses: z.record(z.string(), StoredCourse).default({}),
+  /** Added with accounts. */
+  accounts: z.record(z.string(), Account).default({}),
+  sessions: z.record(z.string(), AuthSession).default({}),
 });
 export type Snapshot = z.infer<typeof Snapshot>;
 
-export const emptySnapshot = (): Snapshot => ({ profiles: {}, packs: {}, latestPack: {}, processed: {}, plans: {}, courses: {} });
+export const emptySnapshot = (): Snapshot => ({ profiles: {}, packs: {}, latestPack: {}, processed: {}, plans: {}, courses: {}, accounts: {}, sessions: {} });
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 export class MemoryStorage implements Storage {
   protected data: Snapshot;
 
   constructor(initial: Snapshot = emptySnapshot()) {
-    this.data = { ...clone(initial), plans: clone(initial.plans ?? {}), courses: clone(initial.courses ?? {}) };
+    this.data = {
+      ...clone(initial),
+      plans: clone(initial.plans ?? {}),
+      courses: clone(initial.courses ?? {}),
+      accounts: clone(initial.accounts ?? {}),
+      sessions: clone(initial.sessions ?? {}),
+    };
   }
 
   /** Called after every write; the file adapter overrides it. */
@@ -180,6 +241,76 @@ export class MemoryStorage implements Storage {
 
   async saveCourse(stored: StoredCourse) {
     this.data.courses[stored.course.id] = clone(stored);
+    this.persist();
+  }
+
+  async getAccount(accountId: string) {
+    const a = this.data.accounts[accountId];
+    return a ? clone(a) : null;
+  }
+
+  async getAccountByEmail(email: string) {
+    const a = Object.values(this.data.accounts).find((x) => x.email === email);
+    return a ? clone(a) : null;
+  }
+
+  async getAccountByStudent(studentId: string) {
+    const a = Object.values(this.data.accounts).find((x) => x.studentId === studentId);
+    return a ? clone(a) : null;
+  }
+
+  // No await between the checks and the write: two parallel registrations cannot both pass.
+  async createAccount(account: Account) {
+    const all = Object.values(this.data.accounts);
+    if (all.some((a) => a.email === account.email)) return 'email_taken' as const;
+    if (all.some((a) => a.studentId === account.studentId)) return 'student_taken' as const;
+    this.data.accounts[account.id] = clone(account);
+    this.persist();
+    return 'ok' as const;
+  }
+
+  async findSessionByRefresh(hash: string) {
+    const s = Object.values(this.data.sessions).find((x) => x.refreshHash === hash);
+    return s ? clone(s) : null;
+  }
+
+  async findSessionByAccess(hash: string) {
+    const s = Object.values(this.data.sessions).find((x) => x.accessHash === hash);
+    return s ? clone(s) : null;
+  }
+
+  async saveSession(session: AuthSession, now: Date) {
+    for (const [id, s] of Object.entries(this.data.sessions)) {
+      if (Date.parse(s.refreshExpiresAt) < now.getTime()) delete this.data.sessions[id];
+    }
+    this.data.sessions[session.id] = clone(session);
+    this.persist();
+  }
+
+  async revokeFamily(familyId: string, at: Date) {
+    for (const s of Object.values(this.data.sessions)) {
+      if (s.familyId === familyId && !s.revokedAt) s.revokedAt = at.toISOString();
+    }
+    this.persist();
+  }
+
+  async mergeStudent({ from, to, dropEntryIds, profile }: StudentMerge) {
+    const drop = new Set(dropEntryIds);
+    for (const [id, p] of Object.entries(this.data.processed)) {
+      if (p.studentId !== from) continue;
+      if (drop.has(id)) delete this.data.processed[id];
+      else p.studentId = to;
+    }
+    for (const pack of Object.values(this.data.packs)) if (pack.studentId === from) pack.studentId = to;
+    const latest = this.data.latestPack[to] ?? this.data.latestPack[from];
+    if (latest) this.data.latestPack[to] = latest;
+    delete this.data.latestPack[from];
+    for (const c of Object.values(this.data.courses)) if (c.course.studentId === from) c.course.studentId = to;
+    // Both plans were made from part of the answers; the next sync makes a new one from all of them.
+    delete this.data.plans[from];
+    delete this.data.plans[to];
+    delete this.data.profiles[from];
+    this.data.profiles[to] = clone(profile);
     this.persist();
   }
 
