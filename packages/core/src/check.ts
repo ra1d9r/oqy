@@ -38,6 +38,16 @@ export function correctAnswerOf(task: ClosedTask): Answer {
   }
 }
 
+/**
+ * Errors of a hunt the student actually found: marked and real. The score is
+ * this minus the wrong marks, so «found» is shown separately from the score.
+ */
+export function errorsFound(task: Task, answer: Answer | null | undefined): number {
+  if (task.format !== 'error_hunt' || answer?.type !== 'error_set') return 0;
+  const errors = new Set(task.errors.map((e) => e.id));
+  return new Set(answer.locations.filter((id) => errors.has(id))).size;
+}
+
 export function answerMatchesTask(task: Task, answer: Answer): boolean {
   return ANSWER_TYPE_BY_FORMAT[task.format] === answer.type;
 }

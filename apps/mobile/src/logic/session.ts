@@ -11,6 +11,7 @@ import {
   type AnswerLogEntry,
   type CheckResult,
   type Lang,
+  type ModuleName,
   type CriterionResult,
   type OfflineAnswerResult,
   type Pack,
@@ -21,7 +22,7 @@ import {
   type Task,
 } from '@orleu/core';
 import type { AppStore, StudentUser } from '../storage/appStore';
-import { DIAGNOSTICS, diagnosticPack } from '../content/bundled';
+import { DIAGNOSTICS, diagnosticPack, taskById } from '../content/bundled';
 import { uuidv4 } from '../ids';
 
 /**
@@ -275,4 +276,17 @@ export async function registerStudent(
   );
   await store.savePack(diagnosticPack(user.studentId, user.lang));
   return user;
+}
+
+const DIAGNOSTIC_PACK_IDS = new Set(Object.values(DIAGNOSTICS).map((d) => d.id));
+
+/**
+ * Score of the level check in one subject: closed answers given in a
+ * diagnostic pack (either language). Counted by the pack id of the answer,
+ * not by the current pack, because a sync right after the check already
+ * replaces the pack on the phone.
+ */
+export function diagnosticScore(log: readonly AnswerLogEntry[], module: ModuleName): { score: number; max: number } {
+  const entries = log.filter((e) => DIAGNOSTIC_PACK_IDS.has(e.packId) && e.localScore !== null && taskById(e.taskId)?.module === module);
+  return { score: entries.reduce((s, e) => s + (e.localScore ?? 0), 0), max: entries.length };
 }

@@ -4,7 +4,7 @@ import { answersByDay, localDay } from '@orleu/core';
 import { zhumbaktar } from '../../src/logic/library';
 import { routeView } from '../../src/logic/routes';
 import { unsyncedCount } from '../../src/logic/session';
-import { studentStats } from '../../src/logic/stats';
+import { studentStats, todayProgress } from '../../src/logic/stats';
 import type { MessageKey } from '../../src/i18n';
 import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
@@ -12,8 +12,6 @@ import { Icon } from '../../src/ui/Icon';
 import { Box, Gap, ProgressBar, Row, Screen, Tile, Txt, TypeTag, colors, space } from '../../src/ui/kit';
 import { fonts } from '../../src/ui/theme';
 
-/** Tasks a day counts toward «На сегодня» until the daily plan (stage 4) replaces it. */
-export const DAILY_GOAL = 4;
 const WEEK = 7;
 
 /** Home: the day at a glance. Every tile leads to its own place. */
@@ -23,7 +21,7 @@ export default function Home() {
   const today = localDay(now);
   const byDay = answersByDay(log, today);
   const { streak } = studentStats(log, reviews, pack, now);
-  const doneToday = Math.min(DAILY_GOAL, byDay.get(today) ?? 0);
+  const { done: doneToday, goal: DAILY_GOAL } = todayProgress(log, now);
   const unsent = unsyncedCount(log, synced);
   const routes = (['reading', 'math'] as const).map((module) => ({ module, view: routeView(module, lang, log) }));
   const cases = user ? zhumbaktar(user.studentId, lang, 'reading', log, reviews).filter((i) => i.type === 'case') : [];

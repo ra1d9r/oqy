@@ -204,7 +204,7 @@ describe('syncNow sends only what is needed', () => {
       // Earlier answers must not be applied on top of the server profile again.
       expect(await store.loadProfile()).toEqual(await server.stored(user.studentId));
     }
-    expect(server.requests.map((r) => r.log.length)).toEqual([8, 1, 1, 1, 1]);
+    expect(server.requests.map((r) => r.log.length)).toEqual([12, 1, 1, 1, 1]);
   });
 
   it('a lost reply loses nothing: the answers are sent again and counted once', async () => {
@@ -275,10 +275,10 @@ describe('syncNow sends only what is needed', () => {
     expect(await store.loadProfile()).not.toBeNull();
     server.ctl.failFrom = Infinity;
     const out = await syncNow(store, server.opts);
-    expect(out.status === 'ok' && out.sent).toBe(1_108 - firstPart);
-    expect((await store.loadSyncedIds()).size).toBe(1_108);
+    expect(out.status === 'ok' && out.sent).toBe(1_112 - firstPart);
+    expect((await store.loadSyncedIds()).size).toBe(1_112);
     expect(await store.loadProfile()).toEqual(await server.stored(user.studentId));
-  });
+  }, 20_000); // 1 112 log entries are appended one by one and synced in two parts; the default 5 s is too tight
 
   it('a reply that stalls after its headers is a timeout, not a hang', async () => {
     const { store } = await studentWithDiagnostic();

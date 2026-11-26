@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { applyAnswerToProfile, correctAnswerOf, createProfile, isClosedTask, type Pack, type Task } from '@orleu/core';
+import { applyAnswerToProfile, correctAnswerOf, createProfile, isClosedTask, type Answer, type Pack, type Task } from '@orleu/core';
 import { loadContent } from '../../../server/src/content';
 import { SKILLS, diagnosticPack } from '../src/content/bundled';
 import {
+  diagnosticScore,
   ANSWER_PREVIEW_CHARS,
   TITLE_CHARS,
   aiReviews,
@@ -245,5 +246,37 @@ describe('reading list and titles', () => {
     expect(flags[0]).toBe('none');
     expect(flags.slice(1, 4)).toEqual(['little', 'little', 'little']);
     expect(flags[4]).toBe('ok');
+  });
+});
+
+describe('diagnosticScore', () => {
+  it('keeps the level-check score when a sync has already replaced the pack', async () => {
+    const store = new AppStore(new MemoryKeyValueStore());
+    const t0 = new Date('2026-11-25T08:00:00.000Z');
+    const user = await registerStudent(store, { name: 'Аян', grade: 8, lang: 'ru' }, SKILLS, t0);
+    const diag = (await store.loadPack())!;
+    // Right answers to reading, a wrong one to the first math task.
+    let mathWrong = false;
+    for (const [i, task] of diag.tasks.entries()) {
+      if (!isClosedTask(task)) continue;
+      const wrong = task.module === 'math' && !mathWrong;
+      if (wrong) mathWrong = true;
+      const right = correctAnswerOf(task);
+      let answer: Answer = right;
+      if (wrong && right.type === 'number') answer = { type: 'number', value: right.value + 1 };
+      if (wrong && right.type === 'choice' && 'options' in task) answer = { type: 'choice', optionId: task.options.find((o) => o.id !== right.optionId)!.id };
+      await submitAnswer(store, diag, task, answer, new Date(t0.getTime() + (i + 1) * 60_000));
+    }
+    const reading = diag.tasks.filter((t) => t.module === 'reading' && isClosedTask(t)).length;
+    const math = diag.tasks.filter((t) => t.module === 'math' && isClosedTask(t)).length;
+    const log = await store.readLog();
+    expect(diagnosticScore(log, 'reading')).toEqual({ score: reading, max: reading });
+    expect(diagnosticScore(log, 'math')).toEqual({ score: math - 1, max: math });
+
+    // A sync brings a new pack: the score of the check must stay.
+    const fromServer: Pack = { ...diag, id: 'pack-from-server', tasks: diag.tasks.slice(0, 2) };
+    await store.savePack(fromServer);
+    expect(diagnosticScore(await store.readLog(), 'reading')).toEqual({ score: reading, max: reading });
+    expect(user.studentId).toBeTruthy();
   });
 });

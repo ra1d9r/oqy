@@ -161,7 +161,7 @@ export default function Session() {
       </Txt>
       <Gap size={space.sm} />
       <TaskView key={`${task.id}-${mode === 'lesson' ? done.length : index}`} task={task} t={t} selection={selection} onSelect={setSelection} revealed={!!shown} />
-      {shown && <ResultView task={task} result={shown} t={t} />}
+      {shown && <ResultView task={task} result={shown} t={t} answer={answer} />}
     </Screen>
   );
 }

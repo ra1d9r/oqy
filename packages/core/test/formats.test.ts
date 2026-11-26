@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkClosedAnswer, correctAnswerOf, maxScoreOf } from '../src/check';
+import { checkClosedAnswer, correctAnswerOf, errorsFound, maxScoreOf } from '../src/check';
 import { Answer, Task, isClosedTask } from '../src/contracts';
 import { packScoreOf } from '../src/offline';
 import { validTasks } from './fixtures';
@@ -71,5 +71,18 @@ describe('correctAnswerOf', () => {
       const res = checkClosedAnswer(task, correctAnswerOf(task));
       expect(res, task.format).toEqual({ correct: true, score: maxScoreOf(task), maxScore: maxScoreOf(task) });
     }
+  });
+});
+
+describe('errorsFound', () => {
+  it('counts the real errors marked, apart from the score that subtracts wrong marks', () => {
+    // One error found and one right sentence marked: the score is 0, but one error was found.
+    expect(checkClosedAnswer(hunt, set('s1', 's2')).score).toBe(0);
+    expect(errorsFound(hunt, set('s1', 's2'))).toBe(1);
+    expect(errorsFound(hunt, set('s2', 's3'))).toBe(2);
+    expect(errorsFound(hunt, set('s1'))).toBe(0);
+    expect(errorsFound(hunt, set('s2', 's2'))).toBe(1);
+    expect(errorsFound(hunt, null)).toBe(0);
+    expect(errorsFound(validTasks.numeric, { type: 'number', value: 1 })).toBe(0);
   });
 });

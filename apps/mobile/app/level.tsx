@@ -1,21 +1,16 @@
 import { Redirect, router } from 'expo-router';
 import { View } from 'react-native';
-import type { ModuleName } from '@orleu/core';
-import { SKILLS, taskById } from '../src/content/bundled';
+import { SKILLS } from '../src/content/bundled';
 import { skillTitle } from '../src/i18n';
-import { hasLittleData, masteryPercent } from '../src/logic/session';
+import { diagnosticScore, hasLittleData, masteryPercent } from '../src/logic/session';
 import { useApp } from '../src/state/AppState';
 import { Box, Button, Gap, Header, Loading, ProgressBar, Row, Screen, Txt, colors, space } from '../src/ui/kit';
 
 /** After the level check: the score in each subject and how each skill came out. */
 export default function Level() {
-  const { ready, user, pack, profile, log, t, lang } = useApp();
+  const { ready, user, profile, log, t, lang } = useApp();
   if (!ready) return <Loading />;
   if (!user) return <Redirect href="/welcome" />;
-  const scoreOf = (module: ModuleName) => {
-    const entries = log.filter((e) => e.packId === pack?.id && e.localScore !== null && taskById(e.taskId)?.module === module);
-    return { score: entries.reduce((s, e) => s + (e.localScore ?? 0), 0), max: entries.length };
-  };
 
   return (
     <Screen header={<Header title={t('v2.setup.step3')} />} footer={<Button title={t('v2.common.continue')} onPress={() => router.replace('/account')} />}>
@@ -25,7 +20,7 @@ export default function Level() {
       <Gap size={space.sm} />
       <Txt>{t('v2.level.body')}</Txt>
       {(['reading', 'math'] as const).map((module) => {
-        const { score, max } = scoreOf(module);
+        const { score, max } = diagnosticScore(log, module);
         const math = module === 'math';
         return (
           <View key={module}>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
-import { MAX_FREE_TEXT, isClosedTask, type Task } from '@orleu/core';
+import { MAX_FREE_TEXT, errorsFound, isClosedTask, type Answer, type Task } from '@orleu/core';
 import type { MessageKey, Params } from '../i18n';
 import { parseTyped, type Selection } from '../logic/session';
 import { ErrorHuntView, InvestigationView, NumericInput, RiddleView } from './formats';
@@ -160,7 +160,7 @@ export interface ShownResult {
 }
 
 /** Result block: verdict and explanation for closed tasks; "saved, the AI will check it" for open ones. */
-export function ResultView({ task, result, t }: { task: Task; result: ShownResult; t: T }) {
+export function ResultView({ task, result, t, answer }: { task: Task; result: ShownResult; t: T; answer?: Answer | null }) {
   if (result.kind === 'open') {
     return (
       <View style={styles.result}>
@@ -205,7 +205,7 @@ export function ResultView({ task, result, t }: { task: Task; result: ShownResul
           {result.correct ? t('result.correct') : t('result.wrong')}
         </Txt>
         {task.format === 'error_hunt' && result.taskScore ? (
-          <Txt v="label">{t('v2.hunt.found', { n: result.taskScore.score, total: result.taskScore.max })}</Txt>
+          <Txt v="label">{t('v2.hunt.found', { n: errorsFound(task, answer), total: result.taskScore.max })}</Txt>
         ) : null}
       </Row>
       {!result.correct && rightText ? (

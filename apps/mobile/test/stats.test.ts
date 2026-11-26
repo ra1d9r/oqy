@@ -4,7 +4,7 @@ import ru from '../i18n/ru.json';
 import kk from '../i18n/kk.json';
 import { SKILLS, zhumbakPack } from '../src/content/bundled';
 import { answerFor, registerStudent, submitAnswer } from '../src/logic/session';
-import { studentStats } from '../src/logic/stats';
+import { DAILY_GOAL, studentStats, todayProgress } from '../src/logic/stats';
 import { AppStore } from '../src/storage/appStore';
 import { MemoryKeyValueStore } from '../src/storage/kv';
 import { anyAnswer } from './answers';
@@ -27,7 +27,7 @@ describe('studentStats', () => {
     const stats = studentStats(await store.readLog(), await store.loadReviews(), await store.loadPack(), now);
     expect(stats.streak).toEqual({ current: 2, best: 2, todayDone: true });
     expect(stats.period).toMatchObject({ answers: 13, closedAnswers: 12, graded: 1, averageScore: 9, activeDays: 2 });
-    expect(stats.achievements.filter((a) => a.done).map((a) => a.id).sort()).toEqual(['allFormats', 'firstZhumbak', 'sleuth']);
+    expect(stats.achievements.filter((a) => a.done).map((a) => a.id).sort()).toEqual(['allFormats', 'firstZhumbak', 'offlineHero', 'sleuth']);
     expect(stats.achievements.find((a) => a.id === 'offlineHero')).toMatchObject({ value: 10, done: true });
   });
 
@@ -40,5 +40,17 @@ describe('studentStats', () => {
     }
     expect(ru['streak.weekdays'].split(',')).toHaveLength(7);
     expect(new Set(kk['streak.weekdays'].split(',')).size).toBe(7);
+  });
+});
+
+describe('todayProgress', () => {
+  it('counts today\'s answers by the local day and stops at the goal', () => {
+    const now = new Date(2026, 10, 26, 18);
+    const at = (d: Date) => ({ answeredAt: d.toISOString() }) as never;
+    const yesterday = new Date(2026, 10, 25, 23, 30);
+    const morning = new Date(2026, 10, 26, 0, 10);
+    expect(todayProgress([at(yesterday)], now)).toEqual({ done: 0, goal: DAILY_GOAL });
+    expect(todayProgress([at(yesterday), at(morning), at(now)], now)).toEqual({ done: 2, goal: DAILY_GOAL });
+    expect(todayProgress(Array.from({ length: 9 }, () => at(now)), now).done).toBe(DAILY_GOAL);
   });
 });

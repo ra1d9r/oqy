@@ -6,6 +6,7 @@ import type { MessageKey } from '../../src/i18n';
 import { zhumbaktar } from '../../src/logic/library';
 import { routeView } from '../../src/logic/routes';
 import { remainingTasks } from '../../src/logic/session';
+import { todayProgress } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
 import { Icon } from '../../src/ui/Icon';
@@ -33,6 +34,8 @@ export default function Practice() {
   const [section, setSection] = useState<Section>('today');
   const left = pack ? remainingTasks(pack, log, synced).length : 0;
   const today = user ? todayItems(user.studentId, lang, pack ? left : 0, log, reviews, t) : [];
+  // The same «N из 4» as on Home; the list below is what to do next, not the count.
+  const progress = todayProgress(log);
 
   return (
     <Screen padTop={space.md}>
@@ -57,7 +60,7 @@ export default function Practice() {
             <Txt v="d3" header>
               {t('v2.practice.todayTitle')}
             </Txt>
-            <Txt v="caption">{t('v2.practice.doneOf', { n: today.filter((x) => x.done).length, total: today.length })}</Txt>
+            <Txt v="caption">{t('v2.practice.doneOf', { n: progress.done, total: progress.goal })}</Txt>
           </Row>
           <Txt v="small" style={{ marginTop: 4 }}>
             {t('v2.practice.todayBody')}
