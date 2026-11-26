@@ -60,6 +60,16 @@ describe('AppStore', () => {
     await expect(store.saveUser({ ...user, studentId: ID1 })).rejects.toThrow('immutable');
   });
 
+  it('keeps a guest without a name and a chosen avatar, rejects a bad colour', async () => {
+    const store = new AppStore(new MemoryKeyValueStore());
+    await store.saveUser({ ...user, name: null });
+    expect((await store.loadUser())?.name).toBeNull();
+    await store.saveUser({ ...user, name: 'Аружан', avatar: { color: '#2f6fd0', pattern: 2 } });
+    expect((await store.loadUser())?.avatar).toEqual({ color: '#2f6fd0', pattern: 2 });
+    await expect(store.saveUser({ ...user, avatar: { color: 'red', pattern: 0 } })).rejects.toThrow();
+    await expect(store.saveUser({ ...user, avatar: { color: '#2f6fd0', pattern: 9 } })).rejects.toThrow();
+  });
+
   it('appends to the log in order, even when appends race', async () => {
     const store = new AppStore(new MemoryKeyValueStore());
     await Promise.all([store.appendLog(entry(ID1)), store.appendLog(entry(ID2, 'ru.read.comp.001'))]);
