@@ -9,7 +9,11 @@
     "demo:sync": "tsx scripts/demo-sync.ts",
     "ai:check": "tsx scripts/ai-check.ts",
     "content:generate": "tsx scripts/generate-variants.ts",
-    "content:accept": "tsx scripts/accept-drafts.ts"
+    "content:accept": "tsx scripts/accept-drafts.ts",
+    "content:fill": "tsx scripts/content-fill.ts",
+    "content:translate": "tsx scripts/content-translate.ts",
+    "content:audit": "tsx scripts/content-audit.ts",
+    "content:drop": "tsx scripts/content-drop.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.0",

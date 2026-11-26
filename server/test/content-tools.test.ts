@@ -4,7 +4,21 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { Task } from '@orleu/core';
 import { DEFAULT_CONTENT_DIR, loadContent } from '../src/content';
-import { TASK_FILES, buildVariantPrompt, formatTaskFile, idPrefix, nextId, parseDrafts, qualityProblems } from '../src/content-tools';
+import {
+  TASK_FILES,
+  appendToTaskFile,
+  blindVerdict,
+  buildBlindPrompt,
+  buildVariantPrompt,
+  clampToBand,
+  formatTaskFile,
+  idPrefix,
+  nextId,
+  parseDrafts,
+  parseTranslation,
+  qualityProblems,
+  taskFileOf,
+} from '../src/content-tools';
 
 // The tools write drafts into the Russian base.
 const { tasks: all, skills } = loadContent();
@@ -46,7 +60,8 @@ describe('ids by the naming scheme', () => {
 
   it('takes the next free number after the largest one', () => {
     const taken = new Set(tasks.map((t) => t.id));
-    expect(nextId('ru.read.crit', taken)).toBe('ru.read.crit.011');
+    const max = Math.max(...[...taken].filter((id) => id.startsWith('ru.read.crit.')).map((id) => Number(id.slice(-3))));
+    expect(nextId('ru.read.crit', taken)).toBe(`ru.read.crit.${String(max + 1).padStart(3, '0')}`);
     expect(nextId('ru.read.new', new Set())).toBe('ru.read.new.001');
     expect(nextId('ru.read.x', new Set(['ru.read.x.001', 'ru.read.x.009', 'ru.read.xy.050']))).toBe('ru.read.x.010');
   });
@@ -117,5 +132,122 @@ describe('buildVariantPrompt', () => {
     expect(JSON.parse(user!.content).example).not.toHaveProperty('version');
     expect(system!.content).toContain('Критическое чтение');
     expect(system!.content).toContain('3 новых заданий');
+  });
+});
+
+describe('the whole base: maths, zhumbaktar formats, Kazakh', () => {
+  const math = all.find((t) => t.id === 'ru.math.pct.001')!;
+  const mfe = all.find((t) => t.id === 'ru.math.mfe.001')!;
+  const inv = all.find((t) => t.id === 'ru.read.inv.001')!;
+
+  it('names ids and files for every subject, format and language', () => {
+    expect(idPrefix(math)).toBe('ru.math.pct');
+    expect(idPrefix(mfe)).toBe('ru.math.mfe');
+    expect(idPrefix(inv)).toBe('ru.read.inv');
+    expect(idPrefix({ ...math, lang: 'kk' })).toBe('kk.math.pct');
+    expect(taskFileOf(math)).toBe('math.ru.json');
+    expect(taskFileOf({ ...inv, lang: 'kk' })).toBe('reading.zhumbaktar.kk.json');
+    expect(taskFileOf(base)).toBe('reading.mcq_text.ru.json');
+  });
+
+  it('keeps difficulty inside the level on the 0.05 grid', () => {
+    expect(clampToBand(0.62, 'base')).toBe(0.35);
+    expect(clampToBand(0.52, 'mid')).toBe(0.5);
+    expect(clampToBand(0.99, 'high')).toBe(0.95);
+  });
+
+  it('rejects numeric answers a student cannot type exactly', () => {
+    const bad = (o: Record<string, unknown>) => qualityProblems(Task.parse({ ...math, ...o }), new Set()).join();
+    expect(bad({ answer: 1411.7647, tolerance: 1 })).toMatch(/тремя знаками/);
+    expect(bad({ answer: 1412, tolerance: 14 })).toMatch(/допуск у целого/);
+    expect(bad({ answer: 0 })).toMatch(/ноль/);
+    expect(bad({})).toBe('');
+  });
+});
+
+describe('blind check: the model answers without the key', () => {
+  const math = all.find((t) => t.id === 'ru.math.pct.001')!;
+  const reply = (o: Record<string, unknown>) => JSON.stringify({ reasoning: '…', unique: true, issue: '', ...o });
+
+  it('shows the student view only: no key, no explanation', () => {
+    const user = JSON.parse(buildBlindPrompt(base)[1]!.content);
+    expect(user).not.toHaveProperty('answerKey');
+    expect(user).not.toHaveProperty('explanation');
+    expect(user.options).toHaveLength(4);
+  });
+
+  it('passes the same answer and fails another, an ambiguous task or a broken reply', () => {
+    expect(blindVerdict(base, reply({ answer: (base as { answerKey: string }).answerKey })).ok).toBe(true);
+    expect(blindVerdict(base, reply({ answer: 'zz' })).ok).toBe(false);
+    expect(blindVerdict(base, reply({ answer: (base as { answerKey: string }).answerKey, unique: false, issue: 'два ответа' })).reason).toMatch(/неоднозначно/);
+    expect(blindVerdict(base, 'не json').ok).toBe(false);
+    expect(blindVerdict(math, reply({ answer: '10' })).ok).toBe(true);
+    expect(blindVerdict(math, reply({ answer: 11 })).ok).toBe(false);
+  });
+
+  it('with a judge, fails a task off the skill or two levels off', () => {
+    const key = (base as { answerKey: string }).answerKey;
+    const judge = { skill: 'Критическое чтение', band: 'base' as const };
+    expect(blindVerdict(base, reply({ answer: key, skillFit: true, level: 'mid' }), judge).ok).toBe(true);
+    expect(blindVerdict(base, reply({ answer: key, skillFit: false, level: 'base' }), judge).reason).toMatch(/навык/);
+    expect(blindVerdict(base, reply({ answer: key, skillFit: true, level: 'high' }), judge).reason).toMatch(/уровень/);
+  });
+});
+
+describe('translation keeps the structure of the original', () => {
+  const ru = all.find((t) => t.id === 'ru.math.pct.001')!;
+  const kkText = {
+    body: '8 «А» сыныбында 25 оқушы бар. Олардың 40 %-ы робототехника үйірмесіне барады.',
+    question: 'Үйірмеге неше оқушы барады?',
+    explanation: '40 % — бүтіннің 0,4 бөлігі. 25 × 0,4 = 10 оқушы.',
+    unit: 'адам',
+  };
+
+  it('takes ids, key and numbers from the original and only the text from the model', () => {
+    const { task, problems } = parseTranslation(JSON.stringify({ task: { ...kkText, answer: 999, lang: 'ru', id: 'x' } }), ru);
+    expect(problems).toEqual([]);
+    expect(task).toMatchObject({ id: 'kk.math.pct.001', lang: 'kk', answer: 10, skillIds: ru.skillIds, difficulty: ru.difficulty });
+  });
+
+  it('rejects changed numbers and Russian left in the text', () => {
+    expect(parseTranslation(JSON.stringify({ task: { ...kkText, body: kkText.body.replace('25', '30') } }), ru).problems.join()).toMatch(/числа/);
+    expect(parseTranslation(JSON.stringify({ task: { ...kkText, question: 'Сколько учеников ходят на кружок?' } }), ru).problems.join()).toMatch(/казахских|русское/);
+  });
+});
+
+describe('appendToTaskFile', () => {
+  it('adds tasks at the end without touching the text already there', () => {
+    const raw = readFileSync(join(DEFAULT_CONTENT_DIR, 'tasks', TASK_FILES.find_error), 'utf8');
+    const added = { ...base, id: 'ru.read.crit.999' } as Task;
+    const next = appendToTaskFile(raw, [added]);
+    expect(next.startsWith(raw.slice(0, raw.lastIndexOf(']')).trimEnd())).toBe(true);
+    expect(z.array(Task).parse(JSON.parse(next)).at(-1)!.id).toBe('ru.read.crit.999');
+    expect(JSON.parse(appendToTaskFile(null, [added]))).toHaveLength(1);
+  });
+});
+
+describe('removeFromTaskFile', () => {
+  it('removes a task in the middle, at the end and in compact files, keeping the rest byte for byte', async () => {
+    const { removeFromTaskFile } = await import('../src/content-tools');
+    for (const file of ['reading.find_error.ru.json', 'reading.zhumbaktar.ru.json']) {
+      const raw = readFileSync(join(DEFAULT_CONTENT_DIR, 'tasks', file), 'utf8');
+      const list = z.array(Task).parse(JSON.parse(raw));
+      for (const victim of [list[1]!, list.at(-1)!]) {
+        const next = removeFromTaskFile(raw, victim.id)!;
+        expect(JSON.parse(next).map((t: Task) => t.id)).toEqual(list.filter((t) => t.id !== victim.id).map((t) => t.id));
+        expect(appendToTaskFile(next, [victim]).length).toBeGreaterThan(next.length);
+      }
+      expect(removeFromTaskFile(raw, 'no.such.id')).toBeNull();
+    }
+  });
+});
+
+describe('sameNumbers', () => {
+  it('lets small numbers become words, nothing else', async () => {
+    const { sameNumbers } = await import('../src/content-tools');
+    expect(sameNumbers(['5', '6', '64'], ['64'])).toBe(true);
+    expect(sameNumbers(['25', '40'], ['40'])).toBe(false);
+    expect(sameNumbers(['25'], ['25', '30'])).toBe(false);
+    expect(sameNumbers(['25', '25'], ['25', '25'])).toBe(true);
   });
 });
