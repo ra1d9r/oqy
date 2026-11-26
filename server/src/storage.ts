@@ -108,6 +108,8 @@ export interface Storage {
   getAccount(accountId: string): Promise<Account | null>;
   getAccountByEmail(email: string): Promise<Account | null>;
   getAccountByStudent(studentId: string): Promise<Account | null>;
+  /** Replaces the account's settings (name, grade, language, avatar, flame). */
+  saveAccountSettings(accountId: string, settings: Account['settings']): Promise<Account | null>;
   /** Unique email and unique student id, checked and written in one step. */
   createAccount(account: Account): Promise<'ok' | 'email_taken' | 'student_taken'>;
   findSessionByRefresh(hash: string): Promise<AuthSession | null>;
@@ -257,6 +259,14 @@ export class MemoryStorage implements Storage {
   async getAccountByStudent(studentId: string) {
     const a = Object.values(this.data.accounts).find((x) => x.studentId === studentId);
     return a ? clone(a) : null;
+  }
+
+  async saveAccountSettings(accountId: string, settings: Account['settings']) {
+    const a = this.data.accounts[accountId];
+    if (!a) return null;
+    a.settings = clone(settings);
+    this.persist();
+    return clone(a);
   }
 
   // No await between the checks and the write: two parallel registrations cannot both pass.

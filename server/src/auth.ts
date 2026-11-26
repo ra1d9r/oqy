@@ -7,6 +7,7 @@ import {
   mergeAnswerLogs,
   replayProfile,
   type AccountInfo,
+  type AccountSettings,
   type AuthError,
   type LoginRequest,
   type RefreshRequest,
@@ -255,6 +256,14 @@ export class AuthService {
     const who = await this.accountOf(authorization);
     if (!who.ok) return who;
     return who.account.id === owner.id ? { ok: true } : fail(403, 'forbidden');
+  }
+
+  /** The device changed name, grade, language, avatar or flame: the account keeps the latest. */
+  async updateSettings(authorization: string | undefined, settings: AccountSettings): Promise<AuthResult<AccountInfo>> {
+    const who = await this.accountOf(authorization);
+    if (!who.ok) return who;
+    const saved = await this.deps.storage.saveAccountSettings(who.account.id, settings);
+    return saved ? ok(info(saved)) : fail(401, 'token_invalid');
   }
 
   /** The account's whole log with the server's scores, for a device that logs in. */

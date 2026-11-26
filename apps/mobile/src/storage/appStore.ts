@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   AnswerLogEntry,
   AuthTokens,
+  AvatarStyle,
+  Look,
   DailyPlan,
   IsoDateTime,
   Lang,
@@ -24,7 +26,9 @@ export const StudentUser = z.strictObject({
   lang: Lang,
   createdAt: IsoDateTime,
   diagnostic: z.enum(['pending', 'done', 'skipped']),
-  avatar: z.strictObject({ color: z.string().regex(/^#[0-9a-f]{6}$/i), pattern: z.number().int().min(0).max(3) }).optional(),
+  avatar: AvatarStyle.optional(),
+  /** The flame and its tile (stage 8). */
+  look: Look.optional(),
 });
 export type StudentUser = z.infer<typeof StudentUser>;
 
@@ -46,6 +50,7 @@ const KEYS = {
   lastSync: 'lastSyncAt',
   plan: 'plan',
   account: 'account',
+  settingsDirty: 'settingsDirty',
 } as const;
 
 /**
@@ -207,6 +212,15 @@ export class AppStore implements LocalStore {
       const account = await this.read(KEYS.account, StoredAccount);
       if (account) await this.write(KEYS.account, { ...account, expired: true });
     });
+  }
+
+  /** Settings changed on this device and not yet on the account. */
+  async loadSettingsDirty(): Promise<boolean> {
+    return (await this.read(KEYS.settingsDirty, z.boolean())) ?? false;
+  }
+
+  setSettingsDirty(dirty: boolean) {
+    return this.serial(async () => (dirty ? this.write(KEYS.settingsDirty, true) : this.kv.removeItem(this.key(KEYS.settingsDirty))));
   }
 
   /** Logout: everything of this student leaves the device, so the next one sees none of it. */

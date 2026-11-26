@@ -13,6 +13,7 @@ import {
   type SpacedReview,
   type TopicKnowledge,
   type Pack,
+  type Progress,
   type PeriodStats,
   type Review,
   type Streak,
@@ -81,3 +82,8 @@ export const dateOfDay = (day: number) => {
   const utc = new Date(day * 86_400_000);
   return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate());
 };
+
+/** What the presets of the flame and the tile open by (stage 8): the best streak and the achievements, from the log. */
+export function lookProgress(stats: StudentStats): Progress {
+  return { bestStreak: stats.streak.best, achievements: new Set(stats.achievements.filter((a) => a.done).map((a) => a.id)) };
+}

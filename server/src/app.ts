@@ -3,7 +3,7 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
-import { CourseRequest, CourseSubmission, LoginRequest, RefreshRequest, RegisterRequest, SyncRequest } from '@orleu/core';
+import { AccountSettings, CourseRequest, CourseSubmission, LoginRequest, RefreshRequest, RegisterRequest, SyncRequest } from '@orleu/core';
 import { AuthService, authBody, type AuthFailure, type AuthResult } from './auth';
 import { issueCourse, submitCourse } from './course';
 import { LoginGuard, quotaClient, type DailyQuota, type RateLimiter } from './limit';
@@ -126,6 +126,14 @@ export function createApp(deps: SyncDeps, opts: AppOptions = {}) {
   authRoute('/auth/login', LoginRequest, (data, c) => withBody(auth.login(data, clientIp(c))));
   authRoute('/auth/refresh', RefreshRequest, (data) => withBody(auth.refresh(data)));
   authRoute('/auth/logout', RefreshRequest, (data) => auth.logout(data));
+
+  // Name, grade, language, avatar and flame, from the device that changed them.
+  app.post('/account/settings', limit(MAX_AUTH_BODY_BYTES), async (c) => {
+    const parsed = await parseBody(c, AccountSettings);
+    if (!('data' in parsed)) return c.json({ error: 'invalid_request', details: parsed.details }, 400);
+    const out = await auth.updateSettings(c.req.header('authorization'), parsed.data);
+    return out.ok ? c.json(out.body) : failure(c, out);
+  });
 
   // A device that logs in rebuilds the student's log from here.
   app.get('/account/restore', async (c) => {
