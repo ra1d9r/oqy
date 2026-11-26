@@ -15,7 +15,7 @@ export interface CaseView {
 
 /** The library with the state of every case. A case solved in a lesson is solved here too. */
 export function zhumbakCases(tasks: readonly Task[], log: readonly AnswerLogEntry[], reviews: readonly Review[]): CaseView[] {
-  const graded = new Map(aiReviews(log, reviews, Infinity).map((r) => [r.entryId, r]));
+  const graded = new Map(aiReviews(log, reviews, Infinity, ['open']).map((r) => [r.entryId, r]));
   return tasks.map((task, i) => {
     const entries = log.filter((e) => e.taskId === task.id && openAnswerText(e.answer) !== null);
     const entry = entries.find((e) => graded.has(e.id)) ?? entries[0];

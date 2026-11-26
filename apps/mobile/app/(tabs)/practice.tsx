@@ -6,7 +6,8 @@ import { SKILLS, taskById } from '../../src/content/bundled';
 import { skillTitle, type MessageKey } from '../../src/i18n';
 import { planItemHref, todayPlan, type TodayPlan } from '../../src/logic/plan';
 import { routeView } from '../../src/logic/routes';
-import { remainingTasks } from '../../src/logic/session';
+import { aiReviews, remainingTasks } from '../../src/logic/session';
+import { Review } from '../../src/ui/Review';
 import { studentReview } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
@@ -34,6 +35,8 @@ export default function Practice() {
   const { user, pack, log, synced, reviews, plan, courseFile, t, lang } = useApp();
   const [section, setSection] = useState<Section>('today');
   const left = pack ? remainingTasks(pack, log, synced).length : 0;
+  // AI reviews of the latest «почему?» answers (methods): the student sees what the AI thought of the reasoning.
+  const whys = aiReviews(log, reviews, 2, ['explanation']);
   // The same «N из 4» as on Home: the items of the plan done today.
   const progress = todayPlan(log, reviews, plan, lang);
   const today = user ? todayItems(lang, pack ? left : 0, log, progress, studentReview(log, reviews, pack), t) : [];
@@ -90,6 +93,25 @@ export default function Practice() {
           {today.map((x) => (
             <TaskTile key={x.key} item={x} t={t} />
           ))}
+          {whys.length > 0 && (
+            <>
+              <Gap size={space.xl} />
+              <Txt v="d3" header>
+                {t('v2.why.recent')}
+              </Txt>
+              <Txt v="small" style={{ marginTop: 4 }}>
+                {t('v2.why.recentBody')}
+              </Txt>
+              {whys.map((r) => {
+                const task = taskById(r.taskId);
+                return (
+                  <View key={r.entryId} style={{ marginTop: space.lg }}>
+                    <Review review={r} t={t} task={task ? (task.format === 'investigation' ? task.title : task.question) : undefined} />
+                  </View>
+                );
+              })}
+            </>
+          )}
         </>
       ) : (
         <Formats module={section} />

@@ -238,7 +238,12 @@ export async function pendingWork(store: AppStore): Promise<'now' | 'later' | 'n
 }
 
 export interface AiReviewView {
+  /** An open answer, or a «почему?» to a right closed answer (methods). */
+  kind: 'open' | 'explanation';
   entryId: string;
+  taskId: string;
+  /** For an explanation: the answer it explains. */
+  forEntryId: string | null;
   answeredAt: string;
   /** Start of the student's own answer, so they recognise it (the task may be gone from the phone). */
   answerPreview: string;
@@ -251,18 +256,20 @@ export interface AiReviewView {
 
 export const ANSWER_PREVIEW_CHARS = 80;
 
-/** AI-graded open answers, newest first. Reviews without a log entry or a grade are skipped. */
-export function aiReviews(log: readonly AnswerLogEntry[], reviews: readonly Review[], limit = 3): AiReviewView[] {
+/** AI-graded open answers and explanations, newest first. Reviews without a log entry or a grade are skipped. */
+export function aiReviews(log: readonly AnswerLogEntry[], reviews: readonly Review[], limit = 3, kinds: readonly AiReviewView['kind'][] = ['open', 'explanation']): AiReviewView[] {
   const byId = new Map(log.map((e) => [e.id, e]));
   return reviews
     .flatMap((r) => {
       const entry = byId.get(r.entryId);
-      const raw = entry ? openAnswerText(entry.answer) : null;
-      if (r.status !== 'checked' || !r.grade || raw === null) return [];
+      const explanation = entry?.answer.type === 'explanation' ? entry.answer : null;
+      const kind = explanation ? ('explanation' as const) : ('open' as const);
+      const raw = explanation ? explanation.text : entry ? openAnswerText(entry.answer) : null;
+      if (r.status !== 'checked' || !r.grade || raw === null || !kinds.includes(kind)) return [];
       const text = raw.replace(/\s+/g, ' ').trim();
       const answerPreview = text.length > ANSWER_PREVIEW_CHARS ? `${text.slice(0, ANSWER_PREVIEW_CHARS - 1)}…` : text;
       const { score, feedback, criteria = [], nextStep = null } = r.grade;
-      return [{ entryId: r.entryId, answeredAt: entry!.answeredAt, answerPreview, score, feedback, criteria, nextStep }];
+      return [{ kind, entryId: r.entryId, taskId: entry!.taskId, forEntryId: explanation?.entryId ?? null, answeredAt: entry!.answeredAt, answerPreview, score, feedback, criteria, nextStep }];
     })
     .sort((a, b) => Date.parse(b.answeredAt) - Date.parse(a.answeredAt))
     .slice(0, limit);

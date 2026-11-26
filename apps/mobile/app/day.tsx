@@ -2,7 +2,9 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { localDay, type DayAnswer, type SubjectKnowledge } from '@orleu/core';
 import type { MessageKey } from '../src/i18n';
+import { aiReviews } from '../src/logic/session';
 import { dateOfDay, studentDay } from '../src/logic/stats';
+import { Review } from '../src/ui/Review';
 import { useApp } from '../src/state/AppState';
 import { Box, Gap, Header, Loading, Panel, Row, Screen, Txt, colors, space } from '../src/ui/kit';
 
@@ -22,6 +24,8 @@ export default function Day() {
   if (!Number.isInteger(day) || day > today) return <Redirect href="/profile" />;
 
   const { stats, knowledge, before, taskOf } = studentDay(log, reviews, pack, day);
+  const whyReviews = new Map(aiReviews(log, reviews, Infinity, ['explanation']).map((r) => [r.forEntryId!, r]));
+  const whyAsked = new Set(log.flatMap((e) => (e.answer.type === 'explanation' ? [e.answer.entryId] : [])));
   const locale = lang === 'kk' ? 'kk-KZ' : 'ru-RU';
   const title = dateOfDay(day).toLocaleDateString(locale, { day: 'numeric', month: 'long', weekday: 'long' });
   const empty = stats.answers.length === 0;
@@ -105,6 +109,19 @@ export default function Day() {
               <AnswerRow key={a.entry.id} answer={a} first={i === 0} task={taskOf(a.entry.taskId)} locale={locale} />
             ))}
           </Panel>
+          {/* «Почему так?» of the day's answers: the AI review once it came, or that it is still waiting. */}
+          {stats.answers.map((a) => {
+            const review = whyReviews.get(a.entry.id);
+            const asked = whyAsked.has(a.entry.id);
+            if (!review && !asked) return null;
+            const task = taskOf(a.entry.taskId);
+            const title = task ? (task.format === 'investigation' ? task.title : task.question) : '';
+            return (
+              <View key={`why-${a.entry.id}`} style={{ marginTop: space.lg }}>
+                {review ? <Review review={review} t={t} task={title} /> : <Txt v="caption">{t('v2.why.pending')}</Txt>}
+              </View>
+            );
+          })}
         </>
       )}
     </Screen>

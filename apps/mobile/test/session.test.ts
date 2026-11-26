@@ -306,3 +306,19 @@ describe('answerFor with own words and confidence (methods v2)', () => {
     expect(answerFor(mcq, { kind: 'option', id })).toEqual({ type: 'choice', optionId: id });
   });
 });
+
+describe('aiReviews with explanations (M1)', () => {
+  it('returns a checked «почему?» with its text, the answer it explains and kind explanation', async () => {
+    const { aiReviews } = await import('../src/logic/session');
+    const answerId = '00000000-0000-4000-8000-0000000000a1';
+    const whyId = '00000000-0000-4000-8000-0000000000a2';
+    const log = [
+      { id: answerId, taskId: 't1', packId: 'p', answer: { type: 'choice' as const, optionId: 'a' }, answeredAt: '2026-11-27T09:00:00.000Z', mode: 'online' as const, localScore: 1, status: 'checked' as const },
+      { id: whyId, taskId: 't1', packId: 'p', answer: { type: 'explanation' as const, entryId: answerId, text: 'Потому что в тексте сказано про дождь.' }, answeredAt: '2026-11-27T09:01:00.000Z', mode: 'online' as const, localScore: null, status: 'checked' as const },
+    ];
+    const reviews = [{ entryId: whyId, taskId: 't1', status: 'checked' as const, grade: { score: 8, errorType: 'none', feedback: 'Опора на текст есть.' } }];
+    const [r] = aiReviews(log, reviews);
+    expect(r).toMatchObject({ kind: 'explanation', entryId: whyId, forEntryId: answerId, taskId: 't1', score: 8, answerPreview: 'Потому что в тексте сказано про дождь.' });
+    expect(aiReviews(log, reviews, 3, ['open'])).toEqual([]);
+  });
+});
