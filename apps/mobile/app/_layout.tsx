@@ -1,29 +1,51 @@
-import { useEffect } from 'react';
+import { Nunito_500Medium, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black } from '@expo-google-fonts/nunito';
+import { Unbounded_700Bold, Unbounded_800ExtraBold, Unbounded_900Black } from '@expo-google-fonts/unbounded';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { StoreProvider } from '../src/data/store';
 import { registerOffline } from '../src/pwa/offlineReady';
-import { AppStateProvider } from '../src/state/AppState';
-import { deviceStore } from '../src/storage/device';
-import { colors } from '../src/ui/theme';
-import { Toast } from '../src/ui/Toast';
+import { colors, COLUMN_WIDTH } from '../src/theme';
 
-/**
- * expo-router: file-based routes that work the same on Android and in the
- * web export (each screen also gets a URL for the jury link).
- */
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    Unbounded_700Bold,
+    Unbounded_800ExtraBold,
+    Unbounded_900Black,
+    Nunito_500Medium,
+    Nunito_600SemiBold,
+    Nunito_700Bold,
+    Nunito_800ExtraBold,
+    Nunito_900Black,
+  });
+
   useEffect(() => {
     void registerOffline();
   }, []);
 
+  // A font that fails to load must not lock the app: system fonts are a fallback.
+  if (!fontsLoaded && !fontError) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSkySoft }}>
+        <ActivityIndicator color={colors.textPrimary} accessibilityLabel="Загрузка" />
+      </View>
+    );
+  }
+
   return (
     <SafeAreaProvider>
-      <AppStateProvider store={deviceStore}>
+      <StoreProvider>
         <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false, animation: 'none', contentStyle: { backgroundColor: colors.bg } }} />
-        <Toast />
-      </AppStateProvider>
+        {/* On a desktop browser the app keeps its phone column. */}
+        <View style={{ flex: 1, backgroundColor: colors.accentSkySoft }}>
+          <View style={{ flex: 1, width: '100%', maxWidth: COLUMN_WIDTH, alignSelf: 'center', backgroundColor: colors.bgSurface }}>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bgSurface } }} />
+          </View>
+        </View>
+      </StoreProvider>
     </SafeAreaProvider>
   );
 }

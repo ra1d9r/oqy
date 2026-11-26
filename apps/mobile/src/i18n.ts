@@ -23,3 +23,12 @@ export function skillTitle(lang: Lang, skillId: string, fallback: string): strin
   const key = `skill.${skillId}` as MessageKey;
   return key in ru ? translate(lang, key) : fallback;
 }
+
+/** Russian plural form; Kazakh nouns after a number do not change, its three forms are equal. */
+export function pluralForm(n: number): 'one' | 'few' | 'many' {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return 'one';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'few';
+  return 'many';
+}
