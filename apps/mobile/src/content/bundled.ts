@@ -17,6 +17,7 @@ import diagnosticKk from '../../../../content/packs/diagnostic.kk.json';
 import zhumbaktarRu from '../../../../content/packs/zhumbaktar.ru.json';
 import zhumbaktarKk from '../../../../content/packs/zhumbaktar.kk.json';
 import zhumbaktarRuV2 from '../../../../content/packs/zhumbaktar.ru.v2.json';
+import zhumbaktarKkV2 from '../../../../content/packs/zhumbaktar.kk.v2.json';
 import mcqRu from '../../../../content/tasks/reading.mcq_text.ru.json';
 import mcqKk from '../../../../content/tasks/reading.mcq_text.kk.json';
 import findErrorRu from '../../../../content/tasks/reading.find_error.ru.json';
@@ -26,9 +27,13 @@ import whoSaidKk from '../../../../content/tasks/reading.who_said_what.kk.json';
 import zhumbakRu from '../../../../content/tasks/reading.zhumbak.ru.json';
 import zhumbakKk from '../../../../content/tasks/reading.zhumbak.kk.json';
 import formatsRu from '../../../../content/tasks/reading.zhumbaktar.ru.json';
+import formatsKk from '../../../../content/tasks/reading.zhumbaktar.kk.json';
 import mathRu from '../../../../content/tasks/math.ru.json';
+import mathKk from '../../../../content/tasks/math.kk.json';
 import routeReadRu from '../../../../content/routes/read.ru.json';
 import routeMathRu from '../../../../content/routes/math.ru.json';
+import routeReadKk from '../../../../content/routes/read.kk.json';
+import routeMathKk from '../../../../content/routes/math.kk.json';
 
 /**
  * Content shipped inside the app: a new student registers, takes the level
@@ -57,6 +62,8 @@ export const BUNDLED_TASKS: readonly Task[] = z
     ...findErrorKk,
     ...whoSaidKk,
     ...zhumbakKk,
+    ...formatsKk,
+    ...mathKk,
   ]);
 const TASK_BY_ID = new Map(BUNDLED_TASKS.map((t) => [t.id, t]));
 export const taskById = (id: string) => TASK_BY_ID.get(id);
@@ -66,18 +73,18 @@ export const isOpenTaskId = (id: string) => {
   return !!task && !isClosedTask(task);
 };
 
-/**
- * Routes by subject. Only Russian ones exist yet: a Kazakh student walks the
- * Russian route until the translation lands (stated in the docs).
- */
+/** Routes by subject and language; the Kazakh ones follow the Russian ones step by step. */
 const ROUTES: Record<ModuleName, Partial<Record<Lang, Route>>> = {
-  reading: { ru: Route.parse(routeReadRu) },
-  math: { ru: Route.parse(routeMathRu) },
+  reading: { ru: Route.parse(routeReadRu), kk: Route.parse(routeReadKk) },
+  math: { ru: Route.parse(routeMathRu), kk: Route.parse(routeMathKk) },
 };
 export const routeFor = (module: ModuleName, lang: Lang): Route => ROUTES[module][lang] ?? ROUTES[module].ru!;
 
 /** The second library: riddles, error hunts and investigations, one pack per language that has them. */
-const ZHUMBAKTAR_V2: Partial<Record<Lang, FixedPackDefinition>> = { ru: FixedPackDefinition.parse(zhumbaktarRuV2) };
+const ZHUMBAKTAR_V2: Partial<Record<Lang, FixedPackDefinition>> = {
+  ru: FixedPackDefinition.parse(zhumbaktarRuV2),
+  kk: FixedPackDefinition.parse(zhumbaktarKkV2),
+};
 
 export function diagnosticPack(studentId: string, lang: Lang): Pack {
   return resolveFixedPack(DIAGNOSTICS[lang], BUNDLED_TASKS, studentId);
@@ -88,7 +95,7 @@ export function zhumbakPack(studentId: string, lang: Lang): Pack {
   return resolveFixedPack(ZHUMBAKTAR[lang], BUNDLED_TASKS, studentId);
 }
 
-/** Riddles, error hunts and investigations; Russian until the translation lands. */
+/** Riddles, error hunts and investigations in the student's language (Russian when a language has none). */
 export function zhumbaktarPack(studentId: string, lang: Lang): Pack {
   return resolveFixedPack(ZHUMBAKTAR_V2[lang] ?? ZHUMBAKTAR_V2.ru!, BUNDLED_TASKS, studentId);
 }

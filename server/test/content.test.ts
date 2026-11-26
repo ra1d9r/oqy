@@ -123,9 +123,10 @@ describe('content', () => {
 
   it('has a reading and a maths route: 4 chapters of 3 steps, tasks of their subject, none from the diagnostic', () => {
     const diag = new Set(fixedPacks.find((p) => p.id === 'diagnostic-ru-v1')!.taskIds);
-    expect(routes.map((r) => r.module).sort()).toEqual(['math', 'reading']);
+    const ruRoutes = routes.filter((r) => r.lang === 'ru');
+    expect(ruRoutes.map((r) => r.module).sort()).toEqual(['math', 'reading']);
     const seen = new Set<string>();
-    for (const route of routes) {
+    for (const route of ruRoutes) {
       expect(route.chapters, route.id).toHaveLength(4);
       for (const chapter of route.chapters) {
         expect(chapter.steps, chapter.id).toHaveLength(3);
@@ -155,7 +156,7 @@ describe('content', () => {
 });
 
 describe('Kazakh content', () => {
-  const { skills: allSkills, tasks: all, fixedPacks } = loadContent();
+  const { skills: allSkills, tasks: all, fixedPacks, routes } = loadContent();
   const skills = allSkills.filter((s) => s.module === 'reading');
   const kk = all.filter((t) => t.lang === 'kk');
   const ru = new Map(all.filter((t) => t.lang === 'ru').map((t) => [t.id, t]));
@@ -189,7 +190,8 @@ describe('Kazakh content', () => {
   });
 
   it('has every format and skill, and right answers in different places', () => {
-    expect(new Set(kk.map((t) => t.format))).toEqual(new Set(['mcq_text', 'find_error', 'who_said_what', 'zhumbak']));
+    const formats = new Set(kk.map((t) => t.format));
+    for (const f of ['mcq_text', 'find_error', 'who_said_what', 'zhumbak']) expect(formats.has(f as (typeof all)[number]['format']), f).toBe(true);
     for (const s of skills) expect(kk.filter((t) => t.skillIds.includes(s.id)).length, s.id).toBeGreaterThanOrEqual(5);
     for (const format of ['mcq_text', 'find_error', 'who_said_what']) {
       const places = kk.filter((t) => t.format === format).map((t) => ('options' in t ? t.options.findIndex((o) => o.id === keyOf(t)) : -1));
@@ -200,8 +202,26 @@ describe('Kazakh content', () => {
 
   it('has its own diagnostic and library', () => {
     const of = (id: string) => fixedPacks.find((p) => p.id === id)!;
-    // The Kazakh maths part is not translated yet: the reading part matches.
-    expect(of('diagnostic-kk-v1').taskIds).toEqual(of('diagnostic-ru-v1').taskIds.slice(0, 8).map((id) => id.replace(/^ru\./, 'kk.')));
+    // The reading part always matches; the maths part once the maths tasks are translated.
+    const kkDiag = of('diagnostic-kk-v1').taskIds;
+    expect([8, 12]).toContain(kkDiag.length);
+    expect(kkDiag).toEqual(of('diagnostic-ru-v1').taskIds.slice(0, kkDiag.length).map((id) => id.replace(/^ru\./, 'kk.')));
     expect([...of('zhumbaktar-kk-v1').taskIds].sort()).toEqual(kk.filter((t) => t.format === 'zhumbak').map((t) => t.id).sort());
+  });
+
+  it('has a zhumbaktar library made of twins of the Russian one, when there is one', () => {
+    const kkLib = fixedPacks.find((p) => p.id === 'zhumbaktar-kk-v2');
+    if (!kkLib) return;
+    const ruLib = new Set(fixedPacks.find((p) => p.id === 'zhumbaktar-ru-v2')!.taskIds);
+    for (const id of kkLib.taskIds) expect(ruLib.has(id.replace(/^kk\./, 'ru.')), id).toBe(true);
+  });
+
+  it('has Kazakh routes that follow the Russian ones step by step', () => {
+    for (const route of routes.filter((r) => r.lang === 'kk')) {
+      const twin = routes.find((r) => r.lang === 'ru' && r.module === route.module)!;
+      const ids = (r: typeof route) => r.chapters.map((c) => c.steps.map((s) => s.taskIds));
+      expect(ids(route), route.id).toEqual(ids(twin).map((c) => c.map((s) => s.map((id) => id.replace(/^ru\./, 'kk.')))));
+      for (const id of route.chapters.flatMap((c) => c.steps.flatMap((s) => s.taskIds))) expect(all.some((t) => t.id === id), id).toBe(true);
+    }
   });
 });

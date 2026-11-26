@@ -1,0 +1,138 @@
+{
+  "id": "read-kk",
+  "module": "reading",
+  "lang": "kk",
+  "chapters": [
+    {
+      "id": "c1",
+      "title": "Негізгі ой",
+      "steps": [
+        {
+          "id": "s1",
+          "title": "Тақырып және негізгі ой",
+          "taskIds": [
+            "kk.read.comp.005",
+            "kk.read.comp.007",
+            "kk.read.comp.002"
+          ]
+        },
+        {
+          "id": "s2",
+          "title": "Тірек сөздер",
+          "taskIds": [
+            "kk.read.comp.006",
+            "kk.read.comp.008",
+            "kk.read.loc.002"
+          ]
+        },
+        {
+          "id": "s3",
+          "title": "Бұрмалаусыз мазмұндау",
+          "taskIds": [
+            "kk.read.fe.003",
+            "kk.read.fe.006",
+            "kk.read.who.002"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "title": "Дерек және пікір",
+      "steps": [
+        {
+          "id": "s4",
+          "title": "Дерек немесе пікір",
+          "taskIds": [
+            "kk.read.crit.005",
+            "kk.read.crit.002",
+            "kk.read.who.004"
+          ]
+        },
+        {
+          "id": "s5",
+          "title": "Бағалауыш сөздер",
+          "taskIds": [
+            "kk.read.crit.006",
+            "kk.read.comp.009",
+            "kk.read.riddle.001"
+          ]
+        },
+        {
+          "id": "s6",
+          "title": "Дәлелді пікір",
+          "taskIds": [
+            "kk.read.crit.004",
+            "kk.read.hunt.002",
+            "kk.read.zhumbak.001"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c3",
+      "title": "Дереккөздер қайшы келеді",
+      "steps": [
+        {
+          "id": "s7",
+          "title": "Екі есеп — бір сан ба?",
+          "taskIds": [
+            "kk.read.crit.007",
+            "kk.read.who.006",
+            "kk.read.loc.010"
+          ]
+        },
+        {
+          "id": "s8",
+          "title": "Кім автор және не үшін",
+          "taskIds": [
+            "kk.read.comp.010",
+            "kk.read.who.007",
+            "kk.read.inv.002"
+          ]
+        },
+        {
+          "id": "s9",
+          "title": "Анықтама бойынша тексеру",
+          "taskIds": [
+            "kk.read.loc.007",
+            "kk.read.fe.004",
+            "kk.read.hunt.001"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c4",
+      "title": "Дәйек және айла-тәсілдер",
+      "steps": [
+        {
+          "id": "s10",
+          "title": "Тезис ауыстыру",
+          "taskIds": [
+            "kk.read.crit.008",
+            "kk.read.fe.005",
+            "kk.read.riddle.002"
+          ]
+        },
+        {
+          "id": "s11",
+          "title": "Жалған себеп",
+          "taskIds": [
+            "kk.read.crit.009",
+            "kk.read.fe.007",
+            "kk.read.zhumbak.008"
+          ]
+        },
+        {
+          "id": "s12",
+          "title": "Тарау қорытындысы: тергеу",
+          "taskIds": [
+            "kk.read.crit.010",
+            "kk.read.inv.001"
+          ]
+        }
+      ]
+    }
+  ]
+}
