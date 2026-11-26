@@ -149,6 +149,12 @@ export function knowledgeOf(input: KnowledgeInput): Knowledge {
     const day = dayOf(new Date(e.answeredAt));
     const task = taskOf(e.taskId);
     if (day > today || !task) continue;
+    // A «почему?» is not a second answer: its AI score only feeds understanding.
+    if (e.answer.type === 'explanation') {
+      const score = scores.get(e.id);
+      if (score !== undefined) aiScores.push({ at: e.answeredAt, module: task.module, score });
+      continue;
+    }
     let earned: number;
     let possible: number;
     if (e.localScore !== null) {

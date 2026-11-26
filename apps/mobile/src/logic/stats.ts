@@ -2,6 +2,7 @@ import {
   achievementsOf,
   dayStats,
   answersByDay,
+  bktOf,
   knowledgeOf,
   spacedReviewOf,
   localDay,
@@ -86,4 +87,10 @@ export const dateOfDay = (day: number) => {
 /** What the presets of the flame and the tile open by (stage 8): the best streak and the achievements, from the log. */
 export function lookProgress(stats: StudentStats): Progress {
   return { bestStreak: stats.streak.best, achievements: new Set(stats.achievements.filter((a) => a.done).map((a) => a.id)) };
+}
+
+/** BKT per topic (the chance the topic is really known, guessing taken into account), from the log on the device. */
+export function studentBkt(log: readonly AnswerLogEntry[], reviews: readonly Review[], pack: Pack | null, now: Date = new Date()) {
+  const tasks = new Map([...BUNDLED_TASKS, ...(pack?.tasks ?? [])].map((t) => [t.id, t]));
+  return bktOf({ log, reviews, skills: SKILLS, taskOf: (id) => tasks.get(id), today: localDay(now) });
 }

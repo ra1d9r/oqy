@@ -20,6 +20,8 @@ export const ANSWERS_PER_DAY = 1;
 export function answersByDay(log: readonly AnswerLogEntry[], today: DayNumber, dayOf: DayOf = localDay): Map<DayNumber, number> {
   const days = new Map<DayNumber, number>();
   for (const e of log) {
+    // A «почему?» belongs to an answer already counted.
+    if (e.answer.type === 'explanation') continue;
     const day = dayOf(new Date(e.answeredAt));
     if (day <= today) days.set(day, (days.get(day) ?? 0) + 1);
   }

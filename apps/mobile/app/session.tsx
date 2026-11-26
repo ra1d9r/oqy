@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { blockPack, localDay, nextTaskInPack, packScoreOf, type ModuleName, type Pack, type Task } from '@orleu/core';
+import { MASTERY_PCT, blockPack, hintsAllowed, localDay, nextTaskInPack, shouldAskWhy, workedExample, type AnswerLogEntry, packScoreOf, type ModuleName, type Pack, type Task } from '@orleu/core';
 import { answerFor, checkPractice, remainingTasks, type Selection } from '../src/logic/session';
 import { currentPackSource, drillSource, reviewSource, routeView, stepSource, zhumbakSource, type SessionSource } from '../src/logic/routes';
 import { useApp } from '../src/state/AppState';
 import { Box, Button, Gap, IconButton, Loading, ProgressBar, Screen, Txt, colors, space } from '../src/ui/kit';
 import { goHome } from '../src/ui/nav';
-import { ResultView, TaskView, type ShownResult } from '../src/ui/TaskView';
+import { ExampleView, ResultView, TaskView, WhyBox, type ShownResult } from '../src/ui/TaskView';
+import { BUNDLED_TASKS } from '../src/content/bundled';
+import { studentKnowledge } from '../src/logic/stats';
 
 type Mode = 'lesson' | 'diagnostic' | 'practice' | 'step' | 'zh' | 'drill' | 'review' | 'course';
 const MODES: readonly Mode[] = ['diagnostic', 'practice', 'step', 'zh', 'drill', 'review', 'course'];
@@ -31,7 +33,7 @@ const asModule = (m?: string): ModuleName => (m === 'math' ? 'math' : 'reading')
 export default function Session() {
   const params = useLocalSearchParams<{ mode?: string; route?: string; step?: string; id?: string; chapter?: string; skill?: string; block?: string }>();
   const mode: Mode = MODES.includes(params.mode as Mode) ? (params.mode as Mode) : 'lesson';
-  const { ready, user, pack, profile, log, synced, t, lang, submit, updateUser, setActivity, courseFile, answerCourse } = useApp();
+  const { ready, user, pack, profile, log, synced, reviews, t, lang, submit, updateUser, setActivity, courseFile, answerCourse, explain } = useApp();
   const courseBlock = mode === 'course' ? courseFile?.course.blocks.find((b) => b.id === params.block) : undefined;
 
   useEffect(() => {
@@ -49,6 +51,11 @@ export default function Session() {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [shown, setShown] = useState<ShownResult | null>(null);
   const [sessionScore, setSessionScore] = useState({ score: 0, max: 0 });
+  // Self-explanation of the last right answer, when the app asks «почему?».
+  const [why, setWhy] = useState<{ entry: AnswerLogEntry; status: 'ask' | 'sent' | 'skipped' } | null>(null);
+  // Topics whose worked example was read in this session.
+  const [examplesSeen, setExamplesSeen] = useState<string[]>([]);
+  const knowledge = useMemo(() => studentKnowledge(log, reviews, pack), [log, reviews, pack]);
 
   // Fixed modes: the queue is decided once, when storage is read.
   useEffect(() => {
@@ -112,6 +119,8 @@ export default function Session() {
         return;
       }
       const outcome = mode === 'course' && courseBlock ? await answerCourse(courseBlock, task, answer) : await submit(taskPack, task, answer);
+      // Now and then, after a right closed answer: «почему?» (not in the level check or the course file).
+      if (mode !== 'diagnostic' && mode !== 'course' && outcome.result?.correct && shouldAskWhy(outcome.entry.id, task, true)) setWhy({ entry: outcome.entry, status: 'ask' });
       const running = outcome.result ? { score: sessionScore.score + outcome.result.score, max: sessionScore.max + outcome.result.maxScore } : sessionScore;
       setSessionScore(running);
       if (mode === 'lesson') setDone((d) => [...d, task.id]);
@@ -135,6 +144,7 @@ export default function Session() {
   const onNext = async () => {
     setSelection(null);
     setShown(null);
+    setWhy(null);
     if (mode === 'lesson') {
       setCurrent(null); // the effect picks the next task from the freshest pack
       return;
@@ -148,6 +158,31 @@ export default function Session() {
   };
 
   if (!task) return <Finish mode={mode} source={source ?? null} score={mode === 'diagnostic' && pack ? toScore(packScoreOf(log, pack)) : sessionScore} />;
+
+  // Worked example: before the first task of a topic never answered (lessons, steps, reviews, the course).
+  const guided = mode === 'lesson' || mode === 'step' || mode === 'review' || mode === 'course';
+  const skill = task.skillIds[0] ?? '';
+  const queueIds = new Set((mode === 'lesson' ? taskPack.tasks : source!.queue).map((x) => x.id));
+  const example = guided && !shown && !examplesSeen.includes(skill) ? workedExample(task, BUNDLED_TASKS, log, queueIds) : null;
+  if (example) {
+    return (
+      <Screen
+        header={
+          <View style={styles.top}>
+            <IconButton icon="close" label={t('common.toToday')} onPress={() => (router.canGoBack() ? router.back() : goHome())} />
+          </View>
+        }
+        footer={<Button title={t('v2.example.go')} onPress={() => setExamplesSeen((s) => [...s, skill])} />}
+      >
+        <ExampleView example={example} t={t} />
+      </Screen>
+    );
+  }
+  // Scaffolding and fading: fewer riddle hints as the topic rate grows.
+  const rate = knowledge.topics.find((x) => x.skillId === skill)?.rate ?? null;
+  const maxHints = task.format === 'riddle' ? hintsAllowed(task.hints.length, rate) : undefined;
+  // Retrieval practice: in reviews and harder tasks, recall first, then choose.
+  const recallFirst = logged && mode !== 'diagnostic' && (mode === 'review' || task.difficulty >= 0.5);
 
   const modeTitle = t(TITLES[mode]);
   const n = mode === 'lesson' ? done.length + (shown ? 0 : 1) : index + 1;
@@ -170,8 +205,28 @@ export default function Session() {
         {!logged && mode !== 'practice' && mode !== 'drill' ? ` · ${t('v2.session.repeat').toUpperCase()}` : ''}
       </Txt>
       <Gap size={space.sm} />
-      <TaskView key={`${task.id}-${mode === 'lesson' ? done.length : index}`} task={task} t={t} selection={selection} onSelect={setSelection} revealed={!!shown} />
+      <TaskView
+        key={`${task.id}-${mode === 'lesson' ? done.length : index}`}
+        task={task}
+        t={t}
+        selection={selection}
+        onSelect={setSelection}
+        revealed={!!shown}
+        maxHints={maxHints}
+        recallFirst={recallFirst}
+      />
       {shown && <ResultView task={task} result={shown} t={t} answer={answer} />}
+      {shown && why && (
+        <WhyBox
+          key={why.entry.id}
+          t={t}
+          status={why.status}
+          onSend={(text) => {
+            void explain(why.entry, text).then(() => setWhy({ ...why, status: 'sent' }));
+          }}
+          onSkip={() => setWhy({ ...why, status: 'skipped' })}
+        />
+      )}
     </Screen>
   );
 }
@@ -196,13 +251,17 @@ function Finish({ mode, source, score }: { mode: Mode; source: SessionSource | n
   const view = step ? routeView(step.module, lang, log) : null;
   const state = step && view ? view.states.find((s) => s.step.id === step.stepId) : undefined;
   const passed = !!source?.logged && state?.status === 'done';
+  // Mastery learning: the attempt is finished but below the threshold; a new attempt is open.
+  const retry = !!source?.logged && state?.status === 'current' && state.lastPct !== null && state.answered === 0;
   const next = view?.current;
   const title =
     mode === 'diagnostic'
       ? t('diagnostic.doneTitle')
       : passed
         ? t('v2.session.stepPassed')
-        : mode === 'step'
+        : retry && state
+          ? t('v2.session.stepRetry', { need: MASTERY_PCT, pct: state.lastPct ?? 0 })
+          : mode === 'step'
           ? t('v2.session.repeatDone')
           : mode === 'course'
             ? t('v2.course.blockDone')
@@ -219,7 +278,8 @@ function Finish({ mode, source, score }: { mode: Mode; source: SessionSource | n
             {passed && next && (
               <Button title={t('v2.session.nextStep', { n: next.index + 1, title: next.step.title })} onPress={() => router.replace({ pathname: '/session', params: { mode: 'step', route: step.module, step: next.step.id } })} />
             )}
-            <Button kind={passed && next ? 'secondary' : 'primary'} title={t('v2.session.toRoute')} onPress={() => router.navigate('/paths')} />
+            {retry && <Button title={t('v2.session.retryStep')} onPress={() => router.replace({ pathname: '/session', params: { mode: 'step', route: step.module, step: step.stepId } })} />}
+            <Button kind={(passed && next) || retry ? 'secondary' : 'primary'} title={t('v2.session.toRoute')} onPress={() => router.navigate('/paths')} />
           </>
         ) : mode === 'course' ? (
           <Button title={t('v2.course.back')} onPress={() => router.replace('/course')} />

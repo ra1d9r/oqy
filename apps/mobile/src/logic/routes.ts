@@ -1,4 +1,4 @@
-import { reviewPack, reviewTasks, routeProgress, stepTasksLeft, type AnswerLogEntry, type Lang, type ModuleName, type Pack, type Route, type StepState, type Task } from '@orleu/core';
+import { maxOfPool, reviewPack, reviewTasks, routeProgress, stepTasksLeft, type AnswerLogEntry, type Lang, type ModuleName, type Pack, type Route, type StepState, type Task } from '@orleu/core';
 import { BUNDLED_TASKS, isOpenTaskId, routeFor, stepPack, taskById, zhumbaktarPack } from '../content/bundled';
 import { remainingTasks, shuffled } from './session';
 
@@ -15,7 +15,7 @@ export interface RouteView {
 /** A route with the state of every step, from the log alone. */
 export function routeView(module: ModuleName, lang: Lang, log: readonly AnswerLogEntry[]): RouteView {
   const route = routeFor(module, lang);
-  const states = routeProgress(route, log, isOpenTaskId);
+  const states = routeProgress(route, log, isOpenTaskId, maxOfPool(BUNDLED_TASKS));
   return { route, states, current: states.find((s) => s.status === 'current'), done: states.filter((s) => s.status === 'done').length };
 }
 

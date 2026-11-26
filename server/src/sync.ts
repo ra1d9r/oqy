@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
+  explanationTask,
+  stepAttemptPack,
   DEFAULT_TZ_OFFSET_MINUTES,
   MODULES,
   PLAN_SIZE,
@@ -165,7 +167,12 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
   const getPack = async (id: string) => {
     if (!packCache.has(id)) {
       const fixed = deps.fixedPacks?.find((d) => d.id === id);
-      packCache.set(id, fixed ? resolveFixedPack(fixed, pool, studentId) : (resolveReviewPack(id, pool, studentId) ?? (await storage.getPack(id))));
+      packCache.set(
+        id,
+        fixed
+          ? resolveFixedPack(fixed, pool, studentId)
+          : (resolveReviewPack(id, pool, studentId) ?? stepAttemptPack(id, deps.routes ?? [], pool, studentId) ?? (await storage.getPack(id))),
+      );
     }
     return packCache.get(id) ?? null;
   };
@@ -175,6 +182,8 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
   const answeredTaskIds = new Set(answered.map((a) => a.taskId));
 
   const newlyProcessed: ProcessedEntry[] = [];
+  // Answers that already have a «почему?»: one explanation per answer.
+  let explained: Set<string> | null = null;
   for (const entry of fresh) {
     const pack = await getPack(entry.packId);
     if (!pack || pack.studentId !== studentId) {
@@ -188,6 +197,20 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
     }
     if (!answerMatchesTask(task, entry.answer)) {
       deps.onRejected?.(entry, 'answer type does not fit task');
+      continue;
+    }
+    // Self-explanation: only for this student's own right answer to the same task, once.
+    if (entry.answer.type === 'explanation') {
+      const ref = entry.answer.entryId;
+      const original = newlyProcessed.find((p) => p.entry.id === ref) ?? (await storage.getProcessed([ref])).get(ref);
+      explained ??= new Set((await storage.getLog(studentId)).flatMap((p) => (p.entry.answer.type === 'explanation' ? [p.entry.answer.entryId] : [])));
+      if (!original || original.studentId !== studentId || original.entry.taskId !== task.id || original.kind !== 'closed' || !((original.score ?? 0) > 0) || explained.has(ref)) {
+        deps.onRejected?.(entry, 'explanation without a right answer');
+        continue;
+      }
+      explained.add(ref);
+      const review: Review = { entryId: entry.id, taskId: task.id, status: 'pending', grade: null };
+      newlyProcessed.push({ studentId, entry, processedAt: now.toISOString(), kind: 'open', score: null, review });
       continue;
     }
     const key = `${pack.id}:${task.id}`;
@@ -228,26 +251,31 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
     const ai = deps.ai;
     const outcomes = await Promise.all(
       queue.map(async (item) => {
-        const task = (await getPack(item.entry.packId))?.tasks.find((t) => t.id === item.entry.taskId);
-        if (!task) return { item, task: null, outcome: null };
-        const outcome = await gradeOpenAnswer(item.entry, task, ai.client, {
+        const found = (await getPack(item.entry.packId))?.tasks.find((t) => t.id === item.entry.taskId);
+        if (!found) return { item, task: null, outcome: null, why: false };
+        // A «почему?» is graded like an open answer, against a rubric made from the closed task.
+        const why = item.entry.answer.type === 'explanation' && isClosedTask(found);
+        const task = why && isClosedTask(found) ? explanationTask(found) : found;
+        const entry = why && item.entry.answer.type === 'explanation' ? { ...item.entry, answer: { type: 'free_text' as const, text: item.entry.answer.text } } : item.entry;
+        const outcome = await gradeOpenAnswer(entry, task, ai.client, {
           timeoutMs: ai.timeoutMs ?? AI_SYNC_TIMEOUT_MS,
           // A reply in a wrong shape is usually fine on the second try; both fit the same time.
           budgetMs: ai.timeoutMs ?? AI_SYNC_TIMEOUT_MS,
           retries: ai.retries ?? 1,
         });
-        return { item, task, outcome };
+        return { item, task, outcome, why };
       }),
     );
 
     // Applied in answer order, so the profile does not depend on which call returned first.
-    for (const { item, task, outcome } of outcomes) {
+    for (const { item, task, outcome, why } of outcomes) {
       if (!task || !outcome?.ok) {
         ai.onFailed?.(item.entry.id, task ? (outcome?.ok === false ? outcome.reason : 'error') : 'task not found');
         continue;
       }
       const answeredAt = new Date(Math.min(Date.parse(item.entry.answeredAt), now.getTime()));
-      profile = applyAnswerToProfile(profile, task, { score: outcome.grade.score, maxScore: AI_MAX_SCORE }, answeredAt);
+      // An explanation feeds understanding and BKT, not the skill rate: the answer itself already counted.
+      if (!why) profile = applyAnswerToProfile(profile, task, { score: outcome.grade.score, maxScore: AI_MAX_SCORE }, answeredAt);
       const review: Review = { entryId: item.entry.id, taskId: task.id, status: 'checked', grade: outcome.grade };
       const updated: ProcessedEntry = { ...item, review };
       const i = newlyProcessed.findIndex((p) => p.entry.id === item.entry.id);

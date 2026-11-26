@@ -1,8 +1,9 @@
 import { isClosedTask, type AnswerLogEntry, type DailyPlan, type Lang, type ModuleName, type PlanItem, type Review, type Skill, type Task } from './contracts';
 import { KNOWLEDGE, MODULES, knowledgeOf, type Knowledge } from './knowledge';
-import { routeProgress, type Route } from './routes';
+import { maxOfPool, routeProgress, type Route } from './routes';
 import { reviewPack, reviewPackId, reviewTasks, spacedReviewOf, type SpacedReview } from './spaced';
 import { localDay, type DayNumber, type DayOf } from './stats';
+import { bktOf, type TopicBkt } from './methods';
 
 /**
  * The plan of the day (stage 4): four items picked from candidates code
@@ -143,6 +144,8 @@ export interface PlanInput {
 
 export interface PlanState {
   knowledge: Knowledge;
+  /** BKT per topic: a topic known for sure (P ≥ 0.95) is not offered as practice until its review is due. */
+  bkt: TopicBkt[];
   spaced: SpacedReview;
   levels: Record<ModuleName, SubjectLevelState>;
   candidates: PlanCandidate[];
@@ -163,6 +166,7 @@ export function planState(input: PlanInput): PlanState {
   const base = { log, reviews, skills, taskOf, today, dayOf };
   const knowledge = knowledgeOf({ ...base, ...(input.isDiagnostic ? { isDiagnostic: input.isDiagnostic } : {}) });
   const spaced = spacedReviewOf(base);
+  const bkt = bktOf(base);
   const levels = subjectLevelsOf(knowledge, log, taskOf, today, dayOf);
   const candidates: PlanCandidate[] = [];
 
@@ -171,6 +175,7 @@ export function planState(input: PlanInput): PlanState {
     if (!pack || reviewTasks(pack, log).length === 0) continue;
     const rate = knowledge.topics.find((t) => t.skillId === topic.skillId)?.rate ?? null;
     const due = topic.dueDay !== null && topic.dueDay <= today;
+    if (!due && bkt.find((b) => b.skillId === topic.skillId)?.mastered) continue;
     const overdue = due ? topic.overdueDays + 1 : 0;
     candidates.push({
       id: `${due ? 'review' : 'topic'}:${topic.skillId}`,
@@ -187,7 +192,7 @@ export function planState(input: PlanInput): PlanState {
   for (const module of MODULES) {
     const route = routes[module];
     if (!route) continue;
-    const current = routeProgress(route, log, isOpen).find((s) => s.status === 'current');
+    const current = routeProgress(route, log, isOpen, maxOfPool(pool)).find((s) => s.status === 'current');
     if (!current) continue;
     const rate = knowledge.subjects[module].rate;
     candidates.push({
@@ -225,7 +230,7 @@ export function planState(input: PlanInput): PlanState {
       });
     }
   }
-  return { knowledge, spaced, levels, candidates };
+  return { knowledge, bkt, spaced, levels, candidates };
 }
 
 // ---------------------------------------------------------------------------
@@ -347,7 +352,7 @@ function stepState(item: PlanItem, ctx: PlanProgressContext) {
     const t = tasks.get(id);
     return !!t && !isClosedTask(t);
   };
-  return routeProgress(route, ctx.log, isOpen).find((s) => s.step.id === item.stepId);
+  return routeProgress(route, ctx.log, isOpen, maxOfPool(ctx.pool)).find((s) => s.step.id === item.stepId);
 }
 
 /** Done: today's review pack has nothing left, the step is passed, the zhumbak is answered. */

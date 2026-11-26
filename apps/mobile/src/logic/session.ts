@@ -1,5 +1,6 @@
 import {
   ANSWER_TYPE_BY_FORMAT,
+  AnswerLogEntry,
   MAX_FREE_TEXT,
   answerOffline,
   applyAnswerToProfile,
@@ -8,7 +9,6 @@ import {
   isClosedTask,
   remainingInPack,
   type Answer,
-  type AnswerLogEntry,
   type CheckResult,
   type Lang,
   type ModuleName,
@@ -106,6 +106,26 @@ export function packProgress(pack: Pack, log: readonly AnswerLogEntry[], synced?
  * same core function the server uses. The server's profile replaces it at
  * the next sync.
  */
+/**
+ * Self-explanation («почему?») of a right answer: its own log entry that
+ * points at the answer. It is sent with the next sync and graded by the AI;
+ * it never counts as a second answer to the task.
+ */
+export async function explainAnswer(store: AppStore, original: AnswerLogEntry, text: string, now: Date = new Date()): Promise<AnswerLogEntry> {
+  const entry = AnswerLogEntry.parse({
+    id: uuidv4(),
+    taskId: original.taskId,
+    packId: original.packId,
+    answer: { type: 'explanation', entryId: original.id, text: text.trim().slice(0, MAX_FREE_TEXT) },
+    answeredAt: now.toISOString(),
+    mode: 'offline',
+    localScore: null,
+    status: 'pending',
+  });
+  await store.appendLog(entry);
+  return entry;
+}
+
 export async function submitAnswer(
   store: AppStore,
   pack: Pack,

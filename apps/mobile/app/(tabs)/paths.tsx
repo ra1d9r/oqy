@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Modal, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
-import { isClosedTask, type ModuleName, type StepState } from '@orleu/core';
+import { isClosedTask, type ModuleName, type StepState, MASTERY_PCT } from '@orleu/core';
 import { SKILLS, taskById } from '../../src/content/bundled';
 import { subjectLevels } from '../../src/logic/plan';
 import { routeView } from '../../src/logic/routes';
@@ -22,7 +22,8 @@ const DOODLES: Record<ModuleName, FigmaSvgName[]> = {
 
 /**
  * Routes: chapters of steps on a dotted path. Steps open in order; a step is
- * passed only when all its tasks are answered, a repeat never moves it.
+ * passed only when an attempt reaches MASTERY_PCT (80 %) of its points; below
+ * that a new attempt opens. A repeat of a passed step never moves the route.
  */
 export default function Paths() {
   const { log, reviews, lang, t } = useApp();
@@ -250,6 +251,11 @@ function StepSheet({ state, module, onClose, current }: { state: StepState; modu
           {state.status === 'done' && (
             <View style={{ marginTop: space.md }}>
               <Notice text={t('v2.paths.repeatNote')} />
+            </View>
+          )}
+          {state.status === 'current' && state.attempt > 1 && (
+            <View style={{ marginTop: space.md }}>
+              <Notice tone="sun" text={`${t('v2.paths.retry', { n: state.attempt, need: MASTERY_PCT })}. ${t('v2.session.stepRetry', { need: MASTERY_PCT, pct: state.lastPct ?? 0 })}`} />
             </View>
           )}
           {state.status === 'current' && state.answered > 0 && (
