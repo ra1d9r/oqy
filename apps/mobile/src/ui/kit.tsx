@@ -110,9 +110,17 @@ export function Header({ title, onBack, close, right }: { title?: string; onBack
   );
 }
 
-export function IconButton({ icon, label, onPress, framed }: { icon: IconName; label: string; onPress: () => void; framed?: boolean }) {
+/** Without `onPress` the button is shown dimmed and does nothing. */
+export function IconButton({ icon, label, onPress, framed }: { icon: IconName; label: string; onPress?: () => void; framed?: boolean }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[styles.iconBtn, framed && styles.iconFramed]}>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      aria-disabled={!onPress}
+      style={[styles.iconBtn, framed && styles.iconFramed, !onPress && { opacity: 0.35 }]}
+    >
       <Icon name={icon} color={colors.ink} />
     </Pressable>
   );

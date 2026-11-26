@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACHIEVEMENTS,
+  dayStats,
   PERIOD_DAYS,
   READING_FORMATS,
   achievementsOf,
@@ -171,5 +172,43 @@ describe('achievements', () => {
     const log = many(3, () => entry(at(0), { taskId: 'gone' }));
     expect(get('answers50', log).value).toBe(3);
     expect(get('allFormats', log).value).toBe(0);
+  });
+});
+
+describe('dayStats', () => {
+  const at = (iso: string, id: number, localScore: number | null) => ({
+    id: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`,
+    taskId: `t${id}`,
+    packId: 'p',
+    answer: { type: 'choice' as const, optionId: 'a' },
+    answeredAt: iso,
+    mode: 'offline' as const,
+    localScore,
+    status: 'checked' as const,
+  });
+  const utc = { dayOf: (d: Date) => Math.floor(d.getTime() / 86_400_000), hourOf: (d: Date) => d.getUTCHours() };
+  const day = Math.floor(Date.parse('2026-11-20T00:00:00.000Z') / 86_400_000);
+
+  it('lists the answers of that day only, by time, with how each came out', () => {
+    const log = [at('2026-11-20T15:00:00.000Z', 2, 0), at('2026-11-20T09:30:00.000Z', 1, 1), at('2026-11-21T09:00:00.000Z', 3, 1), at('2026-11-20T09:40:00.000Z', 4, null), at('2026-11-20T18:00:00.000Z', 5, null)];
+    const reviews = [{ entryId: log[3]!.id, taskId: 't4', status: 'checked' as const, grade: { score: 7, errorType: 'none', feedback: 'Хорошо.' } }];
+    const s = dayStats(log, reviews, day, utc);
+    expect(s.answers.map((a) => [a.entry.taskId, a.result, a.score])).toEqual([
+      ['t1', 'right', null],
+      ['t4', 'graded', 7],
+      ['t2', 'wrong', null],
+      ['t5', 'pending', null],
+    ]);
+    expect(s.hours[9]).toBe(2);
+    expect(s.hours[15]).toBe(1);
+    expect(s.hours.reduce((a, b) => a + b, 0)).toBe(4);
+    expect(s).toMatchObject({ closed: 2, closedCorrect: 1, graded: 1, averageScore: 7 });
+  });
+
+  it('gives an empty day with zero hours', () => {
+    const s = dayStats([], [], day, utc);
+    expect(s.answers).toEqual([]);
+    expect(s.hours).toHaveLength(24);
+    expect(s.averageScore).toBeNull();
   });
 });

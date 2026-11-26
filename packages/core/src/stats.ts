@@ -139,3 +139,61 @@ export function achievementsOf(
   };
   return ACHIEVEMENTS.map(({ id, target }) => ({ id, target, value: Math.min(values[id], target), done: values[id] >= target }));
 }
+
+/** How one answer of the day came out. */
+export type DayResult = 'right' | 'wrong' | 'pending' | 'graded';
+
+export interface DayAnswer {
+  entry: AnswerLogEntry;
+  result: DayResult;
+  /** AI score out of 10 for a graded open answer, else null. */
+  score: number | null;
+}
+
+/** One day of the calendar (stage 7): what was done, when, and how it came out. */
+export interface DayStats {
+  day: DayNumber;
+  /** The day's answers by time. */
+  answers: DayAnswer[];
+  /** Answers per local hour, 24 values. */
+  hours: number[];
+  closed: number;
+  closedCorrect: number;
+  graded: number;
+  averageScore: number | null;
+}
+
+export function dayStats(
+  log: readonly AnswerLogEntry[],
+  reviews: readonly Review[],
+  day: DayNumber,
+  opts: { dayOf?: DayOf; hourOf?: (at: Date) => number } = {},
+): DayStats {
+  const dayOf = opts.dayOf ?? localDay;
+  const hourOf = opts.hourOf ?? ((at: Date) => at.getHours());
+  const byEntry = new Map(reviews.map((r) => [r.entryId, r]));
+  const answers: DayAnswer[] = log
+    .filter((e) => dayOf(new Date(e.answeredAt)) === day)
+    .sort((a, b) => Date.parse(a.answeredAt) - Date.parse(b.answeredAt))
+    .map((entry) => {
+      if (entry.localScore !== null) return { entry, result: entry.localScore > 0 ? 'right' : 'wrong', score: null };
+      const r = byEntry.get(entry.id);
+      return r?.status === 'checked' && r.grade ? { entry, result: 'graded', score: r.grade.score } : { entry, result: 'pending', score: null };
+    });
+  const hours = Array.from({ length: 24 }, () => 0);
+  for (const a of answers) {
+    const h = hourOf(new Date(a.entry.answeredAt));
+    if (h >= 0 && h < 24) hours[h]!++;
+  }
+  const closed = answers.filter((a) => a.entry.localScore !== null);
+  const scores = answers.flatMap((a) => (a.score === null ? [] : [a.score]));
+  return {
+    day,
+    answers,
+    hours,
+    closed: closed.length,
+    closedCorrect: closed.filter((a) => a.result === 'right').length,
+    graded: scores.length,
+    averageScore: scores.length ? Math.round((10 * scores.reduce((s, x) => s + x, 0)) / scores.length) / 10 : null,
+  };
+}
