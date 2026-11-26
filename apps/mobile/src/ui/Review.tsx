@@ -6,11 +6,19 @@ import { Gap, Notice, Panel, Txt, colors, space } from './kit';
 type T = (key: MessageKey, params?: Params) => string;
 const MARK = { met: ['✓', colors.okSoft, colors.ok], partial: ['½', colors.sunSoft, '#8a6400'], missing: ['✗', colors.badSoft, colors.bad] } as const;
 
-/** AI review of an open answer: score, a verdict per criterion, one next step. */
-export function Review({ review, t }: { review: AiReviewView; t: T }) {
+/** AI review of an open answer or of a «почему?»: score, a verdict per criterion, one next step. */
+export function Review({ review, t, task }: { review: AiReviewView; t: T; task?: string }) {
+  const why = review.kind === 'explanation';
   return (
     <View>
-      <Txt v="kicker">{t('v2.review.title')}</Txt>
+      <Txt v="kicker">{t(why ? 'v2.why.reviewTitle' : 'v2.review.title')}</Txt>
+      {why && (
+        <Txt v="caption" style={{ marginTop: 2 }} numberOfLines={2}>
+          {task ? t('v2.why.reviewFor', { task }) : ''}
+          {task ? ' ' : ''}
+          {t('v2.why.yours', { text: review.answerPreview })}
+        </Txt>
+      )}
       <Gap size={space.sm} />
       <Panel style={{ paddingVertical: 4 }}>
         <View style={styles.row}>
