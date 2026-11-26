@@ -1,0 +1,132 @@
+{
+  "id": "math-kk",
+  "module": "math",
+  "lang": "kk",
+  "chapters": [
+    {
+      "id": "c1",
+      "title": "Пайыздар мен үлестер",
+      "steps": [
+        {
+          "id": "s1",
+          "title": "Санның пайызы",
+          "taskIds": [
+            "kk.math.pct.001",
+            "kk.math.pct.002",
+            "kk.math.pct.003"
+          ]
+        },
+        {
+          "id": "s2",
+          "title": "Жеңілдікке жеңілдік",
+          "taskIds": [
+            "kk.math.pct.004",
+            "kk.math.pct.005",
+            "kk.math.mfe.001"
+          ]
+        },
+        {
+          "id": "s3",
+          "title": "Салым және пайыздар",
+          "taskIds": [
+            "kk.math.pct.006",
+            "kk.math.pct.007"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "title": "Теңдеулер",
+      "steps": [
+        {
+          "id": "s4",
+          "title": "Сызықтық теңдеулер",
+          "taskIds": [
+            "kk.math.eq.001",
+            "kk.math.mfe.002",
+            "kk.math.eq.002"
+          ]
+        },
+        {
+          "id": "s5",
+          "title": "Қозғалысқа арналған есептер",
+          "taskIds": [
+            "kk.math.eq.003",
+            "kk.math.eq.004"
+          ]
+        },
+        {
+          "id": "s6",
+          "title": "Екі белгісіз",
+          "taskIds": [
+            "kk.math.eq.005",
+            "kk.math.eq.006",
+            "kk.math.riddle.001"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c3",
+      "title": "Функциялар мен графиктер",
+      "steps": [
+        {
+          "id": "s7",
+          "title": "Графикті оқу",
+          "taskIds": [
+            "kk.math.fn.001",
+            "kk.math.fn.002"
+          ]
+        },
+        {
+          "id": "s8",
+          "title": "Сызықтық функция",
+          "taskIds": [
+            "kk.math.fn.003",
+            "kk.math.fn.004"
+          ]
+        },
+        {
+          "id": "s9",
+          "title": "Парабола",
+          "taskIds": [
+            "kk.math.fn.005",
+            "kk.math.fn.006"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c4",
+      "title": "Деректер мен ықтималдық",
+      "steps": [
+        {
+          "id": "s10",
+          "title": "Орташа және медиана",
+          "taskIds": [
+            "kk.math.dat.001",
+            "kk.math.dat.002"
+          ]
+        },
+        {
+          "id": "s11",
+          "title": "Өтірік айтатын диаграммалар",
+          "taskIds": [
+            "kk.math.dat.003",
+            "kk.math.mfe.003"
+          ]
+        },
+        {
+          "id": "s12",
+          "title": "Оқиғаның ықтималдығы",
+          "taskIds": [
+            "kk.math.dat.004",
+            "kk.math.dat.005",
+            "kk.math.riddle.002"
+          ]
+        }
+      ]
+    }
+  ]
+}

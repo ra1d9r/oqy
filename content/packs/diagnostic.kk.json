@@ -9,6 +9,10 @@
     "kk.read.fe.001",
     "kk.read.loc.003",
     "kk.read.comp.003",
-    "kk.read.crit.003"
+    "kk.read.crit.003",
+    "kk.math.pct.008",
+    "kk.math.eq.007",
+    "kk.math.fn.007",
+    "kk.math.dat.006"
   ]
 }

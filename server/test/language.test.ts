@@ -40,6 +40,7 @@ function setup(ai?: SyncAiDeps) {
   };
   const answer = async (pack: Pack, task: Task) => {
     const now = new Date(T0.getTime() + ++minute * 60_000);
+    if (task.format === 'investigation') return answerOffline(device, pack, task.id, { type: 'verdict', suspectId: task.culprit, text: 'Жауап.' }, { now });
     if (!isClosedTask(task)) return answerOffline(device, pack, task.id, { type: 'free_text', text: 'Жауап.' }, { now });
     return answerOffline(device, pack, task.id, correctAnswerOf(task), { now });
   };
@@ -121,7 +122,8 @@ describe('packs in the language of the student', () => {
     const s = setup();
     await s.solveAll(await s.start('kk'));
     let pack = await s.sync('kk');
-    for (let i = 0; i < 12 && langs(pack).length === 1; i++) {
+    // Enough rounds to go through the whole Kazakh base, whatever its size.
+    for (let i = 0; i < Math.ceil(tasks.filter((t) => t.lang === 'kk').length / 3) + 10 && langs(pack).length === 1; i++) {
       await s.solveAll(pack);
       pack = await s.sync('kk');
     }
@@ -144,7 +146,7 @@ describe('packs in the language of the student', () => {
     const kkClosed = closedOf('kk');
     const all: Pack = { id: 'all-kk', studentId: STUDENT, createdAt: T0.toISOString(), profileVersion: 0, tasks: kkClosed };
     await s.start('kk');
-    // Every closed Kazakh task is solved; four zhumbaks are left.
+    // Every closed Kazakh task is solved; only open ones (zhumbaks, investigations) are left.
     const storage = new MemoryStorage();
     await storage.savePack(all);
     const app = createApp({ storage, pool: tasks, skills, fixedPacks, now: () => new Date('2026-11-26T14:00:00.000Z') });
@@ -157,7 +159,8 @@ describe('packs in the language of the student', () => {
       return parsed.pack;
     };
     const pack = await post();
-    expect(pack.tasks.filter((t) => t.lang === 'kk').map((t) => t.format)).toEqual(['zhumbak']);
+    // At most one open task in a pack, as always; the rest are repeats or Russian.
+    expect(pack.tasks.filter((t) => !isClosedTask(t)).length).toBeLessThanOrEqual(1);
     expect(pack.tasks).toHaveLength(5);
     expect((await post()).id).toBe(pack.id);
     expect((await post()).id).toBe(pack.id);
@@ -165,10 +168,13 @@ describe('packs in the language of the student', () => {
 
   it('the AI is offered only the own language and asked for a note in it', async () => {
     let prompt = '';
+    let picked = '';
     const client = new MockAiClient([
       (messages: readonly ChatMessage[]) => {
         prompt = messages.map((m) => m.content).join('\n');
-        return JSON.stringify({ taskIds: ['ru.read.loc.002', 'kk.read.loc.005'], rationale: 'Мәтіннен ақпарат табуды жаттығамыз.' });
+        // The model picks a Kazakh task it was offered, and tries to sneak in a Russian one.
+        picked = [...prompt.matchAll(/"id":"(kk\.[a-z.]+\d{3})"/g)].map((m) => m[1]!).at(-1)!;
+        return JSON.stringify({ taskIds: ['ru.read.loc.002', picked], rationale: 'Мәтіннен ақпарат табуды жаттығамыз.' });
       },
     ]);
     const s = setup({ client });
@@ -176,7 +182,8 @@ describe('packs in the language of the student', () => {
     const pack = await s.sync('kk');
     expect(prompt).toContain('казахском');
     expect(prompt).not.toMatch(/"id":"ru\.read/);
-    expect(pack.tasks.map((t) => t.id)).toContain('kk.read.loc.005');
+    expect(picked).toMatch(/^kk\./);
+    expect(pack.tasks.map((t) => t.id)).toContain(picked);
     expect(langs(pack)).toEqual(['kk']);
     expect(pack.rationale).toBe('Мәтіннен ақпарат табуды жаттығамыз.');
   });
