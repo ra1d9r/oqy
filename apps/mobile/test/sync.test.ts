@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SyncRequest } from '@orleu/core';
+import { SyncRequest, isClosedTask } from '@orleu/core';
 import { createApp } from '../../../server/src/app';
 import { loadContent } from '../../../server/src/content';
 import { MockAiClient } from '../../../server/src/ai/client';
@@ -10,6 +10,7 @@ import { SKILLS } from '../src/content/bundled';
 import { answerFor, registerStudent, remainingTasks, submitAnswer } from '../src/logic/session';
 import { AppStore } from '../src/storage/appStore';
 import { MemoryKeyValueStore } from '../src/storage/kv';
+import { anyAnswer } from './answers';
 
 const content = loadContent();
 const T0 = new Date('2026-11-25T08:00:00.000Z');
@@ -36,8 +37,7 @@ async function studentWithDiagnostic() {
   const user = await registerStudent(store, { name: 'Ерлан', grade: 7, lang: 'ru' }, SKILLS, T0);
   const pack = (await store.loadPack())!;
   for (const [i, task] of remainingTasks(pack, await store.readLog()).entries()) {
-    const id = 'options' in task ? task.options[0]!.id : '';
-    await submitAnswer(store, pack, task, answerFor(task, { kind: 'option', id })!, new Date(T0.getTime() + (i + 1) * 60_000));
+    await submitAnswer(store, pack, task, anyAnswer(task), new Date(T0.getTime() + (i + 1) * 60_000));
   }
   return { store, user, pack };
 }
@@ -68,14 +68,13 @@ describe('syncNow', () => {
     expect((await syncNow(store, { baseUrl: 'http://test', fetch: server.fetchFn })).status).toBe('ok');
     const lesson = (await store.loadPack())!;
     const [first, second] = remainingTasks(lesson, await store.readLog()).filter((t) => 'options' in t);
-    const optionOf = (t: typeof first) => (t && 'options' in t ? t.options[0]!.id : '');
-    await submitAnswer(store, lesson, first!, answerFor(first!, { kind: 'option', id: optionOf(first) })!, new Date(T0.getTime() + 20 * 60_000));
+    await submitAnswer(store, lesson, first!, anyAnswer(first!), new Date(T0.getTime() + 20 * 60_000));
 
     // The request leaves with one answer; the student answers the second task before the reply arrives.
     let lateProfile = null as Awaited<ReturnType<typeof store.loadProfile>>;
     const slowFetch = (async (url: string | URL | Request, init?: RequestInit) => {
       const res = await server.fetchFn(url, init);
-      await submitAnswer(store, lesson, second!, answerFor(second!, { kind: 'option', id: optionOf(second) })!, new Date(T0.getTime() + 21 * 60_000));
+      await submitAnswer(store, lesson, second!, anyAnswer(second!), new Date(T0.getTime() + 21 * 60_000));
       lateProfile = await store.loadProfile();
       return res;
     }) as typeof fetch;
@@ -191,9 +190,8 @@ describe('syncNow sends only what is needed', () => {
 
   async function answerNext(store: AppStore, minutes: number) {
     const pack = (await store.loadPack())!;
-    const task = remainingTasks(pack, await store.readLog(), await store.loadSyncedIds()).find((t) => 'options' in t)!;
-    const id = 'options' in task ? task.options[0]!.id : '';
-    return submitAnswer(store, pack, task, answerFor(task, { kind: 'option', id })!, new Date(T0.getTime() + minutes * 60_000));
+    const task = remainingTasks(pack, await store.readLog(), await store.loadSyncedIds()).find(isClosedTask)!;
+    return submitAnswer(store, pack, task, anyAnswer(task), new Date(T0.getTime() + minutes * 60_000));
   }
 
   it('sends each answer once; the profile on the device equals the one on the server every time', async () => {
@@ -206,7 +204,7 @@ describe('syncNow sends only what is needed', () => {
       // Earlier answers must not be applied on top of the server profile again.
       expect(await store.loadProfile()).toEqual(await server.stored(user.studentId));
     }
-    expect(server.requests.map((r) => r.log.length)).toEqual([8, 1, 1, 1, 1]);
+    expect(server.requests.map((r) => r.log.length)).toEqual([12, 1, 1, 1, 1]);
   });
 
   it('a lost reply loses nothing: the answers are sent again and counted once', async () => {
@@ -253,7 +251,7 @@ describe('syncNow sends only what is needed', () => {
     await answerNext(store, 30);
     const out = await syncNow(store, server.opts);
     expect(out.status).toBe('ok');
-    expect(server.requests.slice(before).map((r) => r.log.length)).toEqual([1, 10]);
+    expect(server.requests.slice(before).map((r) => r.log.length)).toEqual([1, 14]);
     // Issued packs are gone with the server; the diagnostic is known to it, so its answers count.
     expect((await server.stored(user.studentId))!.skills.every((s) => s.uncertainty < 1)).toBe(true);
     // Not again on the next sync.
@@ -277,10 +275,10 @@ describe('syncNow sends only what is needed', () => {
     expect(await store.loadProfile()).not.toBeNull();
     server.ctl.failFrom = Infinity;
     const out = await syncNow(store, server.opts);
-    expect(out.status === 'ok' && out.sent).toBe(1_108 - firstPart);
-    expect((await store.loadSyncedIds()).size).toBe(1_108);
+    expect(out.status === 'ok' && out.sent).toBe(1_112 - firstPart);
+    expect((await store.loadSyncedIds()).size).toBe(1_112);
     expect(await store.loadProfile()).toEqual(await server.stored(user.studentId));
-  });
+  }, 20_000); // 1 112 log entries are appended one by one and synced in two parts; the default 5 s is too tight
 
   it('a reply that stalls after its headers is a timeout, not a hang', async () => {
     const { store } = await studentWithDiagnostic();

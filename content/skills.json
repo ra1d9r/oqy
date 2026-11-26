@@ -1,5 +1,44 @@
 [
-  { "id": "read.comprehension", "module": "reading", "title": "Понимание текста", "topic": "Чтение" },
-  { "id": "read.locate", "module": "reading", "title": "Поиск информации", "topic": "Чтение" },
-  { "id": "read.critical", "module": "reading", "title": "Критическое чтение", "topic": "Чтение" }
+  {
+    "id": "read.comprehension",
+    "module": "reading",
+    "title": "Понимание текста",
+    "topic": "Чтение"
+  },
+  {
+    "id": "read.locate",
+    "module": "reading",
+    "title": "Поиск информации",
+    "topic": "Чтение"
+  },
+  {
+    "id": "read.critical",
+    "module": "reading",
+    "title": "Критическое чтение",
+    "topic": "Чтение"
+  },
+  {
+    "id": "math.percent",
+    "module": "math",
+    "title": "Проценты и доли",
+    "topic": "Математика"
+  },
+  {
+    "id": "math.equations",
+    "module": "math",
+    "title": "Уравнения",
+    "topic": "Математика"
+  },
+  {
+    "id": "math.functions",
+    "module": "math",
+    "title": "Функции и графики",
+    "topic": "Математика"
+  },
+  {
+    "id": "math.data",
+    "module": "math",
+    "title": "Данные и вероятность",
+    "topic": "Математика"
+  }
 ]

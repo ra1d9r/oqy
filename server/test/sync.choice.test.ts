@@ -6,6 +6,7 @@ import {
   buildPack,
   buildSyncRequest,
   createProfile,
+  correctAnswerOf,
   isClosedTask,
   type Answer,
   type Pack,
@@ -38,9 +39,9 @@ const isChoice = (messages: readonly ChatMessage[]) => messages[0]!.content.incl
 const grade = replyWithScore;
 
 function correct(task: Task): Answer {
-  if (task.format === 'mcq_text' || task.format === 'who_said_what') return { type: 'choice', optionId: task.answerKey };
-  if (task.format === 'find_error' || task.format === 'math_find_error') return { type: 'error_ref', location: task.errorLocation };
-  return { type: 'free_text', text: 'Слова Армана расходятся с фактами: в среду физкультуры не было.' };
+  if (isClosedTask(task)) return correctAnswerOf(task);
+  const text = 'Слова Армана расходятся с фактами: в среду физкультуры не было.';
+  return task.format === 'investigation' ? { type: 'verdict', suspectId: task.culprit, text } : { type: 'free_text', text };
 }
 
 async function setup(ai: Omit<SyncAiDeps, 'onChoiceFailed'>) {
@@ -135,7 +136,7 @@ describe('/sync: the AI chooses the next tasks from the base', () => {
   it('uses the code pack when the AI reply is not JSON, has foreign ids, or times out', async () => {
     for (const [pick, reason, extra] of [
       [() => 'не json', 'invalid_json', {}],
-      [() => ({ taskIds: ['ru.read.nope', 'ru.read.comp.002'], rationale: 'Ок.' }), 'no valid ids', {}],
+      [() => ({ taskIds: ['ru.read.nope', 'ru.math.nope'], rationale: 'Ок.' }), 'no valid ids', {}],
       [() => '{"taskIds": "a"}', 'invalid_schema', {}],
     ] as const) {
       const ai = scriptedAi(pick as never);

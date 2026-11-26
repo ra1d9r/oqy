@@ -9,7 +9,9 @@ import {
   answerOffline,
   buildPack,
   buildSyncRequest,
+  correctAnswerOf,
   createProfile,
+  isClosedTask,
   type Answer,
   type Profile,
   type Task,
@@ -45,13 +47,29 @@ function printPack(tasksInPack: readonly Task[]) {
   }
 }
 
+/** A right or a wrong answer for any format; open answers wait for the AI. */
 function demoAnswer(task: Task, correct: boolean): Answer {
-  if (task.format === 'mcq_text' || task.format === 'who_said_what') {
-    const id = correct ? task.answerKey : task.options.find((o) => o.id !== task.answerKey)!.id;
-    return { type: 'choice', optionId: id };
+  if (isClosedTask(task)) {
+    if (correct) return correctAnswerOf(task);
+    switch (task.format) {
+      case 'mcq_text':
+      case 'who_said_what':
+      case 'riddle':
+        return { type: 'choice', optionId: task.options.find((o) => o.id !== task.answerKey)!.id };
+      case 'find_error':
+      case 'math_find_error':
+        return { type: 'error_ref', location: task.options.find((o) => o.id !== task.errorLocation)!.id };
+      case 'numeric':
+        return { type: 'number', value: task.answer + 1 };
+      case 'error_hunt': {
+        const errors = new Set(task.errors.map((e) => e.id));
+        return { type: 'error_set', locations: [task.options.find((o) => !errors.has(o.id))?.id ?? task.options[0]!.id] };
+      }
+    }
   }
-  if (task.format === 'find_error' || task.format === 'math_find_error') {
-    return { type: 'error_ref', location: task.errorLocation };
+  if (task.format === 'investigation') {
+    const suspect = correct ? task.culprit : task.suspects.find((s) => s.id !== task.culprit)!.id;
+    return { type: 'verdict', suspectId: suspect, text: 'Его показание расходится со временем, указанным в других показаниях.' };
   }
   return { type: 'free_text', text: 'Сомнение вызывают слова Армана: в среду физкультуры не было.' };
 }
@@ -72,7 +90,7 @@ async function main() {
     skills.map((s) => s.id),
     now,
   );
-  const pack = buildPack(profile, tasks, 5, { now });
+  const pack = buildPack(profile, tasks.filter((t) => t.lang === 'ru'), 5, { now });
   await storage.saveProfile(profile);
   await storage.savePack(pack);
 

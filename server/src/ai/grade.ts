@@ -30,7 +30,7 @@ export function buildGradePrompt(task: OpenTask, answerText: string): ChatMessag
   const n = task.rubric.criteria.length;
   const taskData = {
     format: task.format,
-    text: task.body,
+    text: caseText(task),
     question: task.question,
     rubric: task.rubric.criteria.map((criterion, i) => ({ index: i + 1, criterion })),
     reference: task.explanation,
@@ -101,6 +101,39 @@ export async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => P
   }
 }
 
+/** The text the AI reads: for an investigation, the case and every testimony. */
+export function caseText(task: OpenTask): string {
+  if (task.format !== 'investigation') return task.body;
+  const testimonies = task.suspects.map((s) => `${s.name} (${s.role}): ${s.testimony.join(' ')}`);
+  return [task.body, ...testimonies].join('\n\n');
+}
+
+/** The answer text the AI reads. An investigation names the suspect first. */
+export function answerTextOf(task: OpenTask, answer: AnswerLogEntry['answer']): string | null {
+  if (task.format === 'investigation') {
+    if (answer.type !== 'verdict') return null;
+    const suspect = task.suspects.find((s) => s.id === answer.suspectId);
+    return suspect ? `${task.lang === 'kk' ? 'Кінәлі' : 'Виновный'}: ${suspect.name}. ${answer.text}` : null;
+  }
+  return answer.type === 'free_text' ? answer.text : null;
+}
+
+/**
+ * A wrong suspect is decided by code, without the AI: the proof of a wrong
+ * version cannot earn points, and the model is not asked to judge it.
+ */
+export function wrongSuspectGrade(task: OpenTask, answer: AnswerLogEntry['answer']): AiGrade | null {
+  if (task.format !== 'investigation' || answer.type !== 'verdict' || answer.suspectId === task.culprit) return null;
+  return {
+    score: 0,
+    errorType: 'wrong_suspect',
+    feedback:
+      task.lang === 'kk'
+        ? 'Кінәлі басқа адам. Айғақтарды қайта оқып, уақыт пен орынды салыстыр.'
+        : 'Виновен другой человек. Перечитай показания и сравни, кто где был и когда.',
+  };
+}
+
 /**
  * Asks the AI for verdicts on one open answer. Returns a validated AiGrade or a
  * failure reason; it never writes anywhere. The caller (code) decides what
@@ -113,10 +146,12 @@ export async function gradeOpenAnswer(
   client: AiClient,
   opts: { timeoutMs?: number; retries?: number; budgetMs?: number } = {},
 ): Promise<GradeOutcome> {
-  if (isClosedTask(task) || entry.taskId !== task.id || entry.answer.type !== 'free_text') {
-    return { ok: false, reason: 'invalid_input', attempts: 0 };
-  }
-  const messages = buildGradePrompt(task, entry.answer.text);
+  if (isClosedTask(task) || entry.taskId !== task.id) return { ok: false, reason: 'invalid_input', attempts: 0 };
+  const text = answerTextOf(task, entry.answer);
+  if (text === null) return { ok: false, reason: 'invalid_input', attempts: 0 };
+  const decided = wrongSuspectGrade(task, entry.answer);
+  if (decided) return { ok: true, grade: decided, attempts: 0 };
+  const messages = buildGradePrompt(task, text);
   const maxAttempts = 1 + (opts.retries ?? AI_RETRIES);
   const startedAt = Date.now();
   const timeLeft = () => (opts.budgetMs === undefined ? Infinity : opts.budgetMs - (Date.now() - startedAt));

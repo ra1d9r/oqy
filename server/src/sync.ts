@@ -10,7 +10,7 @@ import {
   withTranslations,
   createProfile,
   isClosedTask,
-  isLibrary,
+  isSideline,
   newId as defaultNewId,
   resolveFixedPack,
   type FixedPackDefinition,
@@ -243,7 +243,7 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
   // the device (as the client reports it, else the latest issued one) go first
   // into any new pack. A pack id of another student is ignored, and so is a
   // library: it is not work in progress.
-  const library = deps.fixedPacks?.some((d) => d.id === request.currentPackId && isLibrary(d)) ?? false;
+  const library = deps.fixedPacks?.some((d) => d.id === request.currentPackId && isSideline(d)) ?? false;
   const reported = request.currentPackId && !library ? await getPack(request.currentPackId) : null;
   const current = reported?.studentId === studentId ? reported : await storage.getLatestPack(studentId);
   // Tasks in the other language give way after the student has switched, as long as there is something new in the chosen one.

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { applyAnswerToProfile, createProfile, isClosedTask, type Pack, type Task } from '@orleu/core';
+import { applyAnswerToProfile, correctAnswerOf, createProfile, isClosedTask, type Answer, type Pack, type Task } from '@orleu/core';
 import { loadContent } from '../../../server/src/content';
 import { SKILLS, diagnosticPack } from '../src/content/bundled';
 import {
+  diagnosticScore,
   ANSWER_PREVIEW_CHARS,
   TITLE_CHARS,
   aiReviews,
@@ -66,7 +67,7 @@ describe('solving a pack offline', () => {
     expect(user.studentId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(pack.id).toBe('diagnostic-ru-v1');
     expect(pack.tasks.length).toBeGreaterThanOrEqual(6);
-    expect(pack.tasks.length).toBeLessThanOrEqual(8);
+    expect(pack.tasks.length).toBeLessThanOrEqual(12);
     const again = await registerStudent(store, { name: 'Другое', grade: 7, lang: 'kk' }, SKILLS, T0);
     expect(again.studentId).toBe(user.studentId);
   });
@@ -75,13 +76,15 @@ describe('solving a pack offline', () => {
     const { store, pack } = await fresh();
     const [first, second] = pack.tasks;
     if (!first || !second || !isClosedTask(first) || !isClosedTask(second)) throw new Error('fixture');
-    const right = answerFor(first, { kind: 'option', id: 'answerKey' in first ? first.answerKey : first.errorLocation })!;
+    const right = correctAnswerOf(first);
     const r1 = await submitAnswer(store, pack, first, right, T0);
     expect(r1.outcome.result?.correct).toBe(true);
     expect(r1.outcome.packScore).toEqual({ score: 1, maxScore: 1 });
     expect(r1.profile!.skills.find((s) => s.skillId === first.skillIds[0])!.mastery).toBeGreaterThan(0.5);
 
-    const wrongId = second.options.find((o) => o.id !== ('answerKey' in second ? second.answerKey : second.errorLocation))!.id;
+    if (second.format !== 'mcq_text' && second.format !== 'who_said_what' && second.format !== 'find_error') throw new Error('fixture');
+    const key = 'answerKey' in second ? second.answerKey : second.errorLocation;
+    const wrongId = second.options.find((o) => o.id !== key)!.id;
     const r2 = await submitAnswer(store, pack, second, answerFor(second, { kind: 'option', id: wrongId })!, T0);
     expect(r2.outcome.packScore).toEqual({ score: 1, maxScore: 2 });
 
@@ -243,5 +246,37 @@ describe('reading list and titles', () => {
     expect(flags[0]).toBe('none');
     expect(flags.slice(1, 4)).toEqual(['little', 'little', 'little']);
     expect(flags[4]).toBe('ok');
+  });
+});
+
+describe('diagnosticScore', () => {
+  it('keeps the level-check score when a sync has already replaced the pack', async () => {
+    const store = new AppStore(new MemoryKeyValueStore());
+    const t0 = new Date('2026-11-25T08:00:00.000Z');
+    const user = await registerStudent(store, { name: 'Аян', grade: 8, lang: 'ru' }, SKILLS, t0);
+    const diag = (await store.loadPack())!;
+    // Right answers to reading, a wrong one to the first math task.
+    let mathWrong = false;
+    for (const [i, task] of diag.tasks.entries()) {
+      if (!isClosedTask(task)) continue;
+      const wrong = task.module === 'math' && !mathWrong;
+      if (wrong) mathWrong = true;
+      const right = correctAnswerOf(task);
+      let answer: Answer = right;
+      if (wrong && right.type === 'number') answer = { type: 'number', value: right.value + 1 };
+      if (wrong && right.type === 'choice' && 'options' in task) answer = { type: 'choice', optionId: task.options.find((o) => o.id !== right.optionId)!.id };
+      await submitAnswer(store, diag, task, answer, new Date(t0.getTime() + (i + 1) * 60_000));
+    }
+    const reading = diag.tasks.filter((t) => t.module === 'reading' && isClosedTask(t)).length;
+    const math = diag.tasks.filter((t) => t.module === 'math' && isClosedTask(t)).length;
+    const log = await store.readLog();
+    expect(diagnosticScore(log, 'reading')).toEqual({ score: reading, max: reading });
+    expect(diagnosticScore(log, 'math')).toEqual({ score: math - 1, max: math });
+
+    // A sync brings a new pack: the score of the check must stay.
+    const fromServer: Pack = { ...diag, id: 'pack-from-server', tasks: diag.tasks.slice(0, 2) };
+    await store.savePack(fromServer);
+    expect(diagnosticScore(await store.readLog(), 'reading')).toEqual({ score: reading, max: reading });
+    expect(user.studentId).toBeTruthy();
   });
 });

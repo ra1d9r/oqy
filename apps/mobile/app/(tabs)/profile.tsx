@@ -87,29 +87,35 @@ export default function Profile() {
         {t('v2.profile.skills')}
       </Txt>
       <Gap size={space.md} />
-      <Panel style={{ paddingVertical: 14 }}>
-        <Row gap={6}>
-          <Icon name="book" size={18} color={colors.sunInk} />
-          <Txt v="label">{t('v2.subject.read')}</Txt>
-        </Row>
-        {(profile?.skills ?? []).map((s) => {
-          const little = hasLittleData(s);
-          const pct = masteryPercent(s.mastery);
-          return (
-            <View key={s.skillId} style={{ marginTop: space.md }}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <Txt v="small" color={colors.ink} style={{ fontFamily: 'Nunito_700Bold' }}>
-                  {skillTitle(lang, s.skillId, SKILLS.find((k) => k.id === s.skillId)?.title ?? s.skillId)}
-                </Txt>
-                <Txt v="caption">{little ? t('v2.profile.littleData') : `${pct}%`}</Txt>
-              </Row>
-              <View style={{ marginTop: 6 }}>
-                <ProgressBar value={little ? 0 : pct} color={colors.sunInk} />
-              </View>
-            </View>
-          );
-        })}
-      </Panel>
+      {(['reading', 'math'] as const).map((module) => {
+        const math = module === 'math';
+        return (
+          <Panel key={module} style={{ paddingVertical: 14, marginBottom: space.md }}>
+            <Row gap={6}>
+              <Icon name={math ? 'sigma' : 'book'} size={18} color={math ? colors.blue : colors.sunInk} />
+              <Txt v="label">{t(math ? 'v2.subject.math' : 'v2.subject.read')}</Txt>
+            </Row>
+            {SKILLS.filter((k) => k.module === module).map((k) => {
+              const s = profile?.skills.find((x) => x.skillId === k.id);
+              const little = !s || hasLittleData(s);
+              const pct = s ? masteryPercent(s.mastery) : 0;
+              return (
+                <View key={k.id} style={{ marginTop: space.md }}>
+                  <Row style={{ justifyContent: 'space-between' }}>
+                    <Txt v="small" color={colors.ink} style={{ fontFamily: 'Nunito_700Bold' }}>
+                      {skillTitle(lang, k.id, k.title)}
+                    </Txt>
+                    <Txt v="caption">{little ? t('v2.profile.littleData') : `${pct}%`}</Txt>
+                  </Row>
+                  <View style={{ marginTop: 6 }}>
+                    <ProgressBar value={little ? 0 : pct} color={math ? colors.blue : colors.sunInk} />
+                  </View>
+                </View>
+              );
+            })}
+          </Panel>
+        );
+      })}
 
       <Gap size={space.xxl} />
       <Txt v="d3" header>

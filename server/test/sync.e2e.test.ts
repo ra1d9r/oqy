@@ -6,6 +6,7 @@ import {
   buildPack,
   buildSyncRequest,
   createProfile,
+  correctAnswerOf,
   isClosedTask,
   applyAnswerToProfile,
   checkClosedAnswer,
@@ -26,23 +27,28 @@ const SYNC_AT = new Date('2026-11-25T14:00:00.000Z');
 const STUDENT = 'stu-e2e';
 
 function correctAnswer(task: Task): Answer {
+  if (isClosedTask(task)) return correctAnswerOf(task);
+  const text = 'Слова Армана: в среду физкультуры не было.';
+  return task.format === 'investigation' ? { type: 'verdict', suspectId: task.culprit, text } : { type: 'free_text', text };
+}
+
+/** A wrong answer of the right type, for every closed format. */
+function wrongAnswer(task: Task): Answer {
   switch (task.format) {
     case 'mcq_text':
     case 'who_said_what':
-      return { type: 'choice', optionId: task.answerKey };
+    case 'riddle':
+      return { type: 'choice', optionId: task.options.find((o) => o.id !== task.answerKey)!.id };
     case 'find_error':
     case 'math_find_error':
-      return { type: 'error_ref', location: task.errorLocation };
+      return { type: 'error_ref', location: task.options.find((o) => o.id !== task.errorLocation)!.id };
+    case 'numeric':
+      return { type: 'number', value: task.answer + 1 + task.tolerance * 2 };
+    case 'error_hunt':
+      return { type: 'error_set', locations: [] };
     default:
-      return { type: 'free_text', text: 'Слова Армана: в среду физкультуры не было.' };
+      return correctAnswer(task);
   }
-}
-
-function wrongAnswer(task: Task): Answer {
-  if (task.format === 'mcq_text' || task.format === 'who_said_what') {
-    return { type: 'choice', optionId: task.options.find((o) => o.id !== task.answerKey)!.id };
-  }
-  return correctAnswer(task);
 }
 
 async function setup() {

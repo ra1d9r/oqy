@@ -2,15 +2,16 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { FixedPackDefinition, Skill, Task, resolveFixedPack } from '@orleu/core';
+import { FixedPackDefinition, Route, Skill, Task, resolveFixedPack, routeStepPacks } from '@orleu/core';
 
 export const DEFAULT_CONTENT_DIR = fileURLToPath(new URL('../../content', import.meta.url));
 
 export interface Content {
   skills: Skill[];
   tasks: Task[];
-  /** Packs defined in content/packs/*.json (e.g. the diagnostic). */
+  /** Packs defined in content/packs/*.json (e.g. the diagnostic) and one per route step. */
   fixedPacks: FixedPackDefinition[];
+  routes: Route[];
 }
 
 /**
@@ -49,7 +50,20 @@ export function loadContent(dir: string = DEFAULT_CONTENT_DIR): Content {
         .sort()
         .map((file) => FixedPackDefinition.parse(readJson(join(packsDir, file))))
     : [];
-  for (const def of fixedPacks) resolveFixedPack(def, tasks, 'validation');
+  const routesDir = join(dir, 'routes');
+  const routes = existsSync(routesDir)
+    ? readdirSync(routesDir)
+        .filter((f) => f.endsWith('.json'))
+        .sort()
+        .map((file) => Route.parse(readJson(join(routesDir, file))))
+    : [];
+  fixedPacks.push(...routes.flatMap(routeStepPacks));
+  const packIds = new Set<string>();
+  for (const def of fixedPacks) {
+    if (packIds.has(def.id)) throw new Error(`Duplicate fixed pack id ${def.id}`);
+    packIds.add(def.id);
+    resolveFixedPack(def, tasks, 'validation');
+  }
 
-  return { skills, tasks, fixedPacks };
+  return { skills, tasks, fixedPacks, routes };
 }
