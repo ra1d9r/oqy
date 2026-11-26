@@ -1,5 +1,6 @@
 import {
   achievementsOf,
+  dayStats,
   answersByDay,
   knowledgeOf,
   spacedReviewOf,
@@ -62,3 +63,21 @@ export function studentReview(log: readonly AnswerLogEntry[], reviews: readonly 
   const tasks = new Map([...BUNDLED_TASKS, ...(pack?.tasks ?? [])].map((t) => [t.id, t]));
   return spacedReviewOf({ log, reviews, skills: SKILLS, taskOf: (id) => tasks.get(id), today: localDay(now) });
 }
+
+/**
+ * One calendar day (stage 7): its answers and hours, and the rates and
+ * understanding at the end of that day and of the day before, replayed from
+ * the log. Needs no network.
+ */
+export function studentDay(log: readonly AnswerLogEntry[], reviews: readonly Review[], pack: Pack | null, day: number) {
+  const tasks = new Map([...BUNDLED_TASKS, ...(pack?.tasks ?? [])].map((t) => [t.id, t]));
+  const at = (today: number) =>
+    knowledgeOf({ log, reviews, skills: SKILLS, taskOf: (id) => tasks.get(id), isDiagnostic: (id) => DIAGNOSTIC_PACK_IDS.has(id), today });
+  return { stats: dayStats(log, reviews, day), knowledge: at(day), before: at(day - 1), taskOf: (id: string) => tasks.get(id) };
+}
+
+/** A day number as a Date at local midnight, for formatting. */
+export const dateOfDay = (day: number) => {
+  const utc = new Date(day * 86_400_000);
+  return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate());
+};

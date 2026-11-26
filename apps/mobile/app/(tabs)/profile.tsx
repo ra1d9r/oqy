@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { answersByDay, localDay } from '@orleu/core';
@@ -26,8 +27,12 @@ export default function Profile() {
     { key: 'math', label: t('v2.subject.math'), tint: 'sky' as const, k: knowledge.subjects.math },
   ];
   const byDay = answersByDay(log, today);
-  const first = new Date(now.getFullYear(), now.getMonth(), 1);
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  // The calendar goes back to the month the student started in, and not past this one.
+  const [shift, setShift] = useState(0);
+  const started = new Date(Math.min(Date.parse(user?.createdAt ?? now.toISOString()), ...log.map((e) => Date.parse(e.answeredAt))));
+  const oldest = (started.getFullYear() - now.getFullYear()) * 12 + started.getMonth() - now.getMonth();
+  const first = new Date(now.getFullYear(), now.getMonth() + shift, 1);
+  const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const lead = (first.getDay() + 6) % 7;
   const monthStart = localDay(first);
 
@@ -155,9 +160,17 @@ export default function Profile() {
       })}
 
       <Gap size={space.xxl} />
-      <Txt v="d3" header>
-        {now.toLocaleDateString(lang === 'kk' ? 'kk-KZ' : 'ru-RU', { month: 'long' })}
-      </Txt>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Txt v="d3" header>
+          {first.toLocaleDateString(lang === 'kk' ? 'kk-KZ' : 'ru-RU', shift === 0 ? { month: 'long' } : { month: 'long', year: 'numeric' })}
+        </Txt>
+        <Row gap={space.sm}>
+          <IconButton icon="back" label={t('v2.day.prevMonth')} framed onPress={shift > oldest ? () => setShift(shift - 1) : undefined} />
+          <View style={{ transform: [{ scaleX: -1 }] }}>
+            <IconButton icon="back" label={t('v2.day.nextMonth')} framed onPress={shift < 0 ? () => setShift(shift + 1) : undefined} />
+          </View>
+        </Row>
+      </Row>
       <Gap size={space.md} />
       <Panel style={{ paddingVertical: 14 }}>
         <View style={styles.month}>
@@ -168,13 +181,20 @@ export default function Profile() {
             const day = monthStart + i;
             const n = byDay.get(day) ?? 0;
             const bg = n === 0 ? colors.line : n < 3 ? '#ffe7a6' : n < 6 ? colors.sun : '#e0a300';
+            const future = day > today;
             return (
               <View key={day} style={styles.dayCell}>
-                <View style={[styles.day, { backgroundColor: day > today ? 'transparent' : bg }, day === today && styles.today]}>
-                  <Txt v="caption" color={n >= 6 ? colors.surface : colors.ink2} style={{ fontSize: 11 }}>
+                <Pressable
+                  disabled={future}
+                  onPress={() => router.push({ pathname: '/day', params: { d: String(day) } })}
+                  accessibilityRole={future ? undefined : 'button'}
+                  accessibilityLabel={t('v2.day.open', { n: i + 1 })}
+                  style={({ pressed }) => [styles.day, { backgroundColor: future ? 'transparent' : bg }, day === today && styles.today, pressed && { opacity: 0.6 }]}
+                >
+                  <Txt v="caption" color={n >= 6 ? colors.surface : future ? colors.ink3 : colors.ink2} style={{ fontSize: 11 }}>
                     {i + 1}
                   </Txt>
-                </View>
+                </Pressable>
               </View>
             );
           })}

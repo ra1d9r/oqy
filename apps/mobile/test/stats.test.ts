@@ -4,7 +4,7 @@ import ru from '../i18n/ru.json';
 import kk from '../i18n/kk.json';
 import { SKILLS, zhumbakPack } from '../src/content/bundled';
 import { answerFor, registerStudent, submitAnswer } from '../src/logic/session';
-import { hasLittleEvidence, studentKnowledge, studentReview, studentStats } from '../src/logic/stats';
+import { dateOfDay, hasLittleEvidence, studentDay, studentKnowledge, studentReview, studentStats } from '../src/logic/stats';
 import { reviewSource } from '../src/logic/routes';
 import { AppStore } from '../src/storage/appStore';
 import { MemoryKeyValueStore } from '../src/storage/kv';
@@ -111,5 +111,38 @@ describe('spaced review on the device', () => {
     expect(after.due).toEqual([]);
     expect(after.topics.find((t) => t.skillId === 'read.locate')!.dueDay).toBeGreaterThan(localDay(day2));
     expect(reviewSource(user.studentId, 'ru', 'read.locate', await store.readLog(), localDay(day2))).toBeNull();
+  });
+});
+
+describe('studentDay', () => {
+  it('shows a day with its tasks and hours, and the rate at its end against the day before', async () => {
+    const store = new AppStore(new MemoryKeyValueStore());
+    const d1 = new Date(2026, 10, 24, 10);
+    const d2 = new Date(2026, 10, 25, 17);
+    await registerStudent(store, { name: 'Аян', grade: 8, lang: 'ru' }, SKILLS, d1);
+    const pack = (await store.loadPack())!;
+    const closed = pack.tasks.filter(isClosedTask);
+    for (const [i, task] of closed.entries()) await submitAnswer(store, pack, task, i < 4 ? correctAnswerOf(task) : anyAnswer(task), i < 4 ? d1 : d2);
+    const log = await store.readLog();
+
+    const first = studentDay(log, [], pack, localDay(d1));
+    expect(first.stats.answers).toHaveLength(4);
+    expect(first.stats.answers.every((a) => a.result === 'right')).toBe(true);
+    expect(first.stats.hours[10]).toBe(4);
+    expect(first.before.overall.rate).toBeNull();
+    expect(first.knowledge.overall.rate).not.toBeNull();
+    expect(first.taskOf(first.stats.answers[0]!.entry.taskId)).toBeDefined();
+
+    const second = studentDay(log, [], pack, localDay(d2));
+    expect(second.stats.answers).toHaveLength(closed.length - 4);
+    expect(second.before.overall.rate).toBe(first.knowledge.overall.rate);
+
+    const empty = studentDay(log, [], pack, localDay(d1) - 3);
+    expect(empty.stats.answers).toEqual([]);
+    expect(empty.knowledge.overall.rate).toBeNull();
+  });
+
+  it('turns a day number back into its local date', () => {
+    expect(dateOfDay(localDay(new Date(2026, 10, 25, 23, 30))).getDate()).toBe(25);
   });
 });
