@@ -13,15 +13,26 @@ import { libraryPackId, processSync, studentPlanInput, type SyncDeps } from './s
 /**
  * The offline course of the day (stage 5). Built from the student's stored
  * answers by the plan's candidate rules; one open course per student, day and
- * language, so downloading twice gives the same course.
+ * language, so downloading twice gives the same course. With `ahead` it is a
+ * later day's course, downloaded while there is network (scenario 23).
  */
 export async function issueCourse(request: CourseRequest, deps: SyncDeps): Promise<Course | null> {
   const now = (deps.now ?? (() => new Date()))();
   const lang = request.lang ?? 'ru';
-  const { input, today } = await studentPlanInput(deps, request.studentId, lang, now, request.tzOffsetMinutes ?? DEFAULT_TZ_OFFSET_MINUTES);
-  const open = await deps.storage.findOpenCourse(request.studentId, today, lang);
+  const planned = await studentPlanInput(deps, request.studentId, lang, now, request.tzOffsetMinutes ?? DEFAULT_TZ_OFFSET_MINUTES);
+  // A later day's course (scenario 23) is planned as of that day: its reviews come due by then.
+  const day = planned.today + (request.ahead ?? 0);
+  const input = { ...planned.input, today: day };
+  const open = await deps.storage.findOpenCourse(request.studentId, day, lang);
   if (open) return open.course;
-  const course = buildCourse(input, { id: (deps.newId ?? defaultNewId)(), studentId: request.studentId, createdAt: now, libraryPackId: libraryPackId(deps, lang), ...(request.blocks ? { blocks: request.blocks } : {}) });
+  const course = buildCourse(input, {
+    id: (deps.newId ?? defaultNewId)(),
+    studentId: request.studentId,
+    createdAt: now,
+    libraryPackId: libraryPackId(deps, lang),
+    ...(request.blocks ? { blocks: request.blocks } : {}),
+    ...(request.exclude?.length ? { exclude: new Set(request.exclude) } : {}),
+  });
   if (course) await deps.storage.saveCourse({ course });
   return course;
 }

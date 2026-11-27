@@ -126,6 +126,43 @@ describe('the offline course of the day', () => {
     expect(short.blocks.length).toBeGreaterThan(0);
   });
 
+  it('gives a later day course with other tasks; both are handed in, in order, once each (scenario 23)', async () => {
+    const { storage, post, download } = await setup();
+    const first = Course.parse((await download()).json);
+    const firstIds = first.blocks.flatMap((b) => b.tasks.map((t) => t.id));
+    const ask = { studentId: STUDENT, lang: 'ru', tzOffsetMinutes: 300, ahead: 1, exclude: firstIds };
+    const second = Course.parse((await post('/course', ask)).json);
+    expect(second.id).not.toBe(first.id);
+    expect(second.day).toBe(first.day + 1);
+    expect(second.blocks.flatMap((b) => b.tasks.map((t) => t.id)).filter((id) => firstIds.includes(id))).toEqual([]);
+    // Downloading it again (a lost reply) gives the same course.
+    expect(Course.parse((await post('/course', ask)).json).id).toBe(second.id);
+
+    // Both solved without network, handed in later, in order.
+    let minute = 0;
+    const solve = async (course: Course) => {
+      const file = new MemoryLocalStore();
+      for (const block of course.blocks) {
+        const pack = blockPack(course, block);
+        for (const task of block.tasks) await answerOffline(file, pack, task.id, answerOf(task), { now: new Date(NOW.getTime() + ++minute * 60_000) });
+      }
+      return file.readLog();
+    };
+    const a = await solve(first);
+    const b = await solve(second);
+    const hand = (course: Course, entries: unknown[], profileVersion: number) =>
+      post('/course/submit', { courseId: course.id, studentId: STUDENT, profileVersion, submittedAt: NOW.toISOString(), entries, lang: 'ru', tzOffsetMinutes: 300 });
+    const r1 = CourseSubmitResponse.parse((await hand(first, a, 1)).json);
+    expect(r1).toMatchObject({ status: 'accepted', rejected: 0 });
+    const r2 = CourseSubmitResponse.parse((await hand(second, b, r1.sync.profile.version)).json);
+    expect(r2).toMatchObject({ status: 'accepted', rejected: 0 });
+    const stored = await storage.getLog(STUDENT);
+    for (const e of [...a, ...b]) expect(stored.some((p) => p.entry.id === e.id)).toBe(true);
+    // A resend of the first after the second changes nothing.
+    expect(CourseSubmitResponse.parse((await hand(first, a, r2.sync.profile.version)).json).status).toBe('already');
+    expect((await storage.getLog(STUDENT)).length).toBe(stored.length);
+  });
+
   it('takes a «почему?» written in the course file next to its answer, once (M2)', async () => {
     const { storage, post, download } = await setup();
     const course = Course.parse((await download()).json);

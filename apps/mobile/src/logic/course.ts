@@ -14,6 +14,8 @@ import {
   type Review,
   type Task,
   courseBlocksForMinutes,
+  COURSE_DAYS_AHEAD,
+  dayAtOffset,
 } from '@orleu/core';
 import { parseJson, studentCall } from '../api/http';
 import { applySyncResponse, deviceTzOffset, SYNC_TIMEOUT_MS, type SyncOptions } from '../api/sync';
@@ -32,20 +34,51 @@ async function postJson(store: AppStore, path: string, body: unknown, opts: Sync
 }
 
 /**
- * Downloads today's course while there is network. An open course is kept
- * (its answers too); a handed-in or sent one is replaced by the new one.
+ * The day of the next course to download: today when nothing waits on the
+ * phone, else the day after the last course not yet sent (scenario 23); null
+ * when the phone already holds courses up to COURSE_DAYS_AHEAD days ahead.
+ */
+export function nextCourseAhead(files: readonly CourseFile[], today: number): number | null {
+  const waiting = files.filter((f) => f.status !== 'sent');
+  if (!waiting.length) return 0;
+  const ahead = Math.max(0, Math.max(...waiting.map((f) => f.course.day)) + 1 - today);
+  return ahead > COURSE_DAYS_AHEAD ? null : ahead;
+}
+
+/** The device's day, as the server counts it from the offset the phone sends. */
+export const deviceDay = (now: Date = new Date()) => dayAtOffset(deviceTzOffset(now))(now);
+
+/**
+ * Downloads a course while there is network: today's, or, when courses
+ * already wait on the phone (solved or not), the next day's — with other
+ * tasks than theirs, so a few days without network each have their own
+ * course (scenario 23). A course already on the phone is kept with its answers.
  */
 export async function downloadCourse(store: AppStore, files: CourseFileStore, opts: SyncOptions = {}): Promise<CourseOutcome> {
   const user = await store.loadUser();
   if (!user) return { status: 'error', reason: 'no_user' };
-  const current = await files.load();
-  if (current?.status === 'queued') return { status: 'error', reason: 'queued' };
+  const all = await files.loadAll();
+  const ahead = nextCourseAhead(all, deviceDay(opts.now?.()));
+  if (ahead === null) return { status: 'error', reason: 'enough' };
+  const exclude = all.filter((f) => f.status !== 'sent').flatMap((f) => f.course.blocks.flatMap((b) => b.tasks.map((t) => t.id)));
   // The course is cut to the student's minutes a day; without them, the full course.
-  const reply = await postJson(store, '/course', { studentId: user.studentId, lang: user.lang, tzOffsetMinutes: deviceTzOffset(), ...(user.dailyMinutes ? { blocks: courseBlocksForMinutes(user.dailyMinutes) } : {}) }, opts);
+  const reply = await postJson(
+    store,
+    '/course',
+    {
+      studentId: user.studentId,
+      lang: user.lang,
+      tzOffsetMinutes: deviceTzOffset(),
+      ...(user.dailyMinutes ? { blocks: courseBlocksForMinutes(user.dailyMinutes) } : {}),
+      ...(ahead > 0 ? { ahead } : {}),
+      ...(exclude.length ? { exclude: [...new Set(exclude)].slice(0, 300) } : {}),
+    },
+    opts,
+  );
   if (!('ok' in reply)) return reply;
   const course = Course.safeParse(reply.json);
   if (!course.success || course.data.studentId !== user.studentId) return { status: 'error', reason: 'invalid_response' };
-  if (current?.status === 'open' && current.course.id === course.data.id) return { status: 'ok' };
+  if (all.some((f) => f.course.id === course.data.id)) return { status: 'ok' };
   await files.save({ course: course.data, entries: [], status: 'open' });
   return { status: 'ok' };
 }
@@ -109,12 +142,21 @@ export async function explainCourseAnswer(files: CourseFileStore, original: Answ
 }
 
 /**
- * Sends a handed-in file once. On success its answers go into the log (as
- * already sent) with the profile, reviews and plan the server returned.
+ * Sends every handed-in course, one after another by day, each once; stops at
+ * the first that does not go (no network), so the order holds (scenario 23).
+ * On success a course's answers go into the log (as already sent) with the
+ * profile, reviews and plan the server returned.
  */
 export async function sendCourse(store: AppStore, files: CourseFileStore, opts: SyncOptions = {}): Promise<CourseOutcome | null> {
-  const file = await files.load();
-  if (!file || file.status !== 'queued') return null;
+  let last: CourseOutcome | null = null;
+  for (const file of (await files.loadAll()).filter((f) => f.status === 'queued')) {
+    last = await sendOne(store, files, file, opts);
+    if (last.status !== 'ok') break;
+  }
+  return last;
+}
+
+async function sendOne(store: AppStore, files: CourseFileStore, file: CourseFile, opts: SyncOptions): Promise<CourseOutcome> {
   const user = await store.loadUser();
   if (!user) return { status: 'error', reason: 'no_user' };
   const profile = await store.loadProfile();

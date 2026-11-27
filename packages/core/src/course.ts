@@ -47,7 +47,14 @@ export const CourseRequest = z.strictObject({
   tzOffsetMinutes: z.number().int().min(-840).max(840).optional(),
   /** How many blocks, from the student's minutes a day (12.10); COURSE_BLOCKS when not sent. */
   blocks: z.number().int().min(1).max(COURSE_BLOCKS).optional(),
+  /** A course for a later day (scenario 23: several days without network), at most COURSE_DAYS_AHEAD. */
+  ahead: z.number().int().min(0).max(2).optional(),
+  /** Tasks already in courses on the phone that the server has not seen yet: the new course takes others. */
+  exclude: z.array(Id).max(300).optional(),
 });
+
+/** How many days ahead a course can be downloaded: today's and the next two. */
+export const COURSE_DAYS_AHEAD = 2;
 
 /** Blocks of the course for a time budget: a block is up to 4 tasks, about 5 minutes; 2 to COURSE_BLOCKS. */
 export function courseBlocksForMinutes(minutes: number | undefined): number {
@@ -88,8 +95,10 @@ export function blockPack(course: Course, block: CourseBlock): Pack {
  * COURSE_BLOCKS blocks of up to COURSE_TASKS_PER_BLOCK tasks. Unseen tasks
  * first in a topic; a step brings the tasks it still lacks.
  */
-export function buildCourse(input: PlanInput, args: { id: string; studentId: string; createdAt: Date; libraryPackId: string; blocks?: number }): Course | null {
+export function buildCourse(input: PlanInput, args: { id: string; studentId: string; createdAt: Date; libraryPackId: string; blocks?: number; exclude?: ReadonlySet<string> }): Course | null {
   const { lang, log, pool, routes, today } = input;
+  // Tasks of earlier courses still on the phone: answered there or about to be, so not again here.
+  const fresh = (t: Task) => !args.exclude?.has(t.id);
   const state = planState(input);
   const byCandidate = new Map(state.candidates.map((c) => [c.id, c]));
   const tasks = new Map(pool.map((t) => [t.id, t]));
@@ -103,19 +112,18 @@ export function buildCourse(input: PlanInput, args: { id: string; studentId: str
     if ((item.kind === 'review' || item.kind === 'topic') && item.skillId) {
       const pack = reviewPack(pool, args.studentId, lang, item.skillId, today);
       if (!pack) continue;
-      const answered = pack.tasks.filter((t) => log.some((e) => e.packId === pack.id && e.taskId === t.id)).length;
-      const chosen = reviewTasks(pack, log, COURSE_TASKS_PER_BLOCK + answered);
+      const chosen = reviewTasks(pack, log, pack.tasks.length).filter(fresh).slice(0, COURSE_TASKS_PER_BLOCK);
       if (chosen.length) blocks.push({ id: item.id, kind: item.kind, module: item.module, title, skillId: item.skillId, packId: reviewPackId(lang, item.skillId, today), tasks: chosen });
     } else if (item.kind === 'step') {
       const route = routes[item.module];
       const state = route && routeProgress(route, log, isOpen, maxOfPool(pool), pool).find((s) => s.step.id === item.stepId);
       if (!route || !state) continue;
-      const left = stepTasksLeft(state, log, isOpen).flatMap((id) => tasks.get(id) ?? []);
+      const left = stepTasksLeft(state, log, isOpen).flatMap((id) => tasks.get(id) ?? []).filter(fresh);
       // The pack of the current attempt (mastery learning: a step below 80 % is tried again in a new pack).
       if (left.length) blocks.push({ id: item.id, kind: 'step', module: item.module, title, packId: state.packId, tasks: left.slice(0, 8) });
     } else if (item.kind === 'zhumbak' && item.taskId) {
       const task = tasks.get(item.taskId);
-      if (task) blocks.push({ id: item.id, kind: 'zhumbak', module: item.module, title, packId: args.libraryPackId, tasks: [task] });
+      if (task && fresh(task)) blocks.push({ id: item.id, kind: 'zhumbak', module: item.module, title, packId: args.libraryPackId, tasks: [task] });
     }
   }
   if (!blocks.length) return null;
