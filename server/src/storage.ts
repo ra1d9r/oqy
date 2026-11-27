@@ -41,6 +41,18 @@ export const Account = z.strictObject({
 });
 export type Account = z.infer<typeof Account>;
 
+/** A teacher's class: a code for the students, a hash of the teacher's secret key, and who joined. */
+export const ClassRecord = z.strictObject({
+  id: z.string(),
+  code: z.string(),
+  name: z.string(),
+  /** SHA-256 of the teacher's key; the key itself is shown once and never stored. */
+  keyHash: z.string(),
+  createdAt: IsoDateTime,
+  members: z.array(z.strictObject({ studentId: z.string(), name: z.string().nullable(), joinedAt: IsoDateTime })),
+});
+export type ClassRecord = z.infer<typeof ClassRecord>;
+
 /**
  * One login on one device. Tokens are kept as SHA-256 hashes only. A refresh
  * makes a new session in the same family and marks this one rotated; a
@@ -120,6 +132,15 @@ export interface Storage {
   saveSession(session: AuthSession, now: Date): Promise<void>;
   revokeFamily(familyId: string, at: Date): Promise<void>;
   mergeStudent(merge: StudentMerge): Promise<void>;
+
+  /** A new class; the code must be unique. */
+  createClass(record: ClassRecord): Promise<'ok' | 'code_taken'>;
+  getClassByCode(code: string): Promise<ClassRecord | null>;
+  getClassByKeyHash(keyHash: string): Promise<ClassRecord | null>;
+  /** The student joins this class; they are in one class at a time, so any other membership ends. */
+  joinClass(classId: string, member: ClassRecord['members'][number]): Promise<void>;
+  /** The student leaves their class; false when they were in none. */
+  leaveClass(studentId: string): Promise<boolean>;
 }
 
 export const Snapshot = z.strictObject({
@@ -134,10 +155,12 @@ export const Snapshot = z.strictObject({
   /** Added with accounts. */
   accounts: z.record(z.string(), Account).default({}),
   sessions: z.record(z.string(), AuthSession).default({}),
+  /** Added with the teacher's class. */
+  classes: z.record(z.string(), ClassRecord).default({}),
 });
 export type Snapshot = z.infer<typeof Snapshot>;
 
-export const emptySnapshot = (): Snapshot => ({ profiles: {}, packs: {}, latestPack: {}, processed: {}, plans: {}, courses: {}, accounts: {}, sessions: {} });
+export const emptySnapshot = (): Snapshot => ({ profiles: {}, packs: {}, latestPack: {}, processed: {}, plans: {}, courses: {}, accounts: {}, sessions: {}, classes: {} });
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 export class MemoryStorage implements Storage {
@@ -150,6 +173,7 @@ export class MemoryStorage implements Storage {
       courses: clone(initial.courses ?? {}),
       accounts: clone(initial.accounts ?? {}),
       sessions: clone(initial.sessions ?? {}),
+      classes: clone(initial.classes ?? {}),
     };
   }
 
@@ -327,7 +351,48 @@ export class MemoryStorage implements Storage {
     delete this.data.plans[to];
     delete this.data.profiles[from];
     this.data.profiles[to] = clone(profile);
+    // A guest who joined a class keeps their place when the answers move to an account.
+    for (const cls of Object.values(this.data.classes)) {
+      for (const m of cls.members) if (m.studentId === from) m.studentId = to;
+      cls.members = cls.members.filter((m, i, all) => all.findIndex((x) => x.studentId === m.studentId) === i);
+    }
     this.persist();
+  }
+
+  async createClass(record: ClassRecord) {
+    if (Object.values(this.data.classes).some((c) => c.code === record.code)) return 'code_taken' as const;
+    this.data.classes[record.id] = clone(record);
+    this.persist();
+    return 'ok' as const;
+  }
+
+  async getClassByCode(code: string) {
+    const c = Object.values(this.data.classes).find((x) => x.code === code);
+    return c ? clone(c) : null;
+  }
+
+  async getClassByKeyHash(keyHash: string) {
+    const c = Object.values(this.data.classes).find((x) => x.keyHash === keyHash);
+    return c ? clone(c) : null;
+  }
+
+  async joinClass(classId: string, member: ClassRecord['members'][number]) {
+    const target = this.data.classes[classId];
+    if (!target) return;
+    for (const c of Object.values(this.data.classes)) c.members = c.members.filter((m) => m.studentId !== member.studentId);
+    target.members.push(clone(member));
+    this.persist();
+  }
+
+  async leaveClass(studentId: string) {
+    let left = false;
+    for (const c of Object.values(this.data.classes)) {
+      const rest = c.members.filter((m) => m.studentId !== studentId);
+      if (rest.length !== c.members.length) left = true;
+      c.members = rest;
+    }
+    if (left) this.persist();
+    return left;
   }
 
   async commitSync({ profile, entries, pack }: SyncCommit) {
