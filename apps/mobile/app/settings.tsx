@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Redirect, router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { newRecoveryCode } from '../src/logic/account';
 import { unsyncedCount } from '../src/logic/session';
 import { useApp } from '../src/state/AppState';
 import { Icon } from '../src/ui/Icon';
 import type { IconName } from '../src/ui/icons';
 import { GoalDialog } from '../src/ui/GoalDialog';
+import { RecoveryCode } from '../src/ui/RecoveryCode';
+import { deviceStore } from '../src/storage/device';
 import { Box, Button, Gap, Header, Loading, Panel, Screen, Seg, Txt, colors, space } from '../src/ui/kit';
 import { PLAN_SIZE } from '@orleu/core';
 
@@ -14,6 +17,8 @@ export default function Settings() {
   const { ready, user, account, log, synced, lastSyncAt, connection, t, updateUser, sync, signOut } = useApp();
   const [goalOpen, setGoalOpen] = useState(false);
   const [unsentOnLogout, setUnsentOnLogout] = useState<number | null>(null);
+  const [recovery, setRecovery] = useState<string | null>(null);
+  const [recoveryFailed, setRecoveryFailed] = useState(false);
   if (!ready) return <Loading />;
   if (!user) return <Redirect href="/welcome" />;
   const unsent = unsyncedCount(log, synced);
@@ -31,6 +36,43 @@ export default function Settings() {
         />
       </Panel>
       <Gap size={space.md} />
+      {account && (
+        <>
+          <Panel style={{ paddingVertical: 14 }}>
+            <Txt v="label">{t('v2.recovery.row')}</Txt>
+            <Txt v="caption" style={{ marginTop: 2 }}>
+              {t('v2.recovery.rowNote')}
+            </Txt>
+            <Gap size={space.sm} />
+            {recovery ? (
+              <RecoveryCode code={recovery} t={t} />
+            ) : (
+              <>
+                <Button
+                  small
+                  kind="secondary"
+                  title={t('v2.recovery.make')}
+                  onPress={async () => {
+                    setRecoveryFailed(false);
+                    const out = await newRecoveryCode(deviceStore);
+                    if (out.status === 'ok') setRecovery(out.recoveryCode);
+                    else setRecoveryFailed(true);
+                  }}
+                />
+                <Txt v="caption" style={{ marginTop: 4 }}>
+                  {t('v2.recovery.makeNote')}
+                </Txt>
+              </>
+            )}
+            {recoveryFailed && (
+              <Txt v="caption" color={colors.ink} style={{ marginTop: 4 }}>
+                {t('v2.recovery.err')}
+              </Txt>
+            )}
+          </Panel>
+          <Gap size={space.md} />
+        </>
+      )}
       {!account && (
         <>
           <Button title={t('v2.settings.createAccount')} onPress={() => router.push('/account')} />
@@ -96,7 +138,7 @@ export default function Settings() {
           value={user.lang}
           onChange={(lang) => void updateUser({ lang })}
         />
-        {/* Minutes a day (12.10): the same dialog as the goal on Home and in Practice. */}
+        {/* Minutes a day (12.10): changed here only; Home and Tasks send you to this screen. */}
         <Gap size={space.lg} />
         <Txt v="label" style={{ fontSize: 14 }}>
           {t('v2.setup.minutes')}

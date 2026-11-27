@@ -38,6 +38,8 @@ export const Account = z.strictObject({
   studentId: z.string(),
   settings: AccountSettings,
   createdAt: IsoDateTime,
+  /** SHA-256 of the recovery code; an account made before codes has none until it asks for one. */
+  recoveryHash: z.string().optional(),
 });
 export type Account = z.infer<typeof Account>;
 
@@ -124,6 +126,10 @@ export interface Storage {
   getAccount(accountId: string): Promise<Account | null>;
   getAccountByEmail(email: string): Promise<Account | null>;
   getAccountByStudent(studentId: string): Promise<Account | null>;
+  /** Changes the password hash and/or the recovery hash of an account; false when there is no such account. */
+  saveAccountSecrets(accountId: string, patch: { passwordHash?: string; recoveryHash?: string }): Promise<boolean>;
+  /** Ends every login of the account (all devices). */
+  revokeAccountSessions(accountId: string, at: Date): Promise<void>;
   /** Replaces the account's settings (name, grade, language, avatar, flame). */
   saveAccountSettings(accountId: string, settings: Account['settings']): Promise<Account | null>;
   /** Unique email and unique student id, checked and written in one step. */
@@ -296,6 +302,22 @@ export class MemoryStorage implements Storage {
   async getAccountByStudent(studentId: string) {
     const a = Object.values(this.data.accounts).find((x) => x.studentId === studentId);
     return a ? clone(a) : null;
+  }
+
+  async saveAccountSecrets(accountId: string, patch: { passwordHash?: string; recoveryHash?: string }) {
+    const a = this.data.accounts[accountId];
+    if (!a) return false;
+    if (patch.passwordHash) a.passwordHash = patch.passwordHash;
+    if (patch.recoveryHash) a.recoveryHash = patch.recoveryHash;
+    this.persist();
+    return true;
+  }
+
+  async revokeAccountSessions(accountId: string, at: Date) {
+    for (const s of Object.values(this.data.sessions)) {
+      if (s.accountId === accountId && !s.revokedAt) s.revokedAt = at.toISOString();
+    }
+    this.persist();
   }
 
   async saveAccountSettings(accountId: string, settings: Account['settings']) {

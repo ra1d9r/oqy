@@ -3,7 +3,7 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
-import { AccountSettings, ClassAssignRequest, ClassTasksRequest, ClassUnassignRequest, ClassCreateRequest, ClassJoinRequest, ClassLeaveRequest, DEFAULT_TZ_OFFSET_MINUTES, methodsMetrics, recallVerdict, CourseRequest, CourseSubmission, LoginRequest, RefreshRequest, RegisterRequest, SyncRequest } from '@orleu/core';
+import { AccountSettings, ResetPasswordRequest, ClassAssignRequest, ClassTasksRequest, ClassUnassignRequest, ClassCreateRequest, ClassJoinRequest, ClassLeaveRequest, DEFAULT_TZ_OFFSET_MINUTES, methodsMetrics, recallVerdict, CourseRequest, CourseSubmission, LoginRequest, RefreshRequest, RegisterRequest, SyncRequest } from '@orleu/core';
 import { AuthService, authBody, bearerToken, type AuthFailure, type AuthResult } from './auth';
 import { ClassService } from './classes';
 import { issueCourse, submitCourse } from './course';
@@ -131,6 +131,14 @@ export function createApp(deps: SyncDeps, opts: AppOptions = {}) {
   authRoute('/auth/login', LoginRequest, (data, c) => withBody(auth.login(data, clientIp(c))));
   authRoute('/auth/refresh', RefreshRequest, (data) => withBody(auth.refresh(data)));
   authRoute('/auth/logout', RefreshRequest, (data) => auth.logout(data));
+  // Forgotten password: the recovery code given at sign-up sets a new one. No email is involved.
+  authRoute('/auth/reset', ResetPasswordRequest, (data, c) => auth.resetPassword(data, clientIp(c)));
+  // A signed-in account gets a new recovery code (its first, or a replacement).
+  app.post('/auth/recovery', limit(MAX_AUTH_BODY_BYTES), async (c) => {
+    if (opts.authLimiter && !opts.authLimiter.allow(clientIp(c))) return c.json({ error: 'too many requests' }, 429, { 'Retry-After': '30' });
+    const out = await auth.newRecovery(c.req.header('authorization'));
+    return out.ok ? c.json(out.body, 200, { 'Cache-Control': 'no-store' }) : failure(c, out);
+  });
 
   // Name, grade, language, avatar and flame, from the device that changed them.
   app.post('/account/settings', limit(MAX_SETTINGS_BODY_BYTES), async (c) => {

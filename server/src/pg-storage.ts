@@ -75,6 +75,17 @@ export class PgSnapshotStorage extends MemoryStorage {
     return out;
   }
 
+  override async saveAccountSecrets(...args: Parameters<MemoryStorage['saveAccountSecrets']>) {
+    const out = await super.saveAccountSecrets(...args);
+    await this.flush();
+    return out;
+  }
+
+  override async revokeAccountSessions(...args: Parameters<MemoryStorage['revokeAccountSessions']>): Promise<void> {
+    await super.revokeAccountSessions(...args);
+    await this.flush();
+  }
+
   override async saveSession(...args: Parameters<MemoryStorage['saveSession']>): Promise<void> {
     await super.saveSession(...args);
     await this.flush();

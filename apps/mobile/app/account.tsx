@@ -6,6 +6,7 @@ import type { MessageKey } from '../src/i18n';
 import type { AccountOutcome } from '../src/logic/account';
 import { useApp } from '../src/state/AppState';
 import { Box, Button, Gap, Header, Loading, Notice, Screen, Txt, colors, space } from '../src/ui/kit';
+import { RecoveryCode } from '../src/ui/RecoveryCode';
 import { fonts } from '../src/ui/theme';
 
 /**
@@ -19,7 +20,7 @@ export default function Account() {
   const { ready } = useApp();
   if (!ready) return <Loading />;
   // Mounted only once storage is read, so the fields start from the saved values.
-  return mode === 'login' ? <LoginForm /> : <RegisterForm />;
+  return mode === 'login' ? <LoginForm /> : mode === 'reset' ? <ResetForm /> : <RegisterForm />;
 }
 
 const looksLikeEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
@@ -57,6 +58,8 @@ function RegisterForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [result, setResult] = useState<AccountOutcome | null>(null);
+  // The recovery code of the new account: shown once, and the screen waits for «я сохранил».
+  const [recovery, setRecovery] = useState<string | null>(null);
   const errorText = useErrorText();
   const onboarding = user?.diagnostic === 'pending' || !user;
   const canCreate = looksLikeEmail(email) && password.length >= PASSWORD_MIN && !!user && !account;
@@ -64,12 +67,23 @@ function RegisterForm() {
   const create = async () => {
     const out = await signUp({ email: email.trim(), password, name: name.trim() || null });
     setResult(out);
-    if (out.status === 'ok') router.replace('/');
+    if (out.status === 'ok') {
+      if (out.recoveryCode) setRecovery(out.recoveryCode);
+      else router.replace('/');
+    }
   };
   const guest = async () => {
     await updateUser({ name: name.trim() || null });
     router.replace('/');
   };
+
+  if (recovery) {
+    return (
+      <Screen header={<Header title={t('v2.recovery.title')} />}>
+        <RecoveryCode code={recovery} t={t} onDone={() => router.replace('/')} />
+      </Screen>
+    );
+  }
 
   return (
     <Screen
@@ -183,7 +197,92 @@ function LoginForm() {
         </>
       )}
       <Gap size={space.lg} />
+      <Button kind="ghost" title={t('v2.reset.link')} onPress={() => router.replace('/account?mode=reset')} />
       {!account && <Button kind="ghost" title={t('v2.account.noAccount')} onPress={() => router.replace(user ? '/account' : '/setup')} />}
+    </Screen>
+  );
+}
+
+/**
+ * A forgotten password: the email, the recovery code from sign-up and a new
+ * password. No email is sent. After it the person sees the new recovery code
+ * (the old one is spent) and this device is logged in.
+ */
+function ResetForm() {
+  const { account, t, resetPassword } = useApp();
+  const [email, setEmail] = useState(account?.email ?? '');
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [result, setResult] = useState<AccountOutcome | null>(null);
+  const [fresh, setFresh] = useState<{ code: string; loggedIn: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const problem = (out: AccountOutcome | null): string | null => {
+    if (!out || out.status === 'ok') return null;
+    if (out.status === 'offline') return t('v2.account.err.offline');
+    if (out.error === 'too_many_attempts') return t('v2.account.err.too_many_attempts', { sec: out.retryAfterSec ?? 30 });
+    if (out.error === 'invalid_request') return t('v2.reset.err.invalid');
+    return out.error === 'wrong_credentials' ? t('v2.reset.err.wrong') : t('v2.account.err.other');
+  };
+  const submit = async () => {
+    setBusy(true);
+    const out = await resetPassword({ email: email.trim(), recoveryCode: code, newPassword: password });
+    setResult(out);
+    if (out.status === 'ok' && out.recoveryCode) setFresh({ code: out.recoveryCode, loggedIn: out.loggedIn === true });
+    setBusy(false);
+  };
+
+  if (fresh) {
+    return (
+      <Screen header={<Header title={t('v2.reset.title')} />}>
+        <RecoveryCode code={fresh.code} t={t} intro={t('v2.reset.done')} onDone={() => router.replace(fresh.loggedIn ? '/' : '/account?mode=login')} />
+      </Screen>
+    );
+  }
+  const ready = looksLikeEmail(email) && code.replace(/[^A-Za-z0-9]/g, '').length >= 16 && password.length >= PASSWORD_MIN;
+
+  return (
+    <Screen
+      header={<Header title={t('v2.reset.title')} onBack={() => router.replace('/account?mode=login')} />}
+      footer={<Button title={t('v2.reset.submit')} disabled={!ready || busy} onPress={submit} />}
+    >
+      <Txt v="d2" header>
+        {t('v2.reset.title')}
+      </Txt>
+      <Gap size={space.sm} />
+      <Txt>{t('v2.reset.body')}</Txt>
+      <Field
+        label={t('v2.account.email')}
+        value={email}
+        onChangeText={setEmail}
+        maxLength={254}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="email-address"
+        autoComplete="email"
+        inputMode="email"
+        placeholder="aru@mail.kz"
+      />
+      <Field label={t('v2.reset.code')} hint={t('v2.reset.codeHint')} value={code} onChangeText={(x) => setCode(x.toUpperCase())} maxLength={40} autoCapitalize="characters" autoCorrect={false} />
+      <Field
+        label={t('v2.reset.newPassword')}
+        hint={t('v2.account.passwordHint')}
+        value={password}
+        onChangeText={setPassword}
+        maxLength={128}
+        secureTextEntry
+        autoCapitalize="none"
+        autoComplete="new-password"
+        textContentType="newPassword"
+      />
+      {problem(result) && (
+        <>
+          <Gap size={space.lg} />
+          <Notice tone="warn" text={problem(result)!} />
+        </>
+      )}
+      <Gap size={space.lg} />
+      <Txt v="caption">{t('v2.reset.noCode')}</Txt>
     </Screen>
   );
 }
