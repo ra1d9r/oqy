@@ -1,4 +1,5 @@
 import {
+  classOverview,
   achievementsOf,
   dayStats,
   answersByDay,
@@ -102,4 +103,20 @@ export function studentBkt(log: readonly AnswerLogEntry[], reviews: readonly Rev
  */
 export function dayJustCounted(before: { day: number; todayDone: boolean } | null, after: { day: number; todayDone: boolean }): boolean {
   return !!before && before.day === after.day && !before.todayDone && after.todayDone;
+}
+
+/**
+ * The student as their teacher's cabinet would show them (levels, a week of
+ * activity, weak topics), computed from the log on the phone. It goes into the
+ * QR code for the teacher, so it needs no network.
+ */
+export function studentClassRow(log: readonly AnswerLogEntry[], reviews: readonly Review[], pack: Pack | null, name: string | null, now: Date = new Date()) {
+  const tasks = new Map([...BUNDLED_TASKS, ...(pack?.tasks ?? [])].map((t) => [t.id, t]));
+  return classOverview({
+    students: [{ studentId: 'me', name, log, reviews }],
+    skills: SKILLS,
+    taskOf: (id) => tasks.get(id),
+    isDiagnostic: (id) => DIAGNOSTIC_PACK_IDS.has(id),
+    today: localDay(now),
+  }).students[0]!;
 }

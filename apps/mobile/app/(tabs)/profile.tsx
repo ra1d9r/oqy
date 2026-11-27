@@ -119,6 +119,22 @@ export default function Profile() {
         </Row>
       </Tile>
 
+      <Gap size={space.md} />
+      <Tile tint="white" style={{ paddingVertical: 12 }} label={t('v2.class.title')} onPress={() => router.push('/class')}>
+        <Row gap={space.md}>
+          <View style={[styles.reportIcon, { backgroundColor: colors.sky }]}>
+            <Icon name="user" size={20} color={colors.ink} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Txt v="label">{t('v2.class.title')}</Txt>
+            <Txt v="caption" color={colors.ink2}>
+              {t('v2.class.tileNote')}
+            </Txt>
+          </View>
+          <Icon name="chev" size={20} color={colors.ink} />
+        </Row>
+      </Tile>
+
       {week && (
         <>
           <Gap size={space.lg} />

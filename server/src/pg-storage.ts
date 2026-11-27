@@ -90,6 +90,34 @@ export class PgSnapshotStorage extends MemoryStorage {
     await this.flush();
   }
 
+  override async createClass(...args: Parameters<MemoryStorage['createClass']>) {
+    const out = await super.createClass(...args);
+    await this.flush();
+    return out;
+  }
+
+  override async joinClass(...args: Parameters<MemoryStorage['joinClass']>): Promise<void> {
+    await super.joinClass(...args);
+    await this.flush();
+  }
+
+  override async leaveClass(...args: Parameters<MemoryStorage['leaveClass']>) {
+    const out = await super.leaveClass(...args);
+    await this.flush();
+    return out;
+  }
+
+  override async addAssignment(...args: Parameters<MemoryStorage['addAssignment']>): Promise<void> {
+    await super.addAssignment(...args);
+    await this.flush();
+  }
+
+  override async removeAssignment(...args: Parameters<MemoryStorage['removeAssignment']>) {
+    const out = await super.removeAssignment(...args);
+    await this.flush();
+    return out;
+  }
+
   override async saveCourse(...args: Parameters<MemoryStorage['saveCourse']>): Promise<void> {
     await super.saveCourse(...args);
     await this.flush();

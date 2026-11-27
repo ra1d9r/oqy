@@ -3,6 +3,7 @@ import {
   AnswerLogEntry,
   AuthTokens,
   AvatarStyle,
+  ClassResultCard,
   Look,
   DailyPlan,
   IsoDateTime,
@@ -58,7 +59,26 @@ const KEYS = {
   settingsDirty: 'settingsDirty',
   examplesSeen: 'examplesSeen',
   lessonsRead: 'lessonsRead',
+  schoolClass: 'schoolClass',
 } as const;
+
+/** A summary a student showed by QR code, and when the teacher got it. */
+export const ReceivedCard = z.strictObject({ card: ClassResultCard, receivedAt: z.string() });
+export type ReceivedCard = z.infer<typeof ReceivedCard>;
+const RECEIVED_CARDS = 'receivedCards';
+/** A teacher's list is not an archive. */
+const MAX_RECEIVED_CARDS = 300;
+
+/** The teacher's classes live apart from the student's keys: signing a student out must not lock a teacher out. */
+const TEACHER_CLASSES = 'teacherClasses';
+
+/** A class this device's teacher opens: the secret key and what to call it before the server answers. */
+export const TeacherClass = z.strictObject({ key: z.string().min(10).max(200), code: z.string().max(16), name: z.string().max(80) });
+export type TeacherClass = z.infer<typeof TeacherClass>;
+
+/** The class this student joined: what to show on the screen of the class. */
+export const StoredClass = z.strictObject({ code: z.string(), name: z.string() });
+export type StoredClass = z.infer<typeof StoredClass>;
 
 /**
  * LocalStore from core on top of a key-value store (AsyncStorage on the
@@ -245,6 +265,71 @@ export class AppStore implements LocalStore {
       if (read.has(key)) return;
       read.add(key);
       await this.write(KEYS.lessonsRead, [...read]);
+    });
+  }
+
+  /** The class this student joined with a teacher's code, if any. */
+  async loadClass(): Promise<StoredClass | null> {
+    return this.read(KEYS.schoolClass, StoredClass);
+  }
+
+  saveClass(value: StoredClass) {
+    return this.serial(async () => this.write(KEYS.schoolClass, StoredClass.parse(value)));
+  }
+
+  clearClass() {
+    return this.serial(async () => this.kv.removeItem(this.key(KEYS.schoolClass)));
+  }
+
+  /** The classes this device's teacher opens, oldest first. The keys stay on the device and go only to the server's class view. */
+  async loadTeacherClasses(): Promise<TeacherClass[]> {
+    return (await this.read(TEACHER_CLASSES, z.array(TeacherClass))) ?? [];
+  }
+
+  /** Adds a class, or updates its name and code when the key is already there. */
+  saveTeacherClass(entry: TeacherClass) {
+    return this.serial(async () => {
+      const list = (await this.read(TEACHER_CLASSES, z.array(TeacherClass))) ?? [];
+      const clean = TeacherClass.parse({ ...entry, key: entry.key.trim() });
+      const at = list.findIndex((c) => c.key === clean.key);
+      await this.write(TEACHER_CLASSES, at >= 0 ? list.map((c, i) => (i === at ? clean : c)) : [...list, clean]);
+    });
+  }
+
+  /** Cards received by QR code, newest first. */
+  async loadReceivedCards(): Promise<ReceivedCard[]> {
+    return (await this.read(RECEIVED_CARDS, z.array(ReceivedCard))) ?? [];
+  }
+
+  /** Keeps a card; a newer card of the same student (same class and name) replaces the older one. */
+  saveReceivedCard(entry: ReceivedCard) {
+    return this.serial(async () => {
+      const list = (await this.read(RECEIVED_CARDS, z.array(ReceivedCard))) ?? [];
+      const same = (c: ReceivedCard) => c.card.k === entry.card.k && (c.card.n ?? '') === (entry.card.n ?? '');
+      const older = list.find(same);
+      // An older card than the one already here changes nothing.
+      if (older && older.card.t > entry.card.t) return;
+      await this.write(RECEIVED_CARDS, [ReceivedCard.parse(entry), ...list.filter((c) => !same(c))].slice(0, MAX_RECEIVED_CARDS));
+    });
+  }
+
+  /** Clears the cards of one class code. */
+  clearReceivedCards(classCode: string) {
+    return this.serial(async () => {
+      const list = (await this.read(RECEIVED_CARDS, z.array(ReceivedCard))) ?? [];
+      const rest = list.filter((c) => c.card.k !== classCode);
+      if (rest.length) await this.write(RECEIVED_CARDS, rest);
+      else await this.kv.removeItem(this.key(RECEIVED_CARDS));
+    });
+  }
+
+  /** Takes a class off this device; the class itself stays and opens again with its key. */
+  removeTeacherClass(key: string) {
+    return this.serial(async () => {
+      const list = (await this.read(TEACHER_CLASSES, z.array(TeacherClass))) ?? [];
+      const rest = list.filter((c) => c.key !== key.trim());
+      if (rest.length) await this.write(TEACHER_CLASSES, rest);
+      else await this.kv.removeItem(this.key(TEACHER_CLASSES));
     });
   }
 

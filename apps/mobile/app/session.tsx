@@ -36,7 +36,7 @@ const asModule = (m?: string): ModuleName => (m === 'math' ? 'math' : 'reading')
  * handed in later as one file).
  */
 export default function Session() {
-  const params = useLocalSearchParams<{ mode?: string; route?: string; step?: string; id?: string; chapter?: string; skill?: string; block?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; route?: string; step?: string; id?: string; chapter?: string; skill?: string; block?: string; n?: string }>();
   const mode: Mode = MODES.includes(params.mode as Mode) ? (params.mode as Mode) : 'lesson';
   const { ready, user, pack, profile, log, synced, reviews, t, lang, submit, updateUser, setActivity, courseFile, answerCourse, explain, explainCourse, examplesSeen, markExampleSeen } = useApp();
   const courseBlock = mode === 'course' ? courseFile?.course.blocks.find((b) => b.id === params.block) : undefined;
@@ -76,7 +76,7 @@ export default function Session() {
     if (mode === 'step') setSource(stepSource(user.studentId, module, lang, params.step ?? '', log));
     else if (mode === 'zh') setSource(zhumbakSource(user.studentId, lang, params.id ?? '', log));
     else if (mode === 'drill') setSource(drillSource(user.studentId, module, lang, params.chapter ?? ''));
-    else if (mode === 'review') setSource(reviewSource(user.studentId, lang, params.skill ?? '', log, localDay(new Date())));
+    else if (mode === 'review') setSource(reviewSource(user.studentId, lang, params.skill ?? '', log, localDay(new Date()), Math.min(30, Math.max(0, Math.floor(Number(params.n))) || 0) || undefined));
     else if (mode === 'course') {
       const file = courseFile;
       const queue = courseBlock && file?.status === 'open' ? courseBlock.tasks.filter((x) => !file.entries.some((e) => e.packId === courseBlock.packId && e.taskId === x.id)) : [];

@@ -3,8 +3,9 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
-import { AccountSettings, DEFAULT_TZ_OFFSET_MINUTES, methodsMetrics, recallVerdict, CourseRequest, CourseSubmission, LoginRequest, RefreshRequest, RegisterRequest, SyncRequest } from '@orleu/core';
+import { AccountSettings, ClassAssignRequest, ClassTasksRequest, ClassUnassignRequest, ClassCreateRequest, ClassJoinRequest, ClassLeaveRequest, DEFAULT_TZ_OFFSET_MINUTES, methodsMetrics, recallVerdict, CourseRequest, CourseSubmission, LoginRequest, RefreshRequest, RegisterRequest, SyncRequest } from '@orleu/core';
 import { AuthService, authBody, bearerToken, type AuthFailure, type AuthResult } from './auth';
+import { ClassService } from './classes';
 import { issueCourse, submitCourse } from './course';
 import { LoginGuard, quotaClient, type DailyQuota, type RateLimiter } from './limit';
 import { processSync, type SyncDeps } from './sync';
@@ -155,6 +156,74 @@ export function createApp(deps: SyncDeps, opts: AppOptions = {}) {
     );
     const today = Math.floor((now.getTime() + DEFAULT_TZ_OFFSET_MINUTES * 60_000) / 86_400_000);
     return c.json(methodsMetrics(students, deps.skills, (id) => byId.get(id), today, (task, text) => recallVerdict(task, text) === 'match'));
+  });
+
+  // --- The teacher's class ---------------------------------------------------
+  // No teacher account: a class has a code for the students and a secret key for the teacher.
+
+  const classes = new ClassService(deps);
+  const classFailure = (c: Context, f: { status: 400 | 401 | 404; error: string }) => c.json({ error: f.error }, f.status);
+  const ipAllowed = (c: Context) => !opts.authLimiter || opts.authLimiter.allow(clientIp(c));
+
+  app.post('/class/create', limit(MAX_AUTH_BODY_BYTES), async (c) => {
+    if (!ipAllowed(c)) return c.json({ error: 'too many requests' }, 429, { 'Retry-After': '30' });
+    const parsed = await parseBody(c, ClassCreateRequest);
+    if (!('data' in parsed)) return c.json({ error: 'invalid_request', details: parsed.details }, 400);
+    const out = await classes.create(parsed.data.name);
+    return out.ok ? c.json(out.body, 201) : classFailure(c, out);
+  });
+
+  // A student joins with the code; the name is what the student chose to show.
+  app.post('/class/join', limit(MAX_AUTH_BODY_BYTES), async (c) => {
+    if (!ipAllowed(c)) return c.json({ error: 'too many requests' }, 429, { 'Retry-After': '30' });
+    const parsed = await parseBody(c, ClassJoinRequest);
+    if (!('data' in parsed)) return c.json({ error: 'invalid_request', details: parsed.details }, 400);
+    const refused = await guardStudent(c, parsed.data.studentId);
+    if (refused) return refused;
+    const out = await classes.join(parsed.data);
+    return out.ok ? c.json(out.body) : classFailure(c, out);
+  });
+
+  app.post('/class/leave', limit(MAX_AUTH_BODY_BYTES), async (c) => {
+    const parsed = await parseBody(c, ClassLeaveRequest);
+    if (!('data' in parsed)) return c.json({ error: 'invalid_request', details: parsed.details }, 400);
+    const refused = await guardStudent(c, parsed.data.studentId);
+    if (refused) return refused;
+    return c.json({ left: await classes.leave(parsed.data.studentId) });
+  });
+
+  // The teacher's key in the Authorization header, read only: levels, activity, weak topics.
+  app.get('/class/overview', async (c) => {
+    if (!ipAllowed(c)) return c.json({ error: 'too many requests' }, 429, { 'Retry-After': '30' });
+    const out = await classes.overview(bearerToken(c.req.header('authorization')) ?? undefined);
+    return out.ok ? c.json(out.body, 200, { 'Cache-Control': 'no-store' }) : classFailure(c, out);
+  });
+
+  // The teacher sets a topic for the class; the key is in the Authorization header.
+  app.post('/class/assign', limit(MAX_AUTH_BODY_BYTES), async (c) => {
+    if (!ipAllowed(c)) return c.json({ error: 'too many requests' }, 429, { 'Retry-After': '30' });
+    const parsed = await parseBody(c, ClassAssignRequest);
+    if (!('data' in parsed)) return c.json({ error: 'invalid_request', details: parsed.details }, 400);
+    const out = await classes.assign(bearerToken(c.req.header('authorization')) ?? undefined, parsed.data);
+    return out.ok ? c.json(out.body, 201) : classFailure(c, out);
+  });
+
+  app.post('/class/unassign', limit(MAX_AUTH_BODY_BYTES), async (c) => {
+    if (!ipAllowed(c)) return c.json({ error: 'too many requests' }, 429, { 'Retry-After': '30' });
+    const parsed = await parseBody(c, ClassUnassignRequest);
+    if (!('data' in parsed)) return c.json({ error: 'invalid_request', details: parsed.details }, 400);
+    const out = await classes.unassign(bearerToken(c.req.header('authorization')) ?? undefined, parsed.data.id);
+    return out.ok ? c.json(out.body) : classFailure(c, out);
+  });
+
+  // A student asks what their class has set; the same access as /sync.
+  app.post('/class/tasks', limit(MAX_AUTH_BODY_BYTES), async (c) => {
+    const parsed = await parseBody(c, ClassTasksRequest);
+    if (!('data' in parsed)) return c.json({ error: 'invalid_request', details: parsed.details }, 400);
+    const refused = await guardStudent(c, parsed.data.studentId);
+    if (refused) return refused;
+    const out = await classes.tasksFor(parsed.data.studentId);
+    return out.ok ? c.json(out.body, 200, { 'Cache-Control': 'no-store' }) : classFailure(c, out);
   });
 
   // A device that logs in rebuilds the student's log from here.
