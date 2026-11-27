@@ -72,6 +72,14 @@ export const ResetPasswordRequest = z.strictObject({
 });
 export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequest>;
 
+/**
+ * A signed-in account asks for a new recovery code. The password is asked
+ * again: a login token alone (a forgotten tab, a shared computer) must not be
+ * enough to replace the code and then reset the password.
+ */
+export const NewRecoveryRequest = z.strictObject({ password: z.string().min(1).max(PASSWORD_MAX) });
+export type NewRecoveryRequest = z.infer<typeof NewRecoveryRequest>;
+
 /** What the server gives for a new or replaced recovery code. */
 export const RecoveryResponse = z.strictObject({ recoveryCode: z.string() });
 export type RecoveryResponse = z.infer<typeof RecoveryResponse>;

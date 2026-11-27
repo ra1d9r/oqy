@@ -145,8 +145,19 @@ describe('reset the password', () => {
 describe('a new recovery code for a signed-in account', () => {
   it('needs a login', async () => {
     const { call } = setup();
-    expect((await call('/auth/recovery', {})).status).toBe(401);
-    expect((await call('/auth/recovery', {}, 'at_not-a-real-token-at-all-123')).status).toBe(401);
+    expect((await call('/auth/recovery', { password: 'secret-pass' })).status).toBe(401);
+    expect((await call('/auth/recovery', { password: 'secret-pass' }, 'at_not-a-real-token-at-all-123')).status).toBe(401);
+  });
+
+  it('needs the password too: a login token alone cannot replace the code (and then take the account)', async () => {
+    const { register, reset, call } = setup();
+    const { body, code } = await register();
+    expect((await call('/auth/recovery', {}, body.tokens.accessToken)).status).toBe(400);
+    const wrong = await call('/auth/recovery', { password: 'not-the-password' }, body.tokens.accessToken);
+    expect(wrong.status).toBe(403);
+    expect(wrong.json.error).toBe('wrong_credentials');
+    // The old code still works: nothing was replaced.
+    expect((await reset('aru@mail.kz', code)).status).toBe(200);
   });
 
   it('gives a code to an account made before codes existed; the first reset needs it', async () => {
@@ -159,7 +170,7 @@ describe('a new recovery code for a signed-in account', () => {
     (storage as unknown as { data: { accounts: Record<string, { recoveryHash?: string }> } }).data.accounts[account.id]!.recoveryHash = undefined;
     expect((await reset('aru@mail.kz', code)).status).toBe(401);
 
-    const made = await call('/auth/recovery', {}, body.tokens.accessToken);
+    const made = await call('/auth/recovery', { password: 'secret-pass' }, body.tokens.accessToken);
     expect(made.status).toBe(200);
     const fresh = RecoveryResponse.parse(made.json).recoveryCode;
     expect((await reset('aru@mail.kz', fresh)).status).toBe(200);
@@ -168,7 +179,7 @@ describe('a new recovery code for a signed-in account', () => {
   it('replaces the old code: only the newest works', async () => {
     const { register, reset, call } = setup();
     const { body, code } = await register();
-    const fresh = RecoveryResponse.parse((await call('/auth/recovery', {}, body.tokens.accessToken)).json).recoveryCode;
+    const fresh = RecoveryResponse.parse((await call('/auth/recovery', { password: 'secret-pass' }, body.tokens.accessToken)).json).recoveryCode;
     expect(fresh).not.toBe(code);
     expect((await reset('aru@mail.kz', code)).status).toBe(401);
     expect((await reset('aru@mail.kz', fresh)).status).toBe(200);

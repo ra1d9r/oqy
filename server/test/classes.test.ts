@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ClassAssignment, ClassCreated, ClassJoined, ClassOverview, ClassTasks, correctAnswerOf, isClosedTask, resolveFixedPack, type AnswerLogEntry, type Task } from '@orleu/core';
+import { ClassAssignment, ClassCreated, ClassJoined, ClassOverview, ClassTasks, classOverview, correctAnswerOf, dayAtOffset, isClosedTask, resolveFixedPack, type AnswerLogEntry, type Task } from '@orleu/core';
 import { createApp } from '../src/app';
 import { loadContent } from '../src/content';
 import { RateLimiter } from '../src/limit';
@@ -173,6 +173,39 @@ describe('class: the teacher key', () => {
     const o = ClassOverview.parse((await call('/class/overview', undefined, made.teacherKey)).json);
     expect(o.students.map((s) => s.name)).toEqual(['Аружан']);
   });
+
+  it('keeps a merged student in one class: the latest join wins when the guest and the account were in different ones', async () => {
+    const { create, storage } = setup();
+    const x = await create('7 «А»');
+    const y = await create('7 «Б»');
+    const clsX = (await storage.getClassByCode(x.code))!;
+    const clsY = (await storage.getClassByCode(y.code))!;
+    await storage.joinClass(clsY.id, { studentId: B, name: 'Аккаунт', joinedAt: '2026-11-20T10:00:00.000Z' });
+    await storage.joinClass(clsX.id, { studentId: A, name: 'Гость', joinedAt: '2026-11-25T10:00:00.000Z' });
+    await storage.mergeStudent({ from: A, to: B, dropEntryIds: [], profile: { studentId: B, skills: [], version: 1, updatedAt: new Date('2026-11-26T10:00:00Z').toISOString() } });
+    expect((await storage.getClassByCode(x.code))!.members.map((m) => m.studentId)).toEqual([B]);
+    expect((await storage.getClassByCode(y.code))!.members).toEqual([]);
+  });
+
+  it('counts the level check as the student\'s own profile does: the teacher sees the same numbers', async () => {
+    const { call, sync, create } = setup();
+    const made = await create();
+    await call('/class/join', { code: made.code, studentId: A, name: 'А' });
+    const log = answers(A, 8);
+    await sync(A, log);
+    const o = ClassOverview.parse((await call('/class/overview', undefined, made.teacherKey)).json);
+    const byId = new Map(pool.map((t) => [t.id, t]));
+    const dayOf = dayAtOffset(300);
+    const own = classOverview({
+      students: [{ studentId: A, name: 'А', log, reviews: [] }],
+      skills,
+      taskOf: (id) => byId.get(id),
+      isDiagnostic: (id) => id === diagnostic.id,
+      today: dayOf(new Date('2026-11-26T10:00:00.000Z')),
+      dayOf,
+    }).students[0]!;
+    expect({ reading: o.students[0]!.reading, math: o.students[0]!.math }).toEqual({ reading: own.reading, math: own.math });
+  });
 });
 
 describe('class: assignments', () => {
@@ -223,6 +256,8 @@ describe('class: assignments', () => {
     const res = await call('/class/tasks', { studentId: A });
     expect(res.status).toBe(200);
     expect(ClassTasks.parse(res.json).assignments.map((x) => x.count)).toEqual([5, 10]);
+    // The class comes with its code: a device that did not join it can still show it.
+    expect(ClassTasks.parse(res.json).code).toBe(made.code);
     // Move the first deadline into the past: it is no longer shown.
     const cls = (await storage.getClassByCode(made.code))!;
     cls.assignments[0]!.dueAt = '2026-11-25T00:00:00.000Z';

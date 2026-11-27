@@ -140,10 +140,12 @@ export async function resetPassword(store: AppStore, input: { email: string; rec
   return { status: 'ok', merged: entered.status === 'ok' ? entered.merged : 0, recoveryCode: parsed.data.recoveryCode, loggedIn: entered.status === 'ok' };
 }
 
-/** A signed-in account asks for a new recovery code; the old one stops working. */
-export async function newRecoveryCode(store: AppStore, opts: ApiOptions = {}): Promise<{ status: 'ok'; recoveryCode: string } | { status: 'offline' } | { status: 'error' }> {
-  const reply = await studentCall(store, '/auth/recovery', {}, opts);
+/** A signed-in account asks for a new recovery code with its password; the old one stops working. */
+export async function newRecoveryCode(store: AppStore, password: string, opts: ApiOptions = {}): Promise<{ status: 'ok'; recoveryCode: string } | { status: 'offline' } | { status: 'wrong' } | { status: 'error' }> {
+  const reply = await studentCall(store, '/auth/recovery', { password }, opts);
   if (reply.kind === 'offline') return { status: 'offline' };
+  // 403, not 401: a 401 would read as an expired login.
+  if (reply.status === 403 && (parseJson(reply.text) as { error?: string } | null)?.error === 'wrong_credentials') return { status: 'wrong' };
   const parsed = RecoveryResponse.safeParse(parseJson(reply.text));
   return reply.status === 200 && parsed.success ? { status: 'ok', recoveryCode: parsed.data.recoveryCode } : { status: 'error' };
 }

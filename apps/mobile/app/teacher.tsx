@@ -115,7 +115,16 @@ export default function Teacher() {
       {created ? (
         <Created made={created} t={t} onContinue={() => add({ key: created.teacherKey, code: created.code, name: created.name })} />
       ) : !current || adding ? (
-        <Start t={t} onCreated={setCreated} onKey={(key, o) => add({ key, code: o.code, name: o.name })} onCancel={current ? () => setAdding(false) : undefined} />
+        <Start
+          t={t}
+          onCreated={async (made) => {
+            // The key exists only in this answer: keep it on the device at once, before anything else can be pressed.
+            await deviceStore.saveTeacherClass({ key: made.teacherKey, code: made.code, name: made.name });
+            setCreated(made);
+          }}
+          onKey={(key, o) => add({ key, code: o.code, name: o.name })}
+          onCancel={current ? () => setAdding(false) : undefined}
+        />
       ) : (
         <>
           {classes.length > 1 && (
@@ -139,6 +148,7 @@ export default function Teacher() {
             onSeen={(o) => (o.name !== current.name || o.code !== current.code ? deviceStore.saveTeacherClass({ ...current, name: o.name, code: o.code }).then(reload) : undefined)}
             onAdd={() => setAdding(true)}
             onRemove={() => remove(current.key)}
+            className={current.name || current.code}
           />
         </>
       )}
@@ -150,7 +160,7 @@ export default function Teacher() {
   );
 }
 
-function Start({ t, onCreated, onKey, onCancel }: { t: T; onCreated: (c: ClassCreated) => void; onKey: (key: string, overview: ClassOverview) => void; onCancel: (() => void) | undefined }) {
+function Start({ t, onCreated, onKey, onCancel }: { t: T; onCreated: (c: ClassCreated) => unknown; onKey: (key: string, overview: ClassOverview) => void; onCancel: (() => void) | undefined }) {
   const [name, setName] = useState('');
   const [teacherKey, setTeacherKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -160,7 +170,7 @@ function Start({ t, onCreated, onKey, onCancel }: { t: T; onCreated: (c: ClassCr
     setBusy(true);
     setProblem(null);
     const out = await createClass(name);
-    if (out.status === 'ok') onCreated(out.value);
+    if (out.status === 'ok') await onCreated(out.value);
     else setProblem(out.status);
     setBusy(false);
   };
@@ -291,7 +301,7 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function Cabinet({ teacherKey, code, cards, onClearCards, t, lang, onSeen, onAdd, onRemove }: { teacherKey: string; code: string; cards: ReceivedCard[]; onClearCards: () => unknown; t: T; lang: Lang; onSeen: (o: ClassOverview) => unknown; onAdd: () => void; onRemove: () => void }) {
+function Cabinet({ teacherKey, code, cards, onClearCards, t, lang, onSeen, onAdd, onRemove, className }: { teacherKey: string; code: string; cards: ReceivedCard[]; onClearCards: () => unknown; t: T; lang: Lang; onSeen: (o: ClassOverview) => unknown; onAdd: () => void; onRemove: () => void; className: string }) {
   const [data, setData] = useState<ClassOverview | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -325,7 +335,7 @@ function Cabinet({ teacherKey, code, cards, onClearCards, t, lang, onSeen, onAdd
         <Gap size={space.xl} />
         <Received code={code} cards={cards} t={t} lang={lang} topic={topic} onClear={onClearCards} />
         <Gap size={space.md} />
-        <Button kind="ghost" title={t('v2.teacher.removeClass')} onPress={onRemove} />
+        <RemoveClass teacherKey={teacherKey} name={className} t={t} onRemove={onRemove} />
       </>
     );
   }
@@ -434,11 +444,33 @@ function Cabinet({ teacherKey, code, cards, onClearCards, t, lang, onSeen, onAdd
       <Gap size={space.md} />
       <Button kind="secondary" title={t('v2.teacher.addClass')} onPress={onAdd} />
       <Gap size={space.sm} />
-      <Button kind="ghost" title={t('v2.teacher.removeClass')} onPress={onRemove} />
+      <RemoveClass teacherKey={teacherKey} name={data.name} t={t} onRemove={onRemove} />
       <Txt v="caption" style={{ marginTop: 4 }}>
         {t('v2.teacher.removeNote')}
       </Txt>
     </>
+  );
+}
+
+/**
+ * Taking a class off this device asks first and shows the key once more: without
+ * it written down somewhere, the class cannot be opened again.
+ */
+function RemoveClass({ teacherKey, name, t, onRemove }: { teacherKey: string; name: string; t: T; onRemove: () => void }) {
+  const [sure, setSure] = useState(false);
+  if (!sure) return <Button kind="ghost" title={t('v2.teacher.removeClass')} onPress={() => setSure(true)} />;
+  return (
+    <Box tint="sun" style={{ gap: space.sm }}>
+      <Txt v="small" color={colors.ink}>
+        {t('v2.teacher.removeAsk', { name })}
+      </Txt>
+      <Txt v="label" style={{ fontFamily: fonts.semi }}>
+        {teacherKey}
+      </Txt>
+      <CopyButton text={teacherKey} t={t} />
+      <Button small title={t('v2.teacher.removeSure')} onPress={onRemove} />
+      <Button small kind="ghost" title={t('v2.common.cancel')} onPress={() => setSure(false)} />
+    </Box>
   );
 }
 
@@ -462,8 +494,8 @@ function Received({ code, cards, t, lang, topic, onClear }: { code: string; card
         </Panel>
       ) : (
         <View style={{ gap: space.sm }}>
-          {cards.map(({ card }) => (
-            <Panel key={`${code}:${card.n ?? ''}`} style={{ paddingVertical: 12 }}>
+          {cards.map(({ card, receivedAt }, i) => (
+            <Panel key={`${code}:${card.n ?? `#${i}`}:${receivedAt}`} style={{ paddingVertical: 12 }}>
               <Txt v="label">{card.n ?? t('v2.teacher.noName', { n: 1 })}</Txt>
               <Txt v="small" color={colors.ink} style={{ marginTop: 2 }}>
                 {t('v2.teacher.qrRow', { r: card.r === null ? '—' : `${card.r} %`, m: card.m === null ? '—' : `${card.m} %`, a: card.a })}

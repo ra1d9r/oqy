@@ -106,15 +106,18 @@ describe('a new recovery code for a signed-in account', () => {
     const { store } = await guest();
     await store.saveAccount({ email: 'aru@mail.kz', tokens: authBody('x').tokens, expired: false });
     const s = server({ '/auth/recovery': { status: 200, body: { recoveryCode: NEW_CODE } } });
-    expect(await newRecoveryCode(store, s.opts)).toEqual({ status: 'ok', recoveryCode: NEW_CODE });
+    expect(await newRecoveryCode(store, 'secret-pass', s.opts)).toEqual({ status: 'ok', recoveryCode: NEW_CODE });
     expect(s.calls[0]!.auth).toBe('Bearer ' + authBody('x').tokens.accessToken);
+    // The password goes with it: a token alone does not replace the code.
+    expect(s.calls[0]!.body).toEqual({ password: 'secret-pass' });
   });
 
   it('says so when it fails or there is no network', async () => {
     const { store } = await guest();
     await store.saveAccount({ email: 'aru@mail.kz', tokens: authBody('x').tokens, expired: false });
-    expect(await newRecoveryCode(store, server({ '/auth/recovery': 'down' }).opts)).toEqual({ status: 'offline' });
-    expect(await newRecoveryCode(store, server({ '/auth/recovery': { status: 500 } }).opts)).toEqual({ status: 'error' });
-    expect(await newRecoveryCode(store, server({ '/auth/recovery': { status: 200, body: { recoveryCode: 5 } } }).opts)).toEqual({ status: 'error' });
+    expect(await newRecoveryCode(store, 'p', server({ '/auth/recovery': 'down' }).opts)).toEqual({ status: 'offline' });
+    expect(await newRecoveryCode(store, 'p', server({ '/auth/recovery': { status: 500 } }).opts)).toEqual({ status: 'error' });
+    expect(await newRecoveryCode(store, 'p', server({ '/auth/recovery': { status: 200, body: { recoveryCode: 5 } } }).opts)).toEqual({ status: 'error' });
+    expect(await newRecoveryCode(store, 'p', server({ '/auth/recovery': { status: 403, body: { error: 'wrong_credentials' } } }).opts)).toEqual({ status: 'wrong' });
   });
 });
