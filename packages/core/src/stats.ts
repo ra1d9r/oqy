@@ -213,3 +213,33 @@ export function streakRow(streak: Streak, today: DayNumber, length = 7): DayNumb
   const from = Math.max(start, today - length + 1);
   return Array.from({ length }, (_, i) => from + i);
 }
+
+/** What the streak screen shows (beside streakOf): the record, the month, and what is next. */
+export interface StreakSummary extends Streak {
+  /** Days with an answer in the last 30 days, today included. */
+  activeDays30: number;
+  /** Days with an answer ever. */
+  activeDaysTotal: number;
+  /** Answers per active day, rounded to one decimal; 0 without any. */
+  answersPerDay: number;
+  /** The first day of the current streak; null without one. */
+  startedDay: DayNumber | null;
+  /** Answers given today. */
+  answersToday: number;
+}
+
+export function streakSummary(log: readonly AnswerLogEntry[], today: DayNumber, dayOf: DayOf = localDay): StreakSummary {
+  const byDay = answersByDay(log.filter((e) => e.answer.type !== 'explanation'), today, dayOf);
+  const streak = streakOf(byDay, today);
+  const active = [...byDay].filter(([, n]) => n >= ANSWERS_PER_DAY);
+  const answers = active.reduce((s, [, n]) => s + n, 0);
+  const lastDone = streak.todayDone ? today : today - 1;
+  return {
+    ...streak,
+    activeDays30: active.filter(([d]) => d > today - 30).length,
+    activeDaysTotal: active.length,
+    answersPerDay: active.length ? Math.round((10 * answers) / active.length) / 10 : 0,
+    startedDay: streak.current > 0 ? lastDone - streak.current + 1 : null,
+    answersToday: byDay.get(today) ?? 0,
+  };
+}
