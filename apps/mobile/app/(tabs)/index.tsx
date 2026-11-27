@@ -14,7 +14,6 @@ import { Appear, useCountUp } from '../../src/ui/anim';
 import { AnimatedFlame } from '../../src/ui/AnimatedFlame';
 import { TilePattern } from '../../src/ui/TilePattern';
 import { CaseOfDayCard, useCaseOfDay } from '../../src/ui/CaseOfDay';
-import { GoalDialog } from '../../src/ui/GoalDialog';
 import { Icon } from '../../src/ui/Icon';
 import { WeekCard } from '../../src/ui/WeekCard';
 import { ClassTasks } from '../../src/ui/ClassTasks';
@@ -31,7 +30,6 @@ const TIPS = 10;
  */
 export default function Home() {
   const { user, account, pack, log, synced, reviews, plan, connection, syncing, t, lang, dayCountedAt } = useApp();
-  const [goalOpen, setGoalOpen] = useState(false);
   const now = new Date();
   const today = localDay(now);
   const byDay = answersByDay(log, today);
@@ -49,7 +47,7 @@ export default function Home() {
   const syncText = syncing ? t('v2.home.syncing') : unsent ? t('v2.home.unsent', { count: unsent }) : t('v2.home.saved');
 
   return (
-    <Screen padTop={space.md} overlay={<GoalDialog visible={goalOpen} onClose={() => setGoalOpen(false)} />}>
+    <Screen padTop={space.md}>
       <Row style={{ justifyContent: 'space-between' }}>
         <Txt v="d2" style={{ fontFamily: fonts.displayBlack }}>
           oqy<Txt v="d2" color={colors.blue} style={{ fontFamily: fonts.displayBlack }}>!</Txt>
@@ -149,7 +147,7 @@ export default function Home() {
               </Row>
             </Tile>
             <View style={styles.pencil}>
-              <IconButton framed icon="pencil" label={t('v2.home.editGoal')} onPress={() => setGoalOpen(true)} />
+              <IconButton framed icon="pencil" label={t('v2.home.editGoal')} onPress={() => router.push('/settings')} />
             </View>
           </View>
           <View style={{ flex: 1 }}>

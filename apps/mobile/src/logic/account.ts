@@ -1,10 +1,11 @@
-import { AuthResponse, RestoreResponse, type AccountSettings, type AuthError } from '@orleu/core';
+import { AuthResponse, RecoveryResponse, RestoreResponse, type AccountSettings, type AuthError } from '@orleu/core';
 import { callApi, parseJson, studentCall, type ApiOptions, type ApiReply } from '../api/http';
 import type { AppStore, StudentUser } from '../storage/appStore';
 import type { CourseFileStore } from '../storage/courseFile';
 
 export type AccountOutcome =
-  | { status: 'ok'; merged: number }
+  /** `recoveryCode`: a new one the person must be shown (after sign-up or a reset). `loggedIn: false`: the password changed but this device is not in yet. */
+  | { status: 'ok'; merged: number; recoveryCode?: string; loggedIn?: boolean }
   /** Accounts need the network; learning does not. */
   | { status: 'offline' }
   | { status: 'error'; error: AuthError | 'other'; retryAfterSec?: number };
@@ -35,7 +36,7 @@ export async function signUp(store: AppStore, input: { email: string; password: 
   if (parsed.data.account.studentId !== user.studentId) return { status: 'error', error: 'other' };
   await store.saveUser({ ...user, name: input.name });
   await store.saveAccount({ email: parsed.data.account.email, tokens: parsed.data.tokens, expired: false });
-  return { status: 'ok', merged: 0 };
+  return { status: 'ok', merged: 0, ...(parsed.data.recoveryCode ? { recoveryCode: parsed.data.recoveryCode } : {}) };
 }
 
 /**
@@ -122,4 +123,27 @@ export async function pushSettings(store: AppStore, opts: ApiOptions = {}): Prom
   if (reply.kind !== 'reply' || reply.status !== 200) return 'later';
   await store.setSettingsDirty(false);
   return 'sent';
+}
+
+/**
+ * A forgotten password: the email and the recovery code set a new password
+ * (no email is sent). The server then gives a new recovery code, which the
+ * person has to see even if the login that follows fails, so it is returned
+ * either way; the login after it brings the guest's answers along as usual.
+ */
+export async function resetPassword(store: AppStore, input: { email: string; recoveryCode: string; newPassword: string }, opts: ApiOptions = {}): Promise<AccountOutcome> {
+  const reply = await callApi('/auth/reset', { method: 'POST', body: { email: input.email, recoveryCode: input.recoveryCode, newPassword: input.newPassword } }, opts);
+  if (reply.kind === 'offline') return { status: 'offline' };
+  const parsed = RecoveryResponse.safeParse(parseJson(reply.text));
+  if (reply.status !== 200 || !parsed.success) return failed(reply);
+  const entered = await signIn(store, { email: input.email, password: input.newPassword }, opts);
+  return { status: 'ok', merged: entered.status === 'ok' ? entered.merged : 0, recoveryCode: parsed.data.recoveryCode, loggedIn: entered.status === 'ok' };
+}
+
+/** A signed-in account asks for a new recovery code; the old one stops working. */
+export async function newRecoveryCode(store: AppStore, opts: ApiOptions = {}): Promise<{ status: 'ok'; recoveryCode: string } | { status: 'offline' } | { status: 'error' }> {
+  const reply = await studentCall(store, '/auth/recovery', {}, opts);
+  if (reply.kind === 'offline') return { status: 'offline' };
+  const parsed = RecoveryResponse.safeParse(parseJson(reply.text));
+  return reply.status === 200 && parsed.success ? { status: 'ok', recoveryCode: parsed.data.recoveryCode } : { status: 'error' };
 }

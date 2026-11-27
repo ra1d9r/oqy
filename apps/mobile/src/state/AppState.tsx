@@ -8,7 +8,7 @@ import { MemoryKeyValueStore } from '../storage/kv';
 import { SKILLS } from '../content/bundled';
 import { translate, type MessageKey, type Params } from '../i18n';
 import { uuidv4 } from '../ids';
-import { pushSettings, signIn as signInAccount, signOut as signOutAccount, signUp as signUpAccount, type AccountOutcome } from '../logic/account';
+import { pushSettings, resetPassword as resetPasswordAccount, signIn as signInAccount, signOut as signOutAccount, signUp as signUpAccount, type AccountOutcome } from '../logic/account';
 import { awaitingAiCount, explainAnswer, pendingWork, registerStudent, submitAnswer, switchLanguage, unsyncedCount } from '../logic/session';
 import { dayJustCounted, studentStats } from '../logic/stats';
 import type { AppStore, StoredAccount, StudentUser } from '../storage/appStore';
@@ -81,6 +81,8 @@ interface AppState extends Snapshot {
   signUp: (input: { email: string; password: string; name: string | null }) => Promise<AccountOutcome>;
   /** Logs this device into an account and brings its progress. */
   signIn: (input: { email: string; password: string }) => Promise<AccountOutcome>;
+  /** A forgotten password, by the recovery code from sign-up; logs this device in after it. */
+  resetPassword: (input: { email: string; recoveryCode: string; newPassword: string }) => Promise<AccountOutcome>;
   /**
    * Logs out and clears the device. With unsent answers it first tries to
    * send them; if some are still unsent it stops and says how many, unless
@@ -383,6 +385,26 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
     [store, reload, auto],
   );
 
+  const resetPassword = useCallback<AppState['resetPassword']>(
+    async (input) => {
+      // The same care as a login: no sync between reading the device's log and replacing it.
+      await inFlight.current;
+      auto.pause(true);
+      try {
+        const out = await resetPasswordAccount(store, input);
+        await reload();
+        if (out.status === 'ok' && out.loggedIn) {
+          earnedRef.current = null;
+          await runSyncRef.current();
+        }
+        return out;
+      } finally {
+        auto.pause(false);
+      }
+    },
+    [store, reload, auto],
+  );
+
   const signOut = useCallback<AppState['signOut']>(
     async (force = false) => {
       if (!force) {
@@ -406,8 +428,8 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
   );
 
   const value = useMemo<AppState>(
-    () => ({ ...snapshot, dayCountedAt, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, markLessonRead, signUp, signIn, signOut }),
-    [snapshot, dayCountedAt, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, markLessonRead, signUp, signIn, signOut],
+    () => ({ ...snapshot, dayCountedAt, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, markLessonRead, signUp, signIn, resetPassword, signOut }),
+    [snapshot, dayCountedAt, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, markLessonRead, signUp, signIn, resetPassword, signOut],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

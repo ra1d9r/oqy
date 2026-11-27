@@ -12,7 +12,6 @@ import { studentReview } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { Appear } from '../../src/ui/anim';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
-import { GoalDialog } from '../../src/ui/GoalDialog';
 import { Icon } from '../../src/ui/Icon';
 import { Section } from '../../src/ui/Section';
 import { Gap, Row, Screen, Tile, Txt, TypeTag, colors, space, EmptyHint, Chip } from '../../src/ui/kit';
@@ -36,7 +35,6 @@ interface TodayItem {
  */
 export default function Practice() {
   const { user, pack, log, synced, reviews, plan, courseFile, t, lang } = useApp();
-  const [goalOpen, setGoalOpen] = useState(false);
   const left = pack ? remainingTasks(pack, log, synced).length : 0;
   // AI reviews of the latest «почему?» answers (methods): the student sees what the AI thought of the reasoning.
   const whys = aiReviews(log, reviews, 2, ['explanation']);
@@ -66,7 +64,7 @@ export default function Practice() {
 
   const goal = user?.dailyGoal ?? PLAN_SIZE;
   return (
-    <Screen padTop={space.md} overlay={<GoalDialog visible={goalOpen} onClose={() => setGoalOpen(false)} />}>
+    <Screen padTop={space.md}>
       <Txt v="d1" header>
         {t('v2.tab.practice')}
       </Txt>
@@ -81,7 +79,7 @@ export default function Practice() {
           </Txt>
         </View>
         {/* The daily goal: how many items the plan of the day has. Done items stay when it changes. */}
-        {user && <Chip role="button" label={user.dailyMinutes ? t('v2.minutes.chip', { m: user.dailyMinutes }) : t('v2.goal.chip', { n: goal })} icon="pencil" a11yLabel={t('v2.goal.edit', { n: goal })} onPress={() => setGoalOpen(true)} />}
+        {user && <Chip role="button" label={user.dailyMinutes ? t('v2.minutes.chip', { m: user.dailyMinutes }) : t('v2.goal.chip', { n: goal })} icon="pencil" a11yLabel={t('v2.goal.edit', { n: goal })} onPress={() => router.push('/settings')} />}
       </Row>
       <Txt v="small" style={{ marginTop: space.sm }}>
         {progress.plan.rationale ?? t('v2.practice.todayBody')}
