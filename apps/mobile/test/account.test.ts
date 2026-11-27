@@ -175,7 +175,7 @@ describe('look and settings on the account (stage 8)', () => {
     const a = await device(1, s);
     await signUp(a.store, { email: 'erlan@mail.kz', password: 'secret-pass', name: 'Ерлан' }, s.opts);
     const user = (await a.store.loadUser())!;
-    await a.store.saveUser({ ...user, grade: 9, avatar: { color: '#3b7a57', pattern: 2 }, look: { flameColor: 'sun', flameShape: 'classic', tile: 'sky' } });
+    await a.store.saveUser({ ...user, grade: 9, avatar: { color: '#3b7a57', pattern: 2 }, look: { flameColor: 'sun', flameShape: 'classic', tile: 'sky' }, dailyGoal: 6 });
     await a.store.setSettingsDirty(true);
     s.setOnline(false);
     expect(await pushSettings(a.store, s.opts)).toBe('later');
@@ -187,7 +187,7 @@ describe('look and settings on the account (stage 8)', () => {
 
     const b = new AppStore(new MemoryKeyValueStore());
     await signIn(b, { email: 'erlan@mail.kz', password: 'secret-pass' }, s.opts);
-    expect(await b.loadUser()).toMatchObject({ grade: 9, avatar: { color: '#3b7a57', pattern: 2 }, look: { flameColor: 'sun', tile: 'sky' } });
+    expect(await b.loadUser()).toMatchObject({ grade: 9, avatar: { color: '#3b7a57', pattern: 2 }, look: { flameColor: 'sun', tile: 'sky' }, dailyGoal: 6 });
   });
 
   it('a picture avatar and an own photo go to the account and come to another device', async () => {

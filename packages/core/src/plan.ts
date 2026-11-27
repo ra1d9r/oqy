@@ -26,6 +26,11 @@ import { bktOf, type TopicBkt } from './methods';
  * review half done does not vanish because its first answer moved its date.
  */
 export const PLAN_SIZE = 4;
+/** Daily goals the student chooses from: a light day, the usual one, an intense one. */
+export const DAILY_GOALS = [2, 4, 6] as const;
+export type DailyGoal = (typeof DAILY_GOALS)[number];
+/** The size a plan was built for: plans made before the goal had PLAN_SIZE. */
+export const planSizeOf = (plan: Pick<DailyPlan, 'size'>) => plan.size ?? PLAN_SIZE;
 export const MAX_ZHUMBAK_IN_PLAN = 1;
 /** Kazakhstan, one zone since 2024: the server's day when the client does not send its offset. */
 export const DEFAULT_TZ_OFFSET_MINUTES = 300;
@@ -401,10 +406,10 @@ export function keptItems(previous: DailyPlan | null | undefined, day: DayNumber
  * for today, else the code plan from the answers before today, so it stays
  * the same all day and only fills up with «done».
  */
-export function devicePlan(input: PlanInput, fromServer: DailyPlan | null | undefined): DailyPlan {
-  if (fromServer && fromServer.day === input.today && fromServer.lang === input.lang) return fromServer;
+export function devicePlan(input: PlanInput, fromServer: DailyPlan | null | undefined, n: number = PLAN_SIZE): DailyPlan {
+  if (fromServer && fromServer.day === input.today && fromServer.lang === input.lang && planSizeOf(fromServer) === n) return fromServer;
   const dayOf = input.dayOf ?? localDay;
   const before = input.log.filter((e) => dayOf(new Date(e.answeredAt)) < input.today);
   const state = planState({ ...input, log: before });
-  return { day: input.today, lang: input.lang, items: codePlan(state.candidates), selectedBy: 'code' };
+  return { day: input.today, lang: input.lang, items: codePlan(state.candidates, [], n), selectedBy: 'code', size: n };
 }

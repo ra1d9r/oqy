@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router, type Href } from 'expo-router';
 import { View } from 'react-native';
-import { zhumbakLevel, type ModuleName, type PlanItem } from '@orleu/core';
+import { zhumbakLevel, type ModuleName, type PlanItem, DAILY_GOALS, PLAN_SIZE } from '@orleu/core';
 import { SKILLS, taskById } from '../../src/content/bundled';
 import { skillTitle, type MessageKey } from '../../src/i18n';
 import { planItemHref, todayPlan, type TodayPlan } from '../../src/logic/plan';
@@ -12,7 +12,7 @@ import { studentReview } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
 import { Icon } from '../../src/ui/Icon';
-import { Gap, Row, Screen, Seg, Tile, Txt, TypeTag, colors, space } from '../../src/ui/kit';
+import { Gap, Row, Screen, Seg, Tile, Txt, TypeTag, colors, space, EmptyHint, Chip } from '../../src/ui/kit';
 import type { Tint } from '../../src/ui/theme';
 
 type Section = 'today' | ModuleName;
@@ -32,13 +32,13 @@ interface TodayItem {
  * subject, where the student first picks the format: жұмбақтар or tests.
  */
 export default function Practice() {
-  const { user, pack, log, synced, reviews, plan, courseFile, t, lang } = useApp();
+  const { user, pack, log, synced, reviews, plan, courseFile, t, lang, updateUser } = useApp();
   const [section, setSection] = useState<Section>('today');
   const left = pack ? remainingTasks(pack, log, synced).length : 0;
   // AI reviews of the latest «почему?» answers (methods): the student sees what the AI thought of the reasoning.
   const whys = aiReviews(log, reviews, 2, ['explanation']);
   // The same «N из 4» as on Home: the items of the plan done today.
-  const progress = todayPlan(log, reviews, plan, lang);
+  const progress = todayPlan(log, reviews, plan, lang, new Date(), user?.dailyGoal);
   const today = user ? todayItems(lang, pack ? left : 0, log, progress, studentReview(log, reviews, pack), t) : [];
   // The offline course of the day, beside the plan (stage 5).
   if (user) {
@@ -89,7 +89,22 @@ export default function Practice() {
           <Txt v="small" style={{ marginTop: 4 }}>
             {progress.plan.rationale ?? t('v2.practice.todayBody')}
           </Txt>
+          {/* Daily goal: how many items the plan of the day has. Done items stay when it changes. */}
+          {user && (
+            <Row gap={space.sm} style={{ marginTop: space.md, alignItems: 'center', flexWrap: 'wrap' }}>
+              <Txt v="caption">{t('v2.goal.label')}</Txt>
+              {DAILY_GOALS.map((g) => (
+                <Chip key={g} label={t(`v2.goal.${g}` as MessageKey)} on={(user.dailyGoal ?? PLAN_SIZE) === g} onPress={() => void updateUser({ dailyGoal: g })} />
+              ))}
+            </Row>
+          )}
           <Gap size={space.md} />
+          {progress.total > 0 && progress.done === progress.total && (
+            <>
+              <EmptyHint icon="check" text={t('v2.empty.allDone')} />
+              <Gap size={space.md} />
+            </>
+          )}
           {today.map((x) => (
             <TaskTile key={x.key} item={x} t={t} />
           ))}
