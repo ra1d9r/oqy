@@ -93,6 +93,32 @@ describe('the offline course of the day', () => {
     expect(Course.parse((await download()).json).id).not.toBe(course.id);
   });
 
+  it('counts only what was answered: tasks left untouched in a half-done course stay unseen and come again (12.5)', async () => {
+    const { storage, post, download } = await setup();
+    const course = Course.parse((await download()).json);
+    const step = course.blocks.find((b) => b.kind === 'step' && b.tasks.length >= 2)!;
+    expect(step).toBeDefined();
+    // One answer of the step block, nothing else: the student closed the app half-way.
+    const file = new MemoryLocalStore();
+    const first = step.tasks[0]!;
+    await answerOffline(file, blockPack(course, step), first.id, answerOf(first), { now: new Date(NOW.getTime() + 60_000) });
+    const res = CourseSubmitResponse.parse(
+      (await post('/course/submit', { courseId: course.id, studentId: STUDENT, profileVersion: 1, submittedAt: NOW.toISOString(), entries: await file.readLog(), lang: 'ru', tzOffsetMinutes: 300 })).json,
+    );
+    expect(res.status).toBe('accepted');
+
+    const courseTaskIds = new Set(course.blocks.flatMap((b) => b.tasks.map((t) => t.id)));
+    const logged = (await storage.getLog(STUDENT)).filter((p) => courseTaskIds.has(p.entry.taskId));
+    // Only the one answer is in the log: no entry, score or review for the untouched tasks.
+    expect(logged.map((p) => p.entry.taskId)).toEqual([first.id]);
+
+    // The next course still offers the step's untouched tasks: they were never seen.
+    const next = Course.parse((await download()).json);
+    const nextIds = new Set(next.blocks.flatMap((b) => b.tasks.map((t) => t.id)));
+    expect(step.tasks.slice(1).some((t) => nextIds.has(t.id))).toBe(true);
+    expect(nextIds.has(first.id)).toBe(false);
+  });
+
   it('takes a «почему?» written in the course file next to its answer, once (M2)', async () => {
     const { storage, post, download } = await setup();
     const course = Course.parse((await download()).json);
