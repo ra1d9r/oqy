@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, Share, StyleSheet, TextInput, View } from 'react-native';
-import { ASSIGN_COUNTS, type ASSIGN_DUE_DAYS, type ClassAttention, type ClassCreated, type ClassOverview, type ClassStudentRow } from '@orleu/core';
+import { ASSIGN_COUNTS, decodeResultCard, type ASSIGN_DUE_DAYS, type ClassAttention, type ClassCreated, type ClassOverview, type ClassResultCard, type ClassStudentRow } from '@orleu/core';
 import { assignTopic, createClass, loadOverview, unassignTopic, type ClassOutcome } from '../src/api/classroom';
 import { SKILLS } from '../src/content/bundled';
 import { skillTitle, type MessageKey } from '../src/i18n';
 import { classReportHtml } from '../src/logic/classReport';
+import { dateOfDay } from '../src/logic/stats';
 import { useApp } from '../src/state/AppState';
-import type { TeacherClass } from '../src/storage/appStore';
+import type { ReceivedCard, TeacherClass } from '../src/storage/appStore';
 import { deviceStore } from '../src/storage/device';
 import { formatDate } from '../src/ui/dates';
 import { Box, Button, Chip, Gap, Header, Loading, Notice, Panel, Row, Screen, Txt, colors, space } from '../src/ui/kit';
@@ -42,15 +43,41 @@ export default function Teacher() {
   const [active, setActive] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [created, setCreated] = useState<ClassCreated | null>(null);
+  const [cards, setCards] = useState<ReceivedCard[]>([]);
+  const [imported, setImported] = useState<{ kind: 'ok'; card: ClassResultCard } | { kind: 'bad' } | null>(null);
 
   const reload = useCallback(async () => {
     const list = await deviceStore.loadTeacherClasses();
     setClasses(list);
+    setCards(await deviceStore.loadReceivedCards());
     return list;
   }, []);
   useEffect(() => {
     void reload().then((list) => setActive(list[0]?.key ?? null));
   }, [reload]);
+
+  // A student's QR code opens this page with the card after «#»: read it, keep it, take it off the address.
+  // It is read when the page opens and again if the address changes under an open page.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof location === 'undefined') return;
+    const take = () => {
+      const m = /^#r=(.+)$/.exec(location.hash);
+      if (!m) return;
+      history.replaceState(null, '', location.pathname);
+      const card = decodeResultCard(m[1]!);
+      if (!card) {
+        setImported({ kind: 'bad' });
+        return;
+      }
+      void deviceStore.saveReceivedCard({ card, receivedAt: new Date().toISOString() }).then(async () => {
+        setImported({ kind: 'ok', card });
+        setCards(await deviceStore.loadReceivedCards());
+      });
+    };
+    take();
+    window.addEventListener('hashchange', take);
+    return () => window.removeEventListener('hashchange', take);
+  }, []);
 
   if (!ready || classes === undefined) return <Loading />;
 
@@ -70,6 +97,21 @@ export default function Teacher() {
 
   return (
     <Screen header={<Header title={t('v2.teacher.title')} onBack={goBack} />}>
+      {imported && (
+        <>
+          <Notice
+            tone={imported.kind === 'ok' ? 'good' : 'warn'}
+            text={
+              imported.kind === 'bad'
+                ? t('v2.teacher.qrBad')
+                : classes.some((c) => c.code === imported.card.k)
+                  ? t('v2.teacher.qrGot', { name: imported.card.n ?? t('v2.teacher.noName', { n: 1 }) })
+                  : t('v2.teacher.qrOther', { code: imported.card.k })
+            }
+          />
+          <Gap size={space.md} />
+        </>
+      )}
       {created ? (
         <Created made={created} t={t} onContinue={() => add({ key: created.teacherKey, code: created.code, name: created.name })} />
       ) : !current || adding ? (
@@ -89,6 +131,9 @@ export default function Teacher() {
           <Cabinet
             key={current.key}
             teacherKey={current.key}
+            code={current.code}
+            cards={cards.filter((c) => c.card.k === current.code)}
+            onClearCards={() => deviceStore.clearReceivedCards(current.code).then(reload)}
             t={t}
             lang={lang}
             onSeen={(o) => (o.name !== current.name || o.code !== current.code ? deviceStore.saveTeacherClass({ ...current, name: o.name, code: o.code }).then(reload) : undefined)}
@@ -246,7 +291,7 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function Cabinet({ teacherKey, t, lang, onSeen, onAdd, onRemove }: { teacherKey: string; t: T; lang: Lang; onSeen: (o: ClassOverview) => unknown; onAdd: () => void; onRemove: () => void }) {
+function Cabinet({ teacherKey, code, cards, onClearCards, t, lang, onSeen, onAdd, onRemove }: { teacherKey: string; code: string; cards: ReceivedCard[]; onClearCards: () => unknown; t: T; lang: Lang; onSeen: (o: ClassOverview) => unknown; onAdd: () => void; onRemove: () => void }) {
   const [data, setData] = useState<ClassOverview | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -277,7 +322,9 @@ function Cabinet({ teacherKey, t, lang, onSeen, onAdd, onRemove }: { teacherKey:
         {problem && <Notice tone="warn" text={t(ERRORS[problem])} />}
         <Gap size={space.md} />
         <Button kind="secondary" title={t('v2.teacher.refresh')} disabled={loading} onPress={load} />
-        <Gap size={space.sm} />
+        <Gap size={space.xl} />
+        <Received code={code} cards={cards} t={t} lang={lang} topic={topic} onClear={onClearCards} />
+        <Gap size={space.md} />
         <Button kind="ghost" title={t('v2.teacher.removeClass')} onPress={onRemove} />
       </>
     );
@@ -374,6 +421,9 @@ function Cabinet({ teacherKey, t, lang, onSeen, onAdd, onRemove }: { teacherKey:
       )}
 
       <Gap size={space.xl} />
+      <Received code={code} cards={cards} t={t} lang={lang} topic={topic} onClear={onClearCards} />
+
+      <Gap size={space.xl} />
       <Button title={t('v2.teacher.refresh')} disabled={loading} onPress={load} />
       <CopyButton text={report} t={t} kind="secondary" label={t('v2.teacher.share')} />
       {canPrint && (
@@ -387,6 +437,48 @@ function Cabinet({ teacherKey, t, lang, onSeen, onAdd, onRemove }: { teacherKey:
       <Button kind="ghost" title={t('v2.teacher.removeClass')} onPress={onRemove} />
       <Txt v="caption" style={{ marginTop: 4 }}>
         {t('v2.teacher.removeNote')}
+      </Txt>
+    </>
+  );
+}
+
+/**
+ * Summaries students showed by QR code, kept apart from what the server knows:
+ * a card can be made by anyone, so it carries its date. Works with no network.
+ */
+function Received({ code, cards, t, lang, topic, onClear }: { code: string; cards: ReceivedCard[]; t: T; lang: Lang; topic: (id: string) => string; onClear: () => unknown }) {
+  return (
+    <>
+      <Txt v="d3" header>
+        {t('v2.teacher.qrTitle')}
+      </Txt>
+      <Txt v="small" style={{ marginTop: 4 }}>
+        {t('v2.teacher.qrLead')}
+      </Txt>
+      <Gap size={space.sm} />
+      {cards.length === 0 ? (
+        <Panel style={{ paddingVertical: 14 }}>
+          <Txt v="small">{t('v2.teacher.qrNone')}</Txt>
+        </Panel>
+      ) : (
+        <View style={{ gap: space.sm }}>
+          {cards.map(({ card }) => (
+            <Panel key={`${code}:${card.n ?? ''}`} style={{ paddingVertical: 12 }}>
+              <Txt v="label">{card.n ?? t('v2.teacher.noName', { n: 1 })}</Txt>
+              <Txt v="small" color={colors.ink} style={{ marginTop: 2 }}>
+                {t('v2.teacher.qrRow', { r: card.r === null ? '—' : `${card.r} %`, m: card.m === null ? '—' : `${card.m} %`, a: card.a })}
+              </Txt>
+              <Txt v="caption" color={colors.ink2} style={{ marginTop: 2 }}>
+                {t('v2.teacher.qrDate', { date: formatDate(dateOfDay(card.t), lang, { day: true, month: true }) })}
+                {card.w.length ? ` · ${t('v2.teacher.weakOf', { topics: card.w.map(topic).join(', ') })}` : ''}
+              </Txt>
+            </Panel>
+          ))}
+          <Button small kind="ghost" title={t('v2.teacher.qrClear')} onPress={onClear} />
+        </View>
+      )}
+      <Txt v="caption" style={{ marginTop: 6 }}>
+        {t('v2.teacher.qrNote')}
       </Txt>
     </>
   );

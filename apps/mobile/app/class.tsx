@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Redirect } from 'expo-router';
-import { StyleSheet, TextInput } from 'react-native';
-import { isClassCode } from '@orleu/core';
+import { Platform, StyleSheet, TextInput } from 'react-native';
+import { encodeResultCard, isClassCode, localDay, resultCardOf } from '@orleu/core';
+import { apiBaseUrl } from '../src/api/http';
 import { joinClass, leaveClass, type ClassOutcome } from '../src/api/classroom';
+import { studentClassRow } from '../src/logic/stats';
 import { useApp } from '../src/state/AppState';
 import { deviceStore } from '../src/storage/device';
 import type { StoredClass } from '../src/storage/appStore';
 import { ClassTasks } from '../src/ui/ClassTasks';
+import { QrCode } from '../src/ui/QrCode';
 import { Box, Button, Gap, Header, Loading, Notice, Screen, Txt, colors, space } from '../src/ui/kit';
 import { goBack } from '../src/ui/nav';
 import { fonts } from '../src/ui/theme';
@@ -26,7 +29,9 @@ const ERRORS = {
  * (the class view on the server), never the answers.
  */
 export default function SchoolClass() {
-  const { ready, user, t } = useApp();
+  const { ready, user, pack, log, reviews, t } = useApp();
+  const [qr, setQr] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [mine, setMine] = useState<StoredClass | null | undefined>(undefined);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -49,6 +54,13 @@ export default function SchoolClass() {
     setBusy(false);
   };
 
+  /** The link the teacher's camera opens: the card is after «#», which a browser never sends to a server. */
+  const cardLink = (classCode: string) => {
+    const row = studentClassRow(log, reviews, pack, user.name ?? null);
+    const base = Platform.OS === 'web' && typeof location !== 'undefined' ? location.origin : apiBaseUrl();
+    return `${base.replace(/\/+$/, '')}/teacher#r=${encodeResultCard(resultCardOf(row, classCode, localDay(new Date())))}`;
+  };
+
   return (
     <Screen header={<Header title={t('v2.class.title')} onBack={goBack} />}>
       {mine ? (
@@ -61,6 +73,35 @@ export default function SchoolClass() {
           </Box>
           <Gap size={space.lg} />
           <ClassTasks />
+          <Gap size={space.lg} />
+          {qr ? (
+            <>
+              <Txt v="kicker">{t('v2.class.qrTitle')}</Txt>
+              <Gap size={space.sm} />
+              <QrCode text={cardLink(mine.code)} label={t('v2.class.qrLabel')} size={300} />
+              <Txt v="small" style={{ marginTop: space.sm }}>
+                {t('v2.class.qrNote')}
+              </Txt>
+              <Gap size={space.sm} />
+              <Button
+                small
+                kind="secondary"
+                title={copied ? t('v2.class.qrCopied') : t('v2.class.qrCopy')}
+                onPress={async () => {
+                  try {
+                    await navigator.clipboard.writeText(cardLink(mine.code));
+                    setCopied(true);
+                  } catch {
+                    setCopied(false);
+                  }
+                }}
+              />
+              <Gap size={space.sm} />
+              <Button kind="ghost" title={t('v2.class.qrHide')} onPress={() => setQr(false)} />
+            </>
+          ) : (
+            <Button title={t('v2.class.qrShow')} onPress={() => setQr(true)} />
+          )}
           <Gap size={space.lg} />
           <Button
             kind="secondary"

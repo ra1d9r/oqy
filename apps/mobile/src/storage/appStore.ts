@@ -3,6 +3,7 @@ import {
   AnswerLogEntry,
   AuthTokens,
   AvatarStyle,
+  ClassResultCard,
   Look,
   DailyPlan,
   IsoDateTime,
@@ -60,6 +61,13 @@ const KEYS = {
   lessonsRead: 'lessonsRead',
   schoolClass: 'schoolClass',
 } as const;
+
+/** A summary a student showed by QR code, and when the teacher got it. */
+export const ReceivedCard = z.strictObject({ card: ClassResultCard, receivedAt: z.string() });
+export type ReceivedCard = z.infer<typeof ReceivedCard>;
+const RECEIVED_CARDS = 'receivedCards';
+/** A teacher's list is not an archive. */
+const MAX_RECEIVED_CARDS = 300;
 
 /** The teacher's classes live apart from the student's keys: signing a student out must not lock a teacher out. */
 const TEACHER_CLASSES = 'teacherClasses';
@@ -285,6 +293,33 @@ export class AppStore implements LocalStore {
       const clean = TeacherClass.parse({ ...entry, key: entry.key.trim() });
       const at = list.findIndex((c) => c.key === clean.key);
       await this.write(TEACHER_CLASSES, at >= 0 ? list.map((c, i) => (i === at ? clean : c)) : [...list, clean]);
+    });
+  }
+
+  /** Cards received by QR code, newest first. */
+  async loadReceivedCards(): Promise<ReceivedCard[]> {
+    return (await this.read(RECEIVED_CARDS, z.array(ReceivedCard))) ?? [];
+  }
+
+  /** Keeps a card; a newer card of the same student (same class and name) replaces the older one. */
+  saveReceivedCard(entry: ReceivedCard) {
+    return this.serial(async () => {
+      const list = (await this.read(RECEIVED_CARDS, z.array(ReceivedCard))) ?? [];
+      const same = (c: ReceivedCard) => c.card.k === entry.card.k && (c.card.n ?? '') === (entry.card.n ?? '');
+      const older = list.find(same);
+      // An older card than the one already here changes nothing.
+      if (older && older.card.t > entry.card.t) return;
+      await this.write(RECEIVED_CARDS, [ReceivedCard.parse(entry), ...list.filter((c) => !same(c))].slice(0, MAX_RECEIVED_CARDS));
+    });
+  }
+
+  /** Clears the cards of one class code. */
+  clearReceivedCards(classCode: string) {
+    return this.serial(async () => {
+      const list = (await this.read(RECEIVED_CARDS, z.array(ReceivedCard))) ?? [];
+      const rest = list.filter((c) => c.card.k !== classCode);
+      if (rest.length) await this.write(RECEIVED_CARDS, rest);
+      else await this.kv.removeItem(this.key(RECEIVED_CARDS));
     });
   }
 

@@ -23,3 +23,4 @@ export * from './week';
 export * from './mistakes';
 export * from './textbook';
 export * from './classroom';
+export * from './resultCard';
