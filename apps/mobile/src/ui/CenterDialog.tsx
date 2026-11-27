@@ -1,14 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { openDim } from './dialogDim';
 import { Icon } from './Icon';
 import { duration, spring, useReducedMotion } from './motion';
 import { colors, hardShadow, space, strokeThick } from './theme';
 
 /**
  * A dialog in the middle of the screen it belongs to, not a system modal:
- * it covers only that screen, so the tab bar below stays visible and lit.
- * Closes on a tap outside the card, on «✕» and on the system «back» (Escape
+ * it covers only that screen; the tab bar outside it dims along through
+ * dialogDim (a tap there closes the dialog too). Closes on a tap outside the card, on «✕» and on the system «back» (Escape
  * on the web). The dim layer is a sibling of the card, never its parent: a
  * button inside a button breaks hydration on the web.
  *
@@ -32,6 +33,11 @@ export function CenterDialog({
   const [mounted, setMounted] = useState(visible);
   const fade = useSharedValue(0);
   const scale = useSharedValue(0.92);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  // The tab bar dims while the dialog is open.
+  useEffect(() => (visible ? openDim(() => closeRef.current()) : undefined), [visible]);
 
   useEffect(() => {
     if (visible) {
