@@ -1,11 +1,17 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
-import { MAX_FREE_TEXT, errorsFound, hintsOf, isClosedTask, recallVerdict, rightAnswerText, type Answer, type ClosedTask, type Task } from '@orleu/core';
+import Animated from 'react-native-reanimated';
+import { MAX_FREE_TEXT, errorsFound, hintsOf, isClosedTask, recallVerdict, type Answer, type Task } from '@orleu/core';
 import type { MessageKey, Params } from '../i18n';
 import { parseTyped, type Selection } from '../logic/session';
 import { ErrorHuntView, InvestigationView, NumericInput, RiddleView } from './formats';
 import { ClozeView, MatchView, OrderView, startOrder } from './newFormats';
+import { Appear, Confetti, PopIn, useAnswerMotion } from './anim';
+import { Icon } from './Icon';
 import { Box, Button, Choice, Gap, Panel, Row, Txt, colors, space } from './kit';
+import { haptic } from './motion';
+import { SourceCard } from './SourceCard';
+import { stripNumbering } from './taskText';
 import { fonts } from './theme';
 
 type T = (key: MessageKey, params?: Params) => string;
@@ -100,34 +106,85 @@ function RecallGate({ task, t, active, revealed, wrong, onRecall, children }: { 
 }
 
 /**
- * Strategy hints (methods M7): opened one by one, only as many as the topic
- * allows; nothing is shown when it allows none. An opened hint is sent with
- * the answer and makes a right answer count as helped.
+ * Strategy hints (methods M7) and riddle hints: one button «Подсказка 0/3»,
+ * each press opens the next hint as a card under it. Only as many as the
+ * topic allows; nothing is shown when it allows none. The rules of points
+ * for hints are the caller's and do not change here.
  */
 function HintBox({ hints, opened, revealed, onOpen, t }: { hints: readonly string[]; opened: number; revealed: boolean; onOpen: () => void; t: T }) {
   if (hints.length === 0) return null;
+  const all = opened >= hints.length;
   return (
-    <View style={{ marginBottom: space.md }}>
+    <View style={{ marginTop: space.md }}>
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Button
+          small
+          kind="secondary"
+          icon="question"
+          title={t('v2.hint.button', { n: opened, total: hints.length })}
+          onPress={onOpen}
+          disabled={revealed || all}
+        />
+      </View>
       {hints.slice(0, opened).map((h, i) => (
-        <Box key={i} tint="sun" style={{ marginBottom: 6, padding: 12 }}>
-          <Txt v="caption" color={colors.ink2}>
-            {t('v2.hint.n', { n: i + 1 })}
-          </Txt>
-          <Txt v="small" color={colors.ink}>
-            {h}
-          </Txt>
-        </Box>
+        <Appear key={i} style={{ marginTop: space.sm }}>
+          <Box tint="sun" style={{ padding: 12 }}>
+            <Txt v="caption" color={colors.ink2} style={{ fontFamily: fonts.extra }}>
+              {t('v2.hint.n', { n: i + 1 })}
+            </Txt>
+            <Txt v="small" color={colors.ink}>
+              {h}
+            </Txt>
+          </Box>
+        </Appear>
       ))}
-      {!revealed && opened < hints.length && (
-        <Button small kind="ghost" title={t('v2.hint.open', { left: hints.length - opened })} onPress={onOpen} />
-      )}
     </View>
+  );
+}
+
+/** One line on top: what to do in this format. Other formats keep their name as a kicker. */
+const INSTRUCTION: Partial<Record<Task['format'], MessageKey>> = {
+  find_error: 'v2.task.do.find_error',
+  math_find_error: 'v2.task.do.math_find_error',
+  error_hunt: 'v2.task.do.error_hunt',
+  riddle: 'v2.task.do.riddle',
+};
+
+export function TaskHead({ task, t }: { task: Task; t: T }) {
+  const key = INSTRUCTION[task.format];
+  return key ? (
+    <Txt v="label" color={colors.ink} style={{ fontSize: 15.5, lineHeight: 21 }}>
+      {t(key)}
+    </Txt>
+  ) : (
+    <Txt v="kicker">{t(`format.${task.format}` as MessageKey)}</Txt>
+  );
+}
+
+/** The source card with this app's labels. */
+export function Source({ body, t, fallback, children, highlight, highlightTag, collapsible }: { body: string; t: T; fallback?: string; children?: ReactNode; highlight?: string; highlightTag?: string; collapsible?: boolean }) {
+  return (
+    <SourceCard
+      body={body}
+      fallbackLabel={fallback ?? t('v2.source.text')}
+      collapseLabel={t('v2.source.collapse')}
+      expandLabel={t('v2.source.expand')}
+      highlight={highlight}
+      highlightTag={highlightTag}
+      collapsible={collapsible}
+    >
+      {children}
+    </SourceCard>
   );
 }
 
 /**
  * One task, rendered by format. Never shows the difficulty. After the answer
  * (`revealed`) the inputs lock and the right answer is highlighted.
+ *
+ * From top to bottom: what to do, the source text (Nunito, foldable), the
+ * question, the options with letter badges, the hints. «Ответить» is the
+ * sticky footer of the screen.
  */
 export function TaskView({
   task,
@@ -155,6 +212,9 @@ export function TaskView({
   hintBudget?: number;
 }) {
   const [hints, setHints] = useState(0);
+  // The hint allowance is fixed when the task opens: answering moves the topic rate, not this task's hints.
+  const [hintCap] = useState(maxHints);
+  const [budget] = useState(hintBudget);
   const [read, setRead] = useState<ReadonlySet<string>>(new Set());
   const rightId = revealed ? correctOptionId(task) : null;
   const selectedId = selection?.kind === 'option' ? selection.id : null;
@@ -177,15 +237,11 @@ export function TaskView({
   if (task.format === 'order' || task.format === 'match' || task.format === 'cloze') {
     return (
       <View>
-        <Txt v="kicker">{t(`format.${task.format}` as MessageKey)}</Txt>
+        <TaskHead task={task} t={t} />
         <Gap size={space.md} />
         {task.format !== 'cloze' && (
           <>
-            <View style={styles.doc}>
-              <Txt v="reading" style={{ fontSize: 16, lineHeight: 26 }}>
-                {task.body}
-              </Txt>
-            </View>
+            <Source body={task.body} t={t} />
             <Gap size={space.lg} />
           </>
         )}
@@ -206,7 +262,7 @@ export function TaskView({
     const marked = selection?.kind === 'set' ? selection.ids : [];
     return (
       <View>
-        <Txt v="kicker">{t('format.error_hunt' as MessageKey)}</Txt>
+        <TaskHead task={task} t={t} />
         <Gap size={space.md} />
         <ErrorHuntView task={task} t={t} marked={marked} revealed={revealed} onToggle={(id) => onSelect({ kind: 'set', ids: marked.includes(id) ? marked.filter((x) => x !== id) : [...marked, id] })} />
       </View>
@@ -214,44 +270,59 @@ export function TaskView({
   }
 
   if (task.format === 'riddle') {
+    const offered = hintCap === undefined ? task.hints : task.hints.slice(0, hintCap);
+    // Short options (numbers, names) fit two in a row; sentences go one under another.
+    const grid = task.options.every((o) => o.text.length <= 16);
     return (
       <View>
-        <RiddleView
-          task={maxHints === undefined ? task : { ...task, hints: task.hints.slice(0, maxHints) }}
-          t={t}
-          hintsOpen={hints}
-          onHint={() => {
-            const opened = Math.min(task.hints.length, hints + 1);
-            setHints(opened);
-            // A hint opened after picking still counts: the answer is sent with it.
-            if (!revealed && selectedId) onSelect({ kind: 'option', id: selectedId, hints: opened });
-          }}
-        />
+        <TaskHead task={task} t={t} />
+        <Gap size={space.md} />
+        <RiddleView task={task} t={t} />
+        <Gap size={space.lg} />
+        <Txt v="label" style={styles.question}>
+          {task.question}
+        </Txt>
         <Gap size={space.md} />
         <RecallGate task={task} t={t} active={!!recallFirst} revealed={revealed} wrong={revealed && selectedId !== rightId} onRecall={onRecall}>
-        <View style={styles.grid}>
-          {task.options.map((o, i) => (
-            <View key={o.id} style={styles.cell}>
-              <Choice marker={LETTERS[i] ?? String(i + 1)} text={o.text} selected={selectedId === o.id} tone={tone(o.id)} disabled={revealed} onPress={() => onSelect(hints ? { kind: 'option', id: o.id, hints } : { kind: 'option', id: o.id })} />
-            </View>
-          ))}
-        </View>
+          <View style={grid ? styles.grid : null}>
+            {task.options.map((o, i) => (
+              <View key={o.id} style={grid ? styles.cell : null}>
+                <Choice marker={LETTERS[i] ?? String(i + 1)} text={stripNumbering(o.text)} selected={selectedId === o.id} tone={tone(o.id)} disabled={revealed} onPress={() => onSelect(hints ? { kind: 'option', id: o.id, hints } : { kind: 'option', id: o.id })} />
+              </View>
+            ))}
+          </View>
         </RecallGate>
+        {offered.length === 0 ? (
+          <Txt v="caption" color={colors.ink2} style={{ marginTop: space.sm }}>
+            {t('v2.riddle.noHints')}
+          </Txt>
+        ) : (
+          <HintBox
+            hints={offered}
+            opened={hints}
+            revealed={revealed}
+            t={t}
+            onOpen={() => {
+              const opened = Math.min(offered.length, hints + 1);
+              setHints(opened);
+              // A hint opened after picking still counts: the answer is sent with it.
+              if (!revealed && selectedId) onSelect({ kind: 'option', id: selectedId, hints: opened });
+            }}
+          />
+        )}
       </View>
     );
   }
 
+  const findError = task.format === 'find_error' || task.format === 'math_find_error';
   return (
     <View>
-      <Txt v="kicker">{t(`format.${task.format}` as MessageKey)}</Txt>
+      <TaskHead task={task} t={t} />
       <Gap size={space.md} />
-      <View style={styles.doc}>
-        <Txt v="reading" style={{ fontSize: 16, lineHeight: 26 }}>
-          {task.body}
-        </Txt>
-      </View>
+      <Source body={task.body} t={t} />
       <Gap size={space.lg} />
-      <Txt v="label" style={styles.question}>
+      {/* In find-the-error the line on top already says what to do; the question only adds context. */}
+      <Txt v={findError ? 'small' : 'label'} color={findError ? colors.ink2 : undefined} style={findError ? null : styles.question}>
         {task.question}
       </Txt>
       <Gap size={space.md} />
@@ -259,14 +330,38 @@ export function TaskView({
       {(task.format === 'mcq_text' || task.format === 'who_said_what') && (
         <RecallGate task={task} t={t} active={!!recallFirst} revealed={revealed} wrong={revealed && selectedId !== rightId} onRecall={onRecall}>
           {task.options.map((o, i) => (
-            <Choice key={o.id} marker={LETTERS[i] ?? String(i + 1)} text={o.text} selected={selectedId === o.id} tone={tone(o.id)} disabled={revealed} onPress={() => onSelect({ kind: 'option', id: o.id })} />
+            <Choice key={o.id} marker={LETTERS[i] ?? String(i + 1)} text={stripNumbering(o.text)} selected={selectedId === o.id} tone={tone(o.id)} disabled={revealed} onPress={() => onSelect({ kind: 'option', id: o.id })} />
           ))}
         </RecallGate>
       )}
 
-      {(task.format === 'find_error' || task.format === 'math_find_error' || task.format === 'numeric') && (
+      {/* No recall gate here: the sentences or solution lines are the material the error is found in. */}
+      {findError &&
+        task.options.map((o, i) => (
+          <Choice
+            key={o.id}
+            marker={LETTERS[i] ?? String(i + 1)}
+            text={stripNumbering(o.text)}
+            selected={selectedId === o.id}
+            tone={tone(o.id)}
+            disabled={revealed}
+            onPress={() => onSelect(hints ? { kind: 'option', id: o.id, hints } : { kind: 'option', id: o.id })}
+          />
+        ))}
+
+      {task.format === 'numeric' && (
+        <NumericInput
+          task={task}
+          raw={selection?.kind === 'number' ? selection.raw : ''}
+          onChange={(raw) => onSelect(hints ? { kind: 'number', raw, hints } : { kind: 'number', raw })}
+          revealed={revealed}
+          right={revealed && selection?.kind === 'number' ? Math.abs((parseTyped(selection.raw) ?? NaN) - task.answer) <= task.tolerance + 1e-9 : undefined}
+        />
+      )}
+
+      {(findError || task.format === 'numeric') && (
         <HintBox
-          hints={hintsOf(task).slice(0, hintBudget)}
+          hints={hintsOf(task).slice(0, budget)}
           opened={hints}
           revealed={revealed}
           t={t}
@@ -277,27 +372,6 @@ export function TaskView({
             if (selection?.kind === 'number') onSelect({ ...selection, hints: opened });
             if (selection?.kind === 'option') onSelect({ ...selection, hints: opened });
           }}
-        />
-      )}
-
-      {/* No recall gate here: the sentences or solution lines are the material the error is found in. */}
-      {(task.format === 'find_error' || task.format === 'math_find_error') && (
-        <>
-          <Txt v="small">{t('task.findErrorHint')}</Txt>
-          <Gap size={space.sm} />
-          {task.options.map((o, i) => (
-            <Choice key={o.id} marker={String(i + 1)} text={o.text} selected={selectedId === o.id} tone={tone(o.id)} disabled={revealed} onPress={() => onSelect(hints ? { kind: 'option', id: o.id, hints } : { kind: 'option', id: o.id })} />
-          ))}
-        </>
-      )}
-
-      {task.format === 'numeric' && (
-        <NumericInput
-          task={task}
-          raw={selection?.kind === 'number' ? selection.raw : ''}
-          onChange={(raw) => onSelect(hints ? { kind: 'number', raw, hints } : { kind: 'number', raw })}
-          revealed={revealed}
-          right={revealed && selection?.kind === 'number' ? Math.abs((parseTyped(selection.raw) ?? NaN) - task.answer) <= task.tolerance + 1e-9 : undefined}
         />
       )}
 
@@ -362,6 +436,13 @@ export function ResultView({ task, result, t, answer }: { task: Task; result: Sh
   }
 
   const rightId = correctOptionId(task);
+  const motion = useAnswerMotion(result.correct ? 'right' : 'wrong');
+  // Once, when the verdict appears: a short buzz on the phone.
+  useEffect(() => {
+    if (result.correct) haptic.right();
+    else haptic.wrong();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const rightText =
     task.format === 'numeric'
       ? `${String(task.answer).replace('.', ',')}${task.unit ? ` ${task.unit}` : ''}`
@@ -369,11 +450,17 @@ export function ResultView({ task, result, t, answer }: { task: Task; result: Sh
         ? task.options.find((o) => o.id === rightId)?.text
         : undefined;
   return (
-    <View style={[styles.result, styles.feedback, { backgroundColor: result.correct ? colors.okSoft : colors.badSoft }]}>
+    <Animated.View style={[styles.result, styles.feedback, { backgroundColor: result.correct ? colors.okSoft : colors.badSoft }, motion]} accessibilityLiveRegion="polite">
+      <Confetti run={!!result.correct} />
       <Row style={{ justifyContent: 'space-between' }}>
-        <Txt v="label" color={result.correct ? colors.ok : colors.bad} style={{ fontFamily: fonts.black }}>
-          {result.correct ? t('result.correct') : t('result.wrong')}
-        </Txt>
+        <Row gap={8}>
+          <PopIn style={[styles.verdictMark, { backgroundColor: result.correct ? colors.ok : colors.bad }]}>
+            <Icon name={result.correct ? 'check' : 'close'} size={16} strokeWidth={3} color={colors.surface} />
+          </PopIn>
+          <Txt v="label" color={result.correct ? colors.ok : colors.bad} style={{ fontFamily: fonts.black }}>
+            {result.correct ? t('result.correct') : t('result.wrong')}
+          </Txt>
+        </Row>
         {task.format === 'error_hunt' && result.taskScore ? (
           <Txt v="label">{t('v2.hunt.found', { n: errorsFound(task, answer), total: result.taskScore.max })}</Txt>
         ) : null}
@@ -390,11 +477,11 @@ export function ResultView({ task, result, t, answer }: { task: Task; result: Sh
         {task.explanation}
       </Txt>
       {result.practice && (
-        <Txt v="caption" style={{ marginTop: 2 }}>
+        <Txt v="caption" color={colors.ink2} style={{ marginTop: 2 }}>
           {t('result.practiceNote')}
         </Txt>
       )}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -443,52 +530,6 @@ export function WhyBox({ t, status, onSend, onSkip }: { t: T; status: 'ask' | 's
   );
 }
 
-/** Worked example: a solved task of a new topic, read before the first task of it. */
-export function ExampleView({ example, t }: { example: ClosedTask; t: T }) {
-  const body = example.format === 'riddle' ? [example.body, ...example.facts.map((f, i) => `${i + 1}. ${f}`)].join('\n') : example.body;
-  const lines = example.format === 'math_find_error' ? example.options : null;
-  const wrongLine = example.format === 'math_find_error' ? example.errorLocation : null;
-  return (
-    <View>
-      <Txt v="kicker" color={colors.blue}>
-        {t('v2.example.title').toUpperCase()}
-      </Txt>
-      <Txt v="small" style={{ marginTop: 4 }}>
-        {t(lines ? 'v2.example.bodyError' : 'v2.example.body')}
-      </Txt>
-      <Gap size={space.md} />
-      <View style={styles.doc}>
-        <Txt v="reading" style={{ fontSize: 15, lineHeight: 24 }}>
-          {body}
-        </Txt>
-      </View>
-      <Gap size={space.md} />
-      <Txt v="label">{example.question}</Txt>
-      {lines && (
-        <View style={{ marginTop: space.sm }}>
-          {lines.map((o, i) => (
-            <Txt key={o.id} v="small" color={o.id === wrongLine ? colors.bad : colors.ink} style={{ marginTop: 4, fontFamily: o.id === wrongLine ? fonts.bold : undefined }}>
-              {`${i + 1}. ${o.text}${o.id === wrongLine ? `  ← ${t('v2.example.errorHere')}` : ''}`}
-            </Txt>
-          ))}
-        </View>
-      )}
-      <Gap size={space.md} />
-      <Box tint="sky" style={{ padding: 14 }}>
-        <Txt v="label">
-          {/* In «find the error» the answer is the line with the error, not its text (which is wrong). */}
-          {example.format === 'math_find_error' || example.format === 'find_error'
-            ? t('v2.example.errorLine', { n: example.options.findIndex((o) => o.id === example.errorLocation) + 1 })
-            : t('v2.example.answer', { answer: rightAnswerText(example) })}
-        </Txt>
-        <Txt v="small" style={{ marginTop: 6 }}>
-          {example.explanation}
-        </Txt>
-      </Box>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   recall: { backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.ink, borderRadius: 14, padding: 14, marginBottom: space.md },
   doc: { backgroundColor: '#fffdf6', borderWidth: 1, borderColor: colors.line2, borderRadius: 6, paddingVertical: 16, paddingHorizontal: 18 },
@@ -509,4 +550,5 @@ const styles = StyleSheet.create({
   },
   result: { marginTop: space.lg },
   feedback: { borderRadius: 16, paddingVertical: 14, paddingHorizontal: space.lg, gap: 6 },
+  verdictMark: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
 });

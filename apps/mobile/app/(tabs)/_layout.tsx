@@ -1,30 +1,76 @@
-import { Redirect } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Redirect, usePathname } from 'expo-router';
 import { TabList, TabSlot, TabTrigger, Tabs, type TabTriggerSlotProps } from 'expo-router/ui';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../src/state/AppState';
+import { Pulse } from '../../src/ui/anim';
+import { useCaseOfDay } from '../../src/ui/CaseOfDay';
 import { Icon } from '../../src/ui/Icon';
 import type { IconName } from '../../src/ui/icons';
 import { Loading, Txt } from '../../src/ui/kit';
-import { colors, space } from '../../src/ui/theme';
+import { duration, spring, useReducedMotion } from '../../src/ui/motion';
+import { colors, fonts, lavender, space } from '../../src/ui/theme';
 
 const TABS = [
   { name: 'index', href: '/', icon: 'home', label: 'v2.tab.home' },
   { name: 'practice', href: '/practice', icon: 'practice', label: 'v2.tab.practice' },
+  { name: 'cases', href: '/cases', icon: 'lens', label: 'v2.tab.case' },
   { name: 'paths', href: '/paths', icon: 'route', label: 'v2.tab.paths' },
   { name: 'profile', href: '/profile', icon: 'user', label: 'v2.tab.profile' },
 ] as const;
+const CENTER = 2;
+const PLATE_W = 48;
+
+/** Which tab a path belongs to. */
+const tabOf = (path: string) => {
+  const i = TABS.findIndex((tab) => tab.href !== '/' && path.startsWith(tab.href));
+  return i >= 0 ? i : 0;
+};
 
 /**
- * Bottom tabs. Also the entry: a student without registration goes to the
- * welcome screen; the level check is offered only until the first answer.
+ * Bottom tabs: Главная · Практика · Дело (in the middle, a little larger) ·
+ * Маршруты · Профиль. A lavender plate slides to the active tab, its icon
+ * hops; the dot on «Дело» beats softly while the case of the day is new.
+ * Also the entry: a student without registration goes to the welcome screen;
+ * the level check is offered only until the first answer.
  */
 export default function TabsLayout() {
   const { ready, user, log, t } = useApp();
   const insets = useSafeAreaInsets();
+  const pathname = usePathname();
+  const { isNew } = useCaseOfDay();
+  const reduce = useReducedMotion();
+  const active = tabOf(pathname);
+  const [centers, setCenters] = useState<number[]>([]);
+  const x = useSharedValue(-1);
+  const plateOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    const c = centers[active];
+    if (c === undefined) return;
+    const to = c - PLATE_W / 2;
+    // The first placement and reduced motion: no slide.
+    if (x.value < 0 || reduce) x.value = to;
+    else x.value = withSpring(to, spring.press);
+    // The middle tab has its own round plate.
+    plateOpacity.value = withTiming(active === CENTER ? 0 : 1, { duration: duration.fast });
+  }, [active, centers, reduce, x, plateOpacity]);
+  const plate = useAnimatedStyle(() => ({ opacity: x.value < 0 ? 0 : plateOpacity.value, transform: [{ translateX: x.value }] }));
+
   if (!ready) return <Loading />;
   if (!user) return <Redirect href="/welcome" />;
   if (user.diagnostic === 'pending' && log.length === 0) return <Redirect href="/diagnostic" />;
+
+  const onItemLayout = (i: number) => (e: LayoutChangeEvent) => {
+    const { x: left, width } = e.nativeEvent.layout;
+    setCenters((prev) => {
+      const next = [...prev];
+      next[i] = left + width / 2;
+      return next;
+    });
+  };
 
   return (
     <Tabs style={styles.root}>
@@ -32,9 +78,11 @@ export default function TabsLayout() {
       {/* asChild merges styles as plain objects: a style array here crashes the web build. */}
       <TabList asChild>
         <View style={StyleSheet.flatten([styles.bar, { paddingBottom: Math.max(insets.bottom, space.md) }])} accessibilityRole="tablist">
-          {TABS.map((tab) => (
+          <Animated.View style={[styles.plate, plate]} pointerEvents="none" />
+          {/* Triggers stay direct children of the list: expo-router finds the tabs there. */}
+          {TABS.map((tab, i) => (
             <TabTrigger key={tab.name} name={tab.name} href={tab.href} asChild>
-              <TabButton icon={tab.icon} label={t(tab.label)} />
+              <TabButton icon={tab.icon} label={t(tab.label)} center={i === CENTER} badge={i === CENTER && isNew} badgeLabel={t('v2.tab.caseNew')} onMeasure={onItemLayout(i)} />
             </TabTrigger>
           ))}
         </View>
@@ -44,13 +92,49 @@ export default function TabsLayout() {
 }
 
 /** Gets its press handlers from TabTrigger. */
-function TabButton({ icon, label, isFocused, href: _href, ref: _ref, ...props }: TabTriggerSlotProps & { icon: IconName; label: string }) {
+function TabButton({
+  icon,
+  label,
+  center,
+  badge,
+  badgeLabel,
+  onMeasure,
+  isFocused,
+  href: _href,
+  ref: _ref,
+  ...props
+}: TabTriggerSlotProps & { icon: IconName; label: string; center?: boolean; badge?: boolean; badgeLabel: string; onMeasure: (e: LayoutChangeEvent) => void }) {
+  const reduce = useReducedMotion();
+  const hop = useSharedValue(1);
+  useEffect(() => {
+    if (!isFocused || reduce) return;
+    hop.value = withSequence(withTiming(1.18, { duration: 110 }), withSpring(1, spring.pop));
+  }, [isFocused, reduce, hop]);
+  const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: hop.value }] }));
   return (
-    <Pressable {...props} accessibilityRole="tab" aria-selected={!!isFocused} style={styles.item}>
-      <View style={[styles.plate, isFocused && styles.plateOn]}>
-        <Icon name={icon} size={20} color={isFocused ? colors.surface : colors.ink2} />
-      </View>
-      <Txt v="caption" color={isFocused ? colors.ink : colors.ink2} style={{ fontFamily: 'Nunito_800ExtraBold', fontSize: 11.5 }} numberOfLines={1}>
+    <Pressable
+      {...props}
+      accessibilityRole="tab"
+      accessibilityLabel={badge ? badgeLabel : label}
+      aria-selected={!!isFocused}
+      onLayout={onMeasure}
+      style={({ pressed }) => [styles.item, pressed && { opacity: 0.7 }]}
+    >
+      {center ? (
+        <Animated.View style={[styles.round, isFocused && styles.roundOn, iconStyle]}>
+          <Icon name={icon} size={24} strokeWidth={2.2} color={colors.ink} />
+          {badge ? (
+            <Pulse style={styles.dot}>
+              <View style={styles.dotInner} />
+            </Pulse>
+          ) : null}
+        </Animated.View>
+      ) : (
+        <Animated.View style={[styles.iconBox, iconStyle]}>
+          <Icon name={icon} size={20} strokeWidth={isFocused ? 2.2 : 1.8} color={isFocused ? colors.ink : colors.ink2} />
+        </Animated.View>
+      )}
+      <Txt v="caption" color={isFocused ? colors.ink : colors.ink2} style={{ fontFamily: isFocused ? fonts.black : fonts.extra, fontSize: 11.5 }} numberOfLines={1}>
         {label}
       </Txt>
     </Pressable>
@@ -63,12 +147,27 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     paddingTop: 6,
-    paddingHorizontal: space.sm,
+    paddingHorizontal: space.xs,
     borderTopWidth: 1.5,
     borderTopColor: colors.ink,
     backgroundColor: colors.surface,
   },
-  item: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  plate: { width: 46, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  plateOn: { backgroundColor: colors.ink },
+  plate: { position: 'absolute', left: 0, top: 6, width: PLATE_W, height: 30, borderRadius: 15, backgroundColor: lavender },
+  item: { flex: 1, minHeight: 54, alignItems: 'center', justifyContent: 'flex-end', gap: 3 },
+  iconBox: { width: PLATE_W, height: 30, alignItems: 'center', justifyContent: 'center' },
+  round: {
+    width: 48,
+    height: 48,
+    marginTop: -16,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.button,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: `0px 2px 0px 0px ${colors.ink}`,
+  },
+  roundOn: { backgroundColor: lavender },
+  dot: { position: 'absolute', right: -2, top: -2, width: 14, height: 14, borderRadius: 7, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  dotInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.bad },
 });

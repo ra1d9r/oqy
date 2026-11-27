@@ -6,7 +6,9 @@ import type { MessageKey, Params } from '../i18n';
 import type { Selection } from '../logic/session';
 import { FigmaSvg } from './FigmaSvg';
 import { Icon } from './Icon';
-import { Box, Button, Gap, Header, Row, Txt, colors, space } from './kit';
+import { Button, Choice, Gap, Header, Row, Txt, colors, space } from './kit';
+import { SourceCard } from './SourceCard';
+import { stripNumbering } from './taskText';
 import { fonts, pressShadow } from './theme';
 
 type T = (key: MessageKey, params?: Params) => string;
@@ -71,122 +73,78 @@ export function NumericInput({ task, raw, onChange, revealed, right }: { task: N
 // Riddle: numbered facts, hint notes opened one by one, options in a grid.
 // ---------------------------------------------------------------------------
 
-export function RiddleView({ task, t, hintsOpen, onHint }: { task: Extract<Task, { format: 'riddle' }>; t: T; hintsOpen: number; onHint: () => void }) {
+/**
+ * The text of a riddle in the reading face, its facts under it in the same
+ * card: numbered once (by the badge), the «1.» of the content is cut. Hints,
+ * the question and the options are drawn by TaskView.
+ */
+export function RiddleView({ task, t }: { task: Extract<Task, { format: 'riddle' }>; t: T }) {
   return (
-    <View>
-      <Box tint="sun" style={{ padding: 18, borderWidth: 2, borderColor: colors.ink, overflow: 'hidden' }}>
-        <FigmaSvg name="qmarks" width={70} style={{ position: 'absolute', right: -8, top: -10, transform: [{ rotate: '14deg' }] }} />
-        <Txt v="d2" style={{ maxWidth: 250 }}>
-          {task.body}
-        </Txt>
-        <Gap size={space.md} />
-        {task.facts.map((f, i) => (
-          <Row key={i} gap={8} style={{ alignItems: 'flex-start', marginTop: 6 }}>
-            <View style={styles.factNo}>
-              <Txt v="caption" color={colors.ink} style={{ fontFamily: fonts.black }}>
-                {i + 1}
-              </Txt>
-            </View>
-            <Txt v="label" style={{ flex: 1, fontSize: 14.5, lineHeight: 20 }}>
-              {f}
-            </Txt>
-          </Row>
-        ))}
-      </Box>
-      <Gap size={space.xl} />
-      {task.hints.length === 0 ? (
-        <Txt v="caption">{t('v2.riddle.noHints')}</Txt>
-      ) : (
-      <>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <Txt v="kicker">{t('v2.riddle.hints')}</Txt>
-        <Txt v="caption">{t('v2.riddle.opened', { n: hintsOpen, total: task.hints.length })}</Txt>
-      </Row>
-      <Gap size={space.sm} />
-      <View style={styles.notes}>
-        {task.hints.map((h, i) => {
-          const open = i < hintsOpen;
-          const next = i === hintsOpen;
-          const tilt = [-2, 1.5, -1][i] ?? 0;
-          return open ? (
-            <View key={i} style={[styles.note, { backgroundColor: colors.paper, transform: [{ rotate: `${tilt}deg` }] }]}>
-              <Txt v="small" color={colors.ink} style={{ fontSize: 12.5, lineHeight: 17, fontFamily: fonts.bold }}>
-                {h}
-              </Txt>
-            </View>
-          ) : (
-            <Pressable
-              key={i}
-              disabled={!next}
-              onPress={onHint}
-              accessibilityRole="button"
-              accessibilityLabel={t('v2.riddle.openHint')}
-              style={[styles.note, styles.noteClosed, { transform: [{ rotate: `${tilt}deg` }], backgroundColor: next ? colors.sky : colors.locked }, !next && { opacity: 0.6, boxShadow: 'none' }]}
-            >
-              {next ? <Txt v="d1">?</Txt> : <Icon name="lock" size={20} color={colors.ink2} />}
-            </Pressable>
-          );
-        })}
-      </View>
-      </>
-      )}
-      <Gap size={space.lg} />
-      <Txt v="label" style={{ fontSize: 17, lineHeight: 23 }}>
-        {task.question}
+    <SourceCard body={task.body} fallbackLabel={t('v2.source.text')} collapseLabel={t('v2.source.collapse')} expandLabel={t('v2.source.expand')}>
+      <Txt v="kicker" style={{ marginTop: space.lg }}>
+        {t('v2.riddle.facts')}
       </Txt>
-    </View>
+      {task.facts.map((f, i) => (
+        <Row key={i} gap={10} style={{ alignItems: 'flex-start', marginTop: space.sm }}>
+          <View style={styles.factNo}>
+            <Txt v="caption" color={colors.ink} style={{ fontFamily: fonts.black }}>
+              {i + 1}
+            </Txt>
+          </View>
+          <Txt v="body" color={colors.ink} style={{ flex: 1, fontSize: 16, lineHeight: 24 }}>
+            {stripNumbering(f)}
+          </Txt>
+        </Row>
+      ))}
+    </SourceCard>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Error hunt: the reference, then the text to check, several marks.
+// Error hunt: the reference, then the statements to check, several marks.
 // ---------------------------------------------------------------------------
+
+const LETTERS = ['А', 'Б', 'В', 'Г', 'Д', 'Е', 'Ж', 'З'];
 
 export function ErrorHuntView({ task, t, marked, onToggle, revealed }: { task: ErrorHuntTaskT; t: T; marked: readonly string[]; onToggle: (id: string) => void; revealed: boolean }) {
   const kind = new Map(task.errors.map((e) => [e.id, e.kind]));
   return (
     <View>
-      <Box tint="sky">
-        <Txt v="kicker">{t('v2.hunt.reference')}</Txt>
-        <Txt v="small" color={colors.ink} style={{ marginTop: 6, lineHeight: 20 }}>
-          {task.body}
-        </Txt>
-      </Box>
+      <SourceCard body={task.body} fallbackLabel={t('v2.hunt.reference')} collapseLabel={t('v2.source.collapse')} expandLabel={t('v2.source.expand')} />
       <Gap size={space.lg} />
-      <Txt v="label" style={{ fontSize: 17, lineHeight: 23 }}>
+      <Txt v="small" color={colors.ink2}>
         {task.question}
       </Txt>
       <Gap size={space.md} />
-      <View style={styles.paper}>
-        {task.options.map((o) => {
-          const on = marked.includes(o.id);
-          const err = kind.get(o.id);
-          const tone = !revealed ? (on ? 'sel' : null) : err && on ? 'ok' : err ? 'miss' : on ? 'bad' : null;
-          return (
-            <Pressable
-              key={o.id}
-              onPress={() => onToggle(o.id)}
-              disabled={revealed}
-              accessibilityRole="checkbox"
-              aria-checked={on}
-              style={StyleSheet.flatten([styles.sentence, tone === 'sel' && [styles.sentenceSel, pressShadow], tone === 'ok' && styles.sentenceOk, tone === 'bad' && styles.sentenceBad, tone === 'miss' && styles.sentenceMiss])}
-            >
-              <Txt v="label" style={{ fontFamily: fonts.semi, lineHeight: 22 }}>
-                {o.text}
-              </Txt>
-              {revealed && err ? (
+      {task.options.map((o, i) => {
+        const on = marked.includes(o.id);
+        const err = kind.get(o.id);
+        // After the answer: found errors green, wrong marks red, missed errors yellow.
+        const tone = !revealed ? undefined : err && on ? 'good' : err ? 'warn' : on ? 'bad' : undefined;
+        return (
+          <Choice
+            key={o.id}
+            multi
+            marker={LETTERS[i] ?? String(i + 1)}
+            text={stripNumbering(o.text)}
+            selected={on}
+            tone={tone}
+            disabled={revealed}
+            onPress={() => onToggle(o.id)}
+            extra={
+              revealed && err ? (
                 <View style={styles.kindTag}>
                   <Txt v="caption" color={colors.ink} style={{ fontFamily: fonts.extra }}>
                     {t(err === 'fact' ? 'v2.hunt.fact' : 'v2.hunt.logic')}
                   </Txt>
                 </View>
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </View>
+              ) : null
+            }
+          />
+        );
+      })}
       {!revealed && (
-        <Txt v="caption" style={{ marginTop: space.sm }}>
+        <Txt v="caption" color={colors.ink2} style={{ marginTop: 4 }}>
           {t('v2.hunt.marked', { n: marked.length, total: task.errors.length })}
         </Txt>
       )}
@@ -457,15 +415,6 @@ const styles = StyleSheet.create({
   key: { width: '31.5%', height: 50, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
   keyWide: { width: '100%', height: 42 },
   factNo: { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  notes: { flexDirection: 'row', gap: 10 },
-  note: { flex: 1, aspectRatio: 1, borderWidth: 2, borderColor: colors.ink, borderRadius: 6, padding: 8, ...pressShadow },
-  noteClosed: { alignItems: 'center', justifyContent: 'center' },
-  paper: { backgroundColor: '#fffdf6', borderWidth: 1, borderColor: colors.line2, borderRadius: 6, padding: 12, gap: 8 },
-  sentence: { padding: 12, borderRadius: 12, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.line2, backgroundColor: colors.surface },
-  sentenceSel: { borderStyle: 'solid', borderColor: colors.ink },
-  sentenceOk: { borderStyle: 'solid', borderColor: colors.ok, backgroundColor: colors.okSoft },
-  sentenceBad: { borderStyle: 'solid', borderColor: colors.bad, backgroundColor: colors.badSoft },
-  sentenceMiss: { borderStyle: 'solid', borderColor: colors.sun, backgroundColor: colors.sunSoft },
   kindTag: { alignSelf: 'flex-start', marginTop: 6, height: 22, paddingHorizontal: 8, borderRadius: 11, backgroundColor: colors.surface, justifyContent: 'center' },
   brief: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.ink2, borderRadius: 14, padding: 12, backgroundColor: colors.surface },
   cards: { flexDirection: 'row', gap: 14, paddingTop: space.lg, paddingHorizontal: 4 },

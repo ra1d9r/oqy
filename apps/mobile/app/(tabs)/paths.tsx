@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { Modal, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import { isClosedTask, type ModuleName, type StepState, MASTERY_PCT } from '@orleu/core';
@@ -8,6 +8,8 @@ import { SKILLS, taskById } from '../../src/content/bundled';
 import { subjectLevels } from '../../src/logic/plan';
 import { routeView } from '../../src/logic/routes';
 import { useApp } from '../../src/state/AppState';
+import { Appear } from '../../src/ui/anim';
+import { CenterDialog } from '../../src/ui/CenterDialog';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
 import type { FigmaSvgName } from '../../src/ui/figmaSvgs';
 import { Icon } from '../../src/ui/Icon';
@@ -29,6 +31,12 @@ export default function Paths() {
   const { log, reviews, lang, t } = useApp();
   const [module, setModule] = useState<ModuleName>('reading');
   const [sheet, setSheet] = useState<StepState | null>(null);
+  // The dialog keeps its last step while it fades out.
+  const [shownStep, setShownStep] = useState<StepState | null>(null);
+  const openStep = (s: StepState) => {
+    setShownStep(s);
+    setSheet(s);
+  };
   const [width, setWidth] = useState(335);
   const scroll = useRef<ScrollViewInstance>(null);
   const currentY = useRef<number | null>(null);
@@ -64,22 +72,24 @@ export default function Paths() {
           onChange={setModule}
         />
         <Gap size={space.md} />
-        <Panel style={{ paddingVertical: 14 }}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Txt v="label">{t('v2.paths.progress', { n: view.done, total: view.states.length })}</Txt>
-            <View style={[styles.tag, { backgroundColor: c.soft }]}>
-              <Txt v="caption" color={colors.ink} style={{ fontFamily: fonts.extra }}>
-                {t(`v2.paths.level.${level}`)}
-              </Txt>
+        <Appear index={0}>
+          <Panel style={{ paddingVertical: 14 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Txt v="label">{t('v2.paths.progress', { n: view.done, total: view.states.length })}</Txt>
+              <View style={[styles.tag, { backgroundColor: c.soft }]}>
+                <Txt v="caption" color={colors.ink} style={{ fontFamily: fonts.extra }}>
+                  {t(`v2.paths.level.${level}`)}
+                </Txt>
+              </View>
+            </Row>
+            <View style={{ marginTop: space.sm }}>
+              <ProgressBar value={(view.done / view.states.length) * 100} color={c.color} />
             </View>
-          </Row>
-          <View style={{ marginTop: space.sm }}>
-            <ProgressBar value={(view.done / view.states.length) * 100} color={c.color} />
-          </View>
-          <Txt v="caption" style={{ marginTop: space.sm }}>
-            {t(`v2.paths.levelNote.${module === 'math' ? 'math' : 'read'}.${level}`)}
-          </Txt>
-        </Panel>
+            <Txt v="caption" style={{ marginTop: space.sm }}>
+              {t(`v2.paths.levelNote.${module === 'math' ? 'math' : 'read'}.${level}`)}
+            </Txt>
+          </Panel>
+        </Appear>
         {lang === 'kk' && view.route.lang !== 'kk' && (
           <>
             <Gap size={space.md} />
@@ -101,7 +111,7 @@ export default function Paths() {
             const top = blockTop;
             blockTop += 70 + H;
             return (
-              <View key={chapter.id} style={{ marginTop: 10 }}>
+              <Appear key={chapter.id} index={ci + 1} style={{ marginTop: 10 }}>
                 <View style={styles.unitHead}>
                   <View style={[styles.unitNo, { backgroundColor: done === states.length ? c.done : isCurrentChapter ? c.soft : colors.locked }]}>
                     {done === states.length ? <Icon name="check" size={16} strokeWidth={2.4} color={colors.ink} /> : <Txt v="d3">{ci + 1}</Txt>}
@@ -136,22 +146,22 @@ export default function Paths() {
                         labelWidth={width - p.x - 40}
                         colors={c}
                         here={t('v2.paths.here')}
-                        onPress={() => setSheet(s)}
+                        onPress={() => openStep(s)}
                         onCurrent={s.status === 'current' ? () => onCurrent(top + 70 + p.y) : undefined}
                       />
                     );
                   })}
                 </View>
-              </View>
+              </Appear>
             );
           })}
         </View>
       </ScrollView>
 
-      <Modal visible={!!sheet} transparent animationType="slide" onRequestClose={() => setSheet(null)}>
-        <Pressable style={styles.sheetBg} onPress={() => setSheet(null)} accessibilityLabel={t('common.back')} />
-        {sheet && <StepSheet state={sheet} module={module} onClose={() => setSheet(null)} current={view.current} />}
-      </Modal>
+      {/* Over this screen only: the tab bar stays visible and lit. */}
+      <CenterDialog visible={!!sheet} onClose={() => setSheet(null)} label={shownStep?.step.title ?? ''} closeLabel={t('v2.dialog.close')}>
+        {shownStep && <StepSheet state={shownStep} module={module} onClose={() => setSheet(null)} prev={view.states.find((x) => x.index === shownStep.index - 1)} />}
+      </CenterDialog>
     </SafeAreaView>
   );
 }
@@ -207,7 +217,7 @@ function Coin({
 }
 
 /** What a step holds and how long it takes; for a locked one, what opens it. */
-function StepSheet({ state, module, onClose, current }: { state: StepState; module: ModuleName; onClose: () => void; current?: StepState }) {
+function StepSheet({ state, module, onClose, prev }: { state: StepState; module: ModuleName; onClose: () => void; prev?: StepState }) {
   const { t } = useApp();
   const c = routeColors[module === 'math' ? 'math' : 'read'];
   const tasks = state.taskIds.flatMap((id) => taskById(id) ?? []);
@@ -219,17 +229,16 @@ function StepSheet({ state, module, onClose, current }: { state: StepState; modu
     router.push({ pathname: '/session', params: { mode: 'step', route: module, step: state.step.id } });
   };
   return (
-    <View style={styles.sheet}>
-      <View style={styles.grab} />
-      <Txt v="caption" color={c.color} style={{ fontFamily: fonts.extra }}>
+    <View>
+      <Txt v="caption" color={c.text} style={{ fontFamily: fonts.extra, paddingRight: 36 }}>
         {t(module === 'math' ? 'v2.subject.math' : 'v2.subject.read').toUpperCase()} · {t('v2.paths.chapter', { n: state.chapterIndex + 1 }).toUpperCase()} · {t('v2.paths.stepN', { n: state.index + 1 }).toUpperCase()}
       </Txt>
-      <Txt v="d2" style={{ marginTop: space.sm }}>
+      <Txt v="d2" header style={{ marginTop: space.sm }}>
         {state.step.title}
       </Txt>
       {state.status === 'locked' ? (
         <View style={{ marginTop: space.lg }}>
-          <Notice tone="sun" icon="lock" text={t('v2.paths.locked', { n: (current?.index ?? 0) + 1, title: current?.step.title ?? '' })} />
+          <Notice tone="sun" icon="lock" text={t('v2.paths.locked', { n: state.index, title: prev?.step.title ?? '' })} />
         </View>
       ) : (
         <>
@@ -290,7 +299,4 @@ const styles = StyleSheet.create({
   here: { backgroundColor: colors.ink, borderRadius: 8, paddingVertical: 4, paddingHorizontal: 9 },
   hereTip: { width: 8, height: 8, marginTop: -4, backgroundColor: colors.ink, transform: [{ rotate: '45deg' }] },
   label: { position: 'absolute', left: 66, top: 12 },
-  sheetBg: { flex: 1, backgroundColor: 'rgba(29,27,58,0.45)' },
-  sheet: { backgroundColor: colors.bg, borderTopLeftRadius: 26, borderTopRightRadius: 26, borderTopWidth: 1.5, borderColor: colors.ink, padding: space.xl, paddingTop: 10, paddingBottom: 28, width: '100%', maxWidth: 480, alignSelf: 'center' },
-  grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: colors.line2, alignSelf: 'center', marginBottom: 14 },
 });

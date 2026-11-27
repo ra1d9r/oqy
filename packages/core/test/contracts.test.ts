@@ -36,6 +36,16 @@ describe('Task', () => {
     expect(Task.safeParse({ ...validTasks[format], skillIds: [] }).success).toBe(false);
   });
 
+  it.each(TaskFormat.options)('accepts a %s task with or without evidence (older content has none)', (format) => {
+    expect(Task.safeParse({ ...validTasks[format], evidence: 'фраза из текста' }).success).toBe(true);
+    expect('evidence' in validTasks[format]).toBe(false);
+    expect(Task.safeParse(validTasks[format]).success).toBe(true);
+  });
+
+  it('rejects empty evidence', () => {
+    expect(Task.safeParse({ ...validTasks.mcq_text, evidence: '' }).success).toBe(false);
+  });
+
   it('rejects an unknown format', () => {
     expect(Task.safeParse({ ...validTasks.mcq_text, format: 'essay' }).success).toBe(false);
   });

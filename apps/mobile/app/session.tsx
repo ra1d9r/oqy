@@ -7,8 +7,11 @@ import { currentPackSource, drillSource, reviewSource, routeView, stepSource, zh
 import type { MessageKey } from '../src/i18n';
 import { useApp } from '../src/state/AppState';
 import { Box, Button, Gap, IconButton, Loading, Notice, ProgressBar, Screen, Seg, Txt, colors, space } from '../src/ui/kit';
+import { useCountUp } from '../src/ui/anim';
 import { goHome } from '../src/ui/nav';
-import { ExampleView, ResultView, TaskView, WhyBox, blankSelection, type ShownResult } from '../src/ui/TaskView';
+import { markCaseSeen } from '../src/ui/CaseOfDay';
+import { ExampleSteps } from '../src/ui/ExampleSteps';
+import { ResultView, TaskView, WhyBox, blankSelection, type ShownResult } from '../src/ui/TaskView';
 import { BUNDLED_TASKS } from '../src/content/bundled';
 import { studentBkt, studentKnowledge } from '../src/logic/stats';
 
@@ -41,6 +44,10 @@ export default function Session() {
     setActivity(mode === 'diagnostic' ? 'diagnostic' : mode === 'lesson' ? 'lesson' : 'practice');
     return () => setActivity(null);
   }, [mode, setActivity]);
+  // An investigation of the library opened: the «новое» dot of the case of the day goes out.
+  useEffect(() => {
+    if (mode === 'zh' && params.id) markCaseSeen(params.id);
+  }, [mode, params.id]);
 
   const [source, setSource] = useState<SessionSource | null | undefined>(undefined);
   const [index, setIndex] = useState(0);
@@ -172,18 +179,7 @@ export default function Session() {
   const queueIds = new Set((mode === 'lesson' ? taskPack.tasks : source!.queue).map((x) => x.id));
   const example = guided && !shown && !examplesSeen.includes(skill) ? workedExample(task, BUNDLED_TASKS, log, queueIds) : null;
   if (example) {
-    return (
-      <Screen
-        header={
-          <View style={styles.top}>
-            <IconButton icon="close" label={t('common.toToday')} onPress={() => (router.canGoBack() ? router.back() : goHome())} />
-          </View>
-        }
-        footer={<Button title={t('v2.example.go')} onPress={() => markExampleSeen(skill)} />}
-      >
-        <ExampleView example={example} t={t} />
-      </Screen>
-    );
+    return <ExampleSteps key={example.id} example={example} t={t} onClose={() => (router.canGoBack() ? router.back() : goHome())} onDone={() => markExampleSeen(skill)} />;
   }
   // Scaffolding and fading: fewer riddle hints as the topic rate grows.
   const rate = knowledge.topics.find((x) => x.skillId === skill)?.rate ?? null;
@@ -204,10 +200,17 @@ export default function Session() {
       header={
         <View style={styles.top}>
           <IconButton icon="close" label={t('common.toToday')} onPress={() => (router.canGoBack() ? router.back() : goHome())} />
-          <View style={{ flex: 1 }}>
-            <ProgressBar value={of ? (n / of) * 100 : 0} color={colors.blue} />
-          </View>
-          <Txt v="caption">{t('task.counter', { n, total: of })}</Txt>
+          {/* One task alone needs no progress: «Задание 1 из 1» says nothing. */}
+          {of > 1 && (
+            <>
+              <View style={{ flex: 1 }}>
+                <ProgressBar value={(n / of) * 100} color={colors.blue} />
+              </View>
+              <Txt v="caption" color={colors.ink2}>
+                {t('task.counter', { n, total: of })}
+              </Txt>
+            </>
+          )}
         </View>
       }
       footer={shown ? <Button title={t('common.next')} onPress={onNext} /> : <Button title={t(task.format === 'investigation' ? 'v2.zh.send' : 'task.submit')} onPress={onSubmit} disabled={!answer} />}
@@ -264,6 +267,7 @@ const toScore = (s: { score: number; maxScore: number }) => ({ score: s.score, m
 /** The end of a session: the score, and for a route step whether it is passed and what opens next. */
 function Finish({ mode, source, score }: { mode: Mode; source: SessionSource | null; score: { score: number; max: number } }) {
   const { t, lang, log } = useApp();
+  const shownScore = useCountUp(score.score);
   const step = source?.step;
   const view = step ? routeView(step.module, lang, log) : null;
   const state = step && view ? view.states.find((s) => s.step.id === step.stepId) : undefined;
@@ -316,7 +320,7 @@ function Finish({ mode, source, score }: { mode: Mode; source: SessionSource | n
           {title}
         </Txt>
         <Gap size={space.sm} />
-        {score.max > 0 && <Txt v="num">{t('session.finishedScore', { score: score.score, max: score.max })}</Txt>}
+        {score.max > 0 && <Txt v="num">{t('session.finishedScore', { score: shownScore, max: score.max })}</Txt>}
         <Txt v="small" color={colors.ink} style={{ marginTop: space.sm }}>
           {passed ? (next ? t('v2.session.opened', { n: next.index + 1, title: next.step.title }) : t('v2.session.routeDone')) : source && !source.logged ? t('v2.session.notCounted') : ''}
         </Txt>

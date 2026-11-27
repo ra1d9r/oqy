@@ -4,10 +4,11 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { registerOffline } from '../src/pwa/offlineReady';
 import { AppStateProvider, useApp } from '../src/state/AppState';
+import { useReducedMotion } from '../src/ui/motion';
 import { KazakhScript } from '../src/ui/script';
 import { deviceCourseFiles, deviceStore } from '../src/storage/device';
 import { Loading } from '../src/ui/kit';
@@ -34,6 +35,9 @@ export default function RootLayout() {
   useEffect(() => {
     void registerOffline();
   }, []);
+  // On a phone screens come in with a short slide (a plain fade with reduced motion); the web keeps instant pages.
+  const reduce = useReducedMotion();
+  const animation = Platform.OS === 'web' ? 'none' : reduce ? 'fade' : 'fade_from_bottom';
 
   // A font that fails to load must not lock the app: system fonts are a fallback.
   if (!fontsLoaded && !fontError) return <Loading />;
@@ -46,7 +50,7 @@ export default function RootLayout() {
           {/* On a desktop browser the app keeps its phone column. */}
           <View style={{ flex: 1, backgroundColor: '#efeae0' }}>
             <View style={{ flex: 1, width: '100%', maxWidth: COLUMN_WIDTH, alignSelf: 'center', backgroundColor: colors.bg }}>
-              <Stack screenOptions={{ headerShown: false, animation: 'none', contentStyle: { backgroundColor: colors.bg } }} />
+              <Stack screenOptions={{ headerShown: false, animation, animationDuration: reduce ? 120 : 200, contentStyle: { backgroundColor: colors.bg } }} />
               <Toast />
             </View>
           </View>

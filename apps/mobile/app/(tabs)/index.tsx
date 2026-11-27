@@ -1,25 +1,35 @@
+import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { answersByDay, flamePhase, localDay, resolveLook, streakRow, resolveAvatar } from '@orleu/core';
-import { zhumbaktar } from '../../src/logic/library';
+import { SvgXml } from 'react-native-svg';
+import { answersByDay, flamePhase, localDay, resolveLook, streakRow, resolveAvatar, type ModuleName } from '@orleu/core';
 import { routeView } from '../../src/logic/routes';
 import { unsyncedCount } from '../../src/logic/session';
 import { studentWeek, todayPlan } from '../../src/logic/plan';
 import { lookProgress, studentStats } from '../../src/logic/stats';
+import { tipIndex } from '../../src/logic/caseOfDay';
 import type { MessageKey } from '../../src/i18n';
 import { useApp } from '../../src/state/AppState';
-import { FigmaSvg } from '../../src/ui/FigmaSvg';
+import { Appear, useCountUp } from '../../src/ui/anim';
 import { AnimatedFlame } from '../../src/ui/AnimatedFlame';
+import { CaseOfDayCard, useCaseOfDay } from '../../src/ui/CaseOfDay';
+import { GoalDialog } from '../../src/ui/GoalDialog';
 import { Icon } from '../../src/ui/Icon';
 import { WeekCard } from '../../src/ui/WeekCard';
-import { Avatar, Box, Button, Gap, ProgressBar, Row, Screen, Tile, Txt, TypeTag, colors, space } from '../../src/ui/kit';
-import { fonts } from '../../src/ui/theme';
+import { Avatar, Box, Button, EmptyHint, Gap, IconButton, ProgressBar, Row, Screen, Tile, Txt, colors, space } from '../../src/ui/kit';
+import { fonts, routeColors } from '../../src/ui/theme';
 
 const WEEK = 7;
+const TIPS = 10;
 
-/** Home: the day at a glance. Every tile leads to its own place. */
+/**
+ * Home, built around one main action: «Продолжить» the route step on top;
+ * then the streak and the goal of the day side by side, the case of the day
+ * and a tip of the day. The sync state is an icon in the header.
+ */
 export default function Home() {
   const { user, account, pack, log, synced, reviews, plan, connection, syncing, t, lang, dayCountedAt } = useApp();
+  const [goalOpen, setGoalOpen] = useState(false);
   const now = new Date();
   const today = localDay(now);
   const byDay = answersByDay(log, today);
@@ -27,35 +37,46 @@ export default function Home() {
   const { streak } = stats;
   const look = resolveLook(user?.look, lookProgress(stats));
   // The plan of the day: the server's (AI) plan for today, or the device's own offline.
-  const { done: doneToday, total: DAILY_GOAL } = todayPlan(log, reviews, plan, lang, now, user?.dailyGoal);
+  const { done: doneToday, total: goal } = todayPlan(log, reviews, plan, lang, now, user?.dailyGoal);
   const unsent = unsyncedCount(log, synced);
   const week = studentWeek(log, reviews, lang, now);
-  const routes = (['reading', 'math'] as const).map((module) => ({ module, view: routeView(module, lang, log) }));
-  const cases = user ? zhumbaktar(user.studentId, lang, 'reading', log, reviews).filter((i) => i.type === 'case') : [];
-  const nextCase = cases.find((c) => c.status === 'new' || c.status === 'pending');
+  const { item: caseItem, isNew } = useCaseOfDay();
   // Left to right from the start of the streak; days ahead stay empty on the right.
   const weekDays = streakRow(streak, today, WEEK);
+  const streakShown = useCountUp(streak.current);
+  const syncText = syncing ? t('v2.home.syncing') : unsent ? t('v2.home.unsent', { count: unsent }) : t('v2.home.saved');
 
   return (
-    <Screen padTop={space.md}>
+    <Screen padTop={space.md} overlay={<GoalDialog visible={goalOpen} onClose={() => setGoalOpen(false)} />}>
       <Row style={{ justifyContent: 'space-between' }}>
         <Txt v="d2" style={{ fontFamily: fonts.displayBlack }}>
           oqy<Txt v="d2" color={colors.blue} style={{ fontFamily: fonts.displayBlack }}>!</Txt>
         </Txt>
-        {connection === 'offline' && (
-          <View style={styles.offline}>
-            <Icon name="wifiOff" size={14} strokeWidth={2} color={colors.surface} />
-            <Txt v="caption" color={colors.surface} style={{ fontFamily: fonts.extra }}>
-              {t('v2.home.offline')}
-            </Txt>
+        <Row gap={space.sm}>
+          {connection === 'offline' && (
+            <View style={styles.offline}>
+              <Icon name="wifiOff" size={14} strokeWidth={2} color={colors.surface} />
+              <Txt v="caption" color={colors.surface} style={{ fontFamily: fonts.extra }}>
+                {t('v2.home.offline')}
+              </Txt>
+            </View>
+          )}
+          {/* «Всё сохранено» as an icon: the label is read out, the screen stays clean. */}
+          <View style={[styles.sync, unsent > 0 && { backgroundColor: colors.sunSoft }]} accessible accessibilityRole="image" accessibilityLabel={syncText} aria-label={syncText}>
+            <Icon name={syncing ? 'refresh' : unsent ? 'cloud' : 'check'} size={16} strokeWidth={2.2} color={colors.ink} />
+            {unsent > 0 && !syncing ? (
+              <Txt v="caption" color={colors.ink} style={{ fontFamily: fonts.black, fontSize: 11 }}>
+                {unsent}
+              </Txt>
+            ) : null}
           </View>
-        )}
+        </Row>
       </Row>
       <Gap size={space.lg} />
       {/* The avatar next to the greeting: who is learning, one tap to the profile. */}
-      <Pressable onPress={() => router.navigate('/profile')} accessibilityRole="button" accessibilityLabel={t('v2.tab.profile')}>
+      <Pressable onPress={() => router.navigate('/profile')} accessibilityRole="button" accessibilityLabel={t('v2.tab.profile')} style={({ pressed }) => pressed && { opacity: 0.7 }}>
         <Row gap={space.md}>
-          <Avatar name={user?.name ?? null} color={user?.avatar?.color} pattern={user?.avatar?.pattern} picture={resolveAvatar(user?.avatar, lookProgress(studentStats(log, reviews, pack)))?.picture} image={user?.avatar?.image} size={52} />
+          <Avatar name={user?.name ?? null} color={user?.avatar?.color} pattern={user?.avatar?.pattern} picture={resolveAvatar(user?.avatar, lookProgress(stats))?.picture} image={user?.avatar?.image} size={48} />
           <Txt v="d1" header style={{ flex: 1 }} numberOfLines={2}>
             {user?.name ? t('v2.home.hello', { name: user.name }) : t('v2.home.helloGuest')}
           </Txt>
@@ -74,131 +95,153 @@ export default function Home() {
       )}
       <Gap size={space.lg} />
 
-      {/* At the start of the week, last week in short; the whole of it is in the profile. */}
+      <Appear index={0}>
+        <ContinueCard />
+      </Appear>
+      <Gap size={space.md} />
+
+      <Appear index={1}>
+        <Row gap={space.md} style={{ alignItems: 'stretch' }}>
+          {/* The streak: the card opens the streak screen; the pencil, a sibling on top of it, the daily goal. */}
+          <View style={{ flex: 1 }}>
+            <Tile tint="sun" style={{ flex: 1, padding: 14 }} onPress={() => router.push('/streak')} label={t('v2.streak.title')}>
+              <Txt v="kicker">{t('v2.home.streak')}</Txt>
+              <Row gap={6} style={{ marginTop: space.sm }}>
+                <AnimatedFlame color={look.color} shape={look.shape} phase={flamePhase(streak.current)} width={30} flash={dayCountedAt} />
+                <Txt v="num" style={{ fontSize: 40, lineHeight: 44 }}>
+                  {streakShown}
+                </Txt>
+              </Row>
+              <Txt v="caption" color={colors.ink2}>
+                {streak.current === 0 ? t('v2.home.streakStart') : streak.todayDone ? t('v2.home.dayCounted') : t('v2.home.daysInRow')}
+              </Txt>
+              <Row gap={3} style={{ marginTop: space.sm, flexWrap: 'wrap' }}>
+                {weekDays.map((d) => {
+                  const on = d <= today && (byDay.get(d) ?? 0) > 0;
+                  const isToday = d === today;
+                  const frozen = !on && streak.frozenDays.includes(d);
+                  return (
+                    <View key={d} style={[styles.dot, on && styles.dotOn, frozen && styles.dotFrozen, isToday && !on && !frozen && styles.dotToday, d > today && styles.dotAhead]}>
+                      {on ? <Icon name="check" size={10} strokeWidth={3} color={colors.surface} /> : frozen ? <Txt v="caption" color={colors.ink} style={{ fontSize: 9, lineHeight: 11 }}>❄</Txt> : null}
+                    </View>
+                  );
+                })}
+              </Row>
+            </Tile>
+            <View style={styles.pencil}>
+              <IconButton framed icon="pencil" label={t('v2.home.editGoal')} onPress={() => setGoalOpen(true)} />
+            </View>
+          </View>
+          <View style={{ flex: 1 }}>
+            <GoalRing done={doneToday} total={goal} />
+          </View>
+        </Row>
+      </Appear>
+
       {week && (now.getDay() === 1 || now.getDay() === 2) && (
-        <>
+        <Appear index={2} style={{ marginTop: space.md }}>
+          {/* At the start of the week, last week in short; the whole of it is in the profile. */}
           <Pressable onPress={() => router.navigate('/profile')} accessibilityRole="button" accessibilityLabel={t('v2.week.title')}>
             <WeekCard week={week} t={t} lang={lang} short />
           </Pressable>
-          <Gap size={space.md} />
-        </>
-      )}
-      <Row gap={space.md} style={{ alignItems: 'stretch' }}>
-        {/* The streak tile is always the classic yellow; it opens the streak screen with the record and the flame. */}
-        <Tile tint="sun" style={{ flex: 1, padding: 14 }} onPress={() => router.push('/streak')} label={t('v2.streak.title')}>
-          {/* The flame is set up on the streak screen this tile opens. */}
-          <View style={styles.flameEdit} accessibilityElementsHidden importantForAccessibility="no">
-            <Icon name="pencil" size={11} strokeWidth={2.4} color={colors.ink} />
-          </View>
-          <Txt v="kicker">{t('v2.home.streak')}</Txt>
-          <Row gap={6} style={{ marginTop: space.sm }}>
-            <AnimatedFlame color={look.color} shape={look.shape} phase={flamePhase(streak.current)} width={30} flash={dayCountedAt} />
-            <Txt v="num" style={{ fontSize: 40, lineHeight: 44 }}>
-              {streak.current}
-            </Txt>
-          </Row>
-          <Txt v="caption" color={colors.ink2}>
-            {streak.todayDone ? t('v2.home.dayCounted') : t('v2.home.daysInRow')}
-          </Txt>
-          <Row gap={3} style={{ marginTop: space.sm }}>
-            {weekDays.map((d) => {
-              const on = d <= today && (byDay.get(d) ?? 0) > 0;
-              const isToday = d === today;
-              const frozen = !on && streak.frozenDays.includes(d);
-              return (
-                <View key={d} style={[styles.dot, on && styles.dotOn, frozen && styles.dotFrozen, isToday && !on && !frozen && styles.dotToday, d > today && styles.dotAhead]}>
-                  {on ? <Icon name="check" size={10} strokeWidth={3} color={colors.surface} /> : frozen ? <Txt v="caption" color={colors.ink} style={{ fontSize: 9, lineHeight: 11 }}>❄</Txt> : null}
-                </View>
-              );
-            })}
-          </Row>
-        </Tile>
-        <Tile tint="sky" style={{ flex: 1, padding: 14 }} onPress={() => router.navigate('/practice')} label={t('v2.home.today')}>
-          <Txt v="kicker">{t('v2.home.today')}</Txt>
-          <Txt v="num" style={{ fontSize: 40, lineHeight: 44, marginTop: space.sm }}>
-            {doneToday}
-            <Txt v="label" color={colors.ink2}>
-              /{DAILY_GOAL}
-            </Txt>
-          </Txt>
-          <Txt v="caption" color={colors.ink2}>
-            {t('v2.home.todayDone')}
-          </Txt>
-          <View style={{ marginTop: space.md }}>
-            <ProgressBar value={DAILY_GOAL ? (doneToday / DAILY_GOAL) * 100 : 0} color={colors.blue} track="rgba(29,27,58,0.12)" />
-          </View>
-          <Row gap={2} style={{ marginTop: space.sm }}>
-            <Txt v="label" style={{ fontSize: 13 }}>
-              {t('v2.home.toTasks')}
-            </Txt>
-            <Icon name="chev" size={14} strokeWidth={2.4} color={colors.ink} />
-          </Row>
-        </Tile>
-      </Row>
-
-      <Gap size={space.xl} />
-      <Txt v="kicker">{t('v2.tab.paths')}</Txt>
-      <Gap size={space.sm} />
-      <Row gap={space.md} style={{ alignItems: 'stretch' }}>
-        {routes.map(({ module, view }) => {
-          const cur = view.current;
-          const math = module === 'math';
-          return (
-            <Tile
-              key={module}
-              tint={math ? 'sky' : 'sun'}
-              style={{ flex: 1, padding: 14 }}
-              onPress={() => (cur ? router.push({ pathname: '/session', params: { mode: 'step', route: module, step: cur.step.id } }) : router.navigate('/paths'))}
-              label={t(math ? 'v2.subject.math' : 'v2.subject.read')}
-            >
-              <Row style={{ justifyContent: 'space-between' }}>
-                <Txt v="label" style={{ fontSize: 14 }}>
-                  {t(math ? 'v2.subject.math' : 'v2.subject.read')}
-                </Txt>
-                <Icon name={math ? 'sigma' : 'book'} size={18} color={colors.ink} />
-              </Row>
-              <Txt v="caption" color={colors.ink2} style={{ marginTop: space.md }}>
-                {cur ? t('v2.home.stepOf', { n: cur.index + 1, total: view.states.length }) : t('v2.session.routeDone')}
-              </Txt>
-              <Txt v="label" style={{ fontSize: 14.5, lineHeight: 18, minHeight: 36 }} numberOfLines={2}>
-                {cur?.step.title ?? ''}
-              </Txt>
-              <View style={{ marginTop: space.sm }}>
-                <ProgressBar value={(view.done / view.states.length) * 100} color={math ? colors.blue : colors.sunInk} track="rgba(29,27,58,0.12)" />
-              </View>
-            </Tile>
-          );
-        })}
-      </Row>
-
-      {nextCase && (
-        <>
-          <Gap size={space.md} />
-          <Tile tint="white" style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }} onPress={() => router.push(nextCase.href)}>
-            <View style={{ flex: 1 }}>
-              <TypeTag label={t('v2.zh.investigation')} icon="lens" />
-              <Txt v="label" style={{ marginTop: space.sm }} numberOfLines={2}>
-                {nextCase.task.format === 'investigation' ? nextCase.task.title : t('v2.zh.caseOf', { text: nextCase.task.question.split('?')[0] ?? '' })}
-              </Txt>
-              <Txt v="small">{t(`v2.zh.status.${nextCase.status}` as MessageKey)}</Txt>
-            </View>
-            <FigmaSvg name="lensQ" width={54} />
-          </Tile>
-        </>
+        </Appear>
       )}
 
-      <Gap size={space.lg} />
-      <Row gap={6} style={{ justifyContent: 'center' }}>
-        <Icon name={unsent ? 'cloud' : 'check'} size={16} color={colors.ink3} />
-        <Txt v="caption">{syncing ? t('v2.home.syncing') : unsent ? t('v2.home.unsent', { count: unsent }) : t('v2.home.saved')}</Txt>
-      </Row>
+      {caseItem && (
+        <Appear index={3} style={{ marginTop: space.md }}>
+          <CaseOfDayCard item={caseItem} isNew={isNew} />
+        </Appear>
+      )}
+
+      <Appear index={4} style={{ marginTop: space.md }}>
+        <EmptyHint icon="bolt" title={t('v2.home.tip')} text={t(`v2.tip.${tipIndex(today, TIPS)}` as MessageKey)} />
+      </Appear>
     </Screen>
   );
 }
 
+/**
+ * The one big action: the current step of a route. The route in progress
+ * first (a started attempt), else reading, else maths; when both are passed,
+ * the routes tab. The card is a panel; only its button is pressed.
+ */
+function ContinueCard() {
+  const { t, lang, log } = useApp();
+  const views = (['reading', 'math'] as const).map((module) => ({ module, view: routeView(module, lang, log) }));
+  const pick = views.find((v) => (v.view.current?.answered ?? 0) > 0) ?? views.find((v) => v.view.current);
+  if (!pick || !pick.view.current) {
+    return <EmptyHint icon="route" text={t('v2.home.routesDone')} action={t('v2.home.toRoutes')} onAction={() => router.navigate('/paths')} />;
+  }
+  const { module, view } = pick;
+  const cur = view.current!;
+  const math = module === 'math';
+  const c = routeColors[math ? 'math' : 'read'];
+  return (
+    <View style={[styles.continue, { backgroundColor: math ? colors.sky : colors.sunSoft }]}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Txt v="kicker" color={colors.ink}>
+          {t('v2.home.continueTitle')} · {t(math ? 'v2.subject.math' : 'v2.subject.read')}
+        </Txt>
+        <Icon name={math ? 'sigma' : 'book'} size={20} color={colors.ink} />
+      </Row>
+      <Txt v="label" color={c.text} style={{ marginTop: space.sm, fontFamily: fonts.extra }}>
+        {t('v2.home.continueWhere', { chapter: cur.chapterIndex + 1, step: cur.index + 1 })}
+      </Txt>
+      <Txt v="d2" style={{ marginTop: 2 }} numberOfLines={2}>
+        {cur.step.title}
+      </Txt>
+      <View style={{ marginTop: space.md }}>
+        <ProgressBar value={(view.done / view.states.length) * 100} color={math ? colors.blue : colors.sunInk} track="rgba(29,27,58,0.12)" />
+        <Txt v="caption" color={colors.ink2} style={{ marginTop: 6 }}>
+          {t('v2.home.stepOf', { n: cur.index + 1, total: view.states.length })}
+        </Txt>
+      </View>
+      <View style={{ marginTop: space.md }}>
+        <Button title={t('v2.home.continueTitle')} onPress={() => router.push({ pathname: '/session', params: { mode: 'step', route: module as ModuleName, step: cur.step.id } })} />
+      </View>
+    </View>
+  );
+}
+
+/** «Цель дня 0/4»: a ring that fills with the plan of the day; opens Practice. */
+function GoalRing({ done, total }: { done: number; total: number }) {
+  const { t } = useApp();
+  const shown = useCountUp(done);
+  const size = 76;
+  const r = 30;
+  const len = 2 * Math.PI * r;
+  const part = total ? Math.min(1, done / total) : 0;
+  const arc = part > 0 ? `<circle cx="38" cy="38" r="${r}" fill="none" stroke="${colors.blue}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(len * part).toFixed(1)} ${len.toFixed(1)}" transform="rotate(-90 38 38)"/>` : '';
+  const xml = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg"><circle cx="38" cy="38" r="${r}" fill="none" stroke="rgba(29,27,58,0.12)" stroke-width="9"/>${arc}</svg>`;
+  return (
+    <Tile tint="sky" style={{ flex: 1, padding: 14, alignItems: 'center' }} onPress={() => router.navigate('/practice')} label={t('v2.home.goalRingLabel', { n: done, total })}>
+      <Txt v="kicker" center>
+        {t('v2.home.goalRing')}
+      </Txt>
+      <View style={{ width: size, height: size, marginTop: space.sm, alignItems: 'center', justifyContent: 'center' }}>
+        <SvgXml xml={xml} width={size} height={size} style={StyleSheet.absoluteFill} />
+        <Txt v="num" style={{ fontSize: 22, lineHeight: 26 }}>
+          {shown}
+          <Txt v="label" color={colors.ink2}>
+            /{total}
+          </Txt>
+        </Txt>
+      </View>
+      <Row gap={2} style={{ marginTop: space.sm }}>
+        <Txt v="label" style={{ fontSize: 13 }}>
+          {t('v2.home.toTasks')}
+        </Txt>
+        <Icon name="chev" size={14} strokeWidth={2.4} color={colors.ink} />
+      </Row>
+    </Tile>
+  );
+}
+
 const styles = StyleSheet.create({
-  flameEdit: { position: 'absolute', right: 10, top: 10, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   offline: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: 10, borderRadius: 14, backgroundColor: colors.ink },
+  sync: { minWidth: 32, height: 32, paddingHorizontal: 8, borderRadius: 16, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.surface, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' },
+  continue: { borderWidth: 2, borderColor: colors.ink, borderRadius: 22, padding: 18 },
+  pencil: { position: 'absolute', right: 8, top: 8 },
   dot: { width: 17, height: 17, borderRadius: 9, borderWidth: 2, borderColor: 'rgba(29,27,58,0.25)', alignItems: 'center', justifyContent: 'center' },
   dotOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   dotFrozen: { backgroundColor: colors.sky, borderColor: colors.blue },

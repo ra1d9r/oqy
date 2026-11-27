@@ -4,6 +4,7 @@ import { isClosedTask, type ModuleName } from '@orleu/core';
 import { taskById } from '../src/content/bundled';
 import { routeView } from '../src/logic/routes';
 import { useApp } from '../src/state/AppState';
+import { Appear } from '../src/ui/anim';
 import { Icon } from '../src/ui/Icon';
 import { Gap, Header, Loading, ProgressBar, Row, Screen, Tile, Txt, colors, space } from '../src/ui/kit';
 import { goBack } from '../src/ui/nav';
@@ -26,7 +27,7 @@ export default function Tests() {
     <Screen header={<Header title={`${t('v2.practice.tests')} · ${t(module === 'math' ? 'v2.subject.math' : 'v2.subject.read')}`} onBack={goBack} />} padTop={0}>
       <Txt v="small">{t('v2.tests.body')}</Txt>
       <Gap size={space.lg} />
-      {view.route.chapters.map((chapter) => {
+      {view.route.chapters.map((chapter, i) => {
         const ids = chapter.steps.flatMap((s) => s.taskIds).filter((id) => {
           const task = taskById(id);
           return !!task && isClosedTask(task);
@@ -34,7 +35,7 @@ export default function Tests() {
         const scored = log.filter((e) => ids.includes(e.taskId) && e.localScore !== null);
         const pct = scored.length ? Math.round((100 * scored.filter((e) => (e.localScore ?? 0) > 0).length) / scored.length) : null;
         return (
-          <View key={chapter.id} style={{ marginBottom: space.md }}>
+          <Appear key={chapter.id} index={i} style={{ marginBottom: space.md }}>
             <Tile
               tint="white"
               onPress={() => router.push({ pathname: '/session', params: { mode: 'drill', route: module, chapter: chapter.id } })}
@@ -57,7 +58,7 @@ export default function Tests() {
                 </View>
               )}
             </Tile>
-          </View>
+          </Appear>
         );
       })}
     </Screen>
