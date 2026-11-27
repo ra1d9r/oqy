@@ -3,7 +3,7 @@ import type { AchievementId, Answer, AnswerLogEntry, CheckResult, CourseBlock, D
 import { localDay } from '@orleu/core';
 import { syncNow, type SyncOutcome } from '../api/sync';
 import { answerCourse as answerCourseFile, downloadCourse as downloadCourseFile, explainCourseAnswer, handInCourse as handInCourseFile, sendCourse, type CourseOutcome } from '../logic/course';
-import { KvCourseFileStore, type CourseFile, type CourseFileStore } from '../storage/courseFile';
+import { KvCourseFileStore, activeCourse, type CourseFile, type CourseFileStore } from '../storage/courseFile';
 import { MemoryKeyValueStore } from '../storage/kv';
 import { SKILLS } from '../content/bundled';
 import { translate, type MessageKey, type Params } from '../i18n';
@@ -34,6 +34,8 @@ interface Snapshot {
   plan: DailyPlan | null;
   /** The offline course of the day and its answers (stage 5). */
   courseFile: CourseFile | null;
+  /** Every course on the device by day: the one on screen and those downloaded ahead or waiting to be sent. */
+  courseFiles: CourseFile[];
   /** The login on this device; null for a guest. */
   account: StoredAccount | null;
   /** Topics whose worked example was read (methods M8). */
@@ -90,7 +92,7 @@ export interface AppNotice {
   event: SyncEvent | { kind: 'achievement'; id: AchievementId } | { kind: 'dayCounted'; days: number };
 }
 
-const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null, plan: null, courseFile: null, account: null, examplesSeen: [] };
+const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null, plan: null, courseFile: null, courseFiles: [], account: null, examplesSeen: [] };
 const Context = createContext<AppState | null>(null);
 
 export function AppStateProvider({ store, courseFiles, children }: { store: AppStore; courseFiles?: CourseFileStore; children: ReactNode }) {
@@ -111,7 +113,7 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
   const reloadSeq = useRef(0);
   const reload = useCallback(async () => {
     const seq = ++reloadSeq.current;
-    const [user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFile, account, examplesSeen] = await Promise.all([
+    const [user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFiles, account, examplesSeen] = await Promise.all([
       store.loadUser(),
       store.loadProfile(),
       store.loadPack(),
@@ -120,11 +122,11 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
       store.loadReviews(),
       store.loadLastSyncAt(),
       store.loadPlan(),
-      files.load(),
+      files.loadAll(),
       store.loadAccount(),
       store.loadExamplesSeen(),
     ]);
-    if (seq === reloadSeq.current) setSnapshot({ user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFile, account, examplesSeen });
+    if (seq === reloadSeq.current) setSnapshot({ user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFile: activeCourse(courseFiles), courseFiles, account, examplesSeen });
   }, [store, files]);
 
   useEffect(() => {
@@ -212,7 +214,7 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
       new AutoSync({
         probe: () => probe(),
         work: async () => {
-          if ((await files.load())?.status === 'queued') return 'now';
+          if ((await files.loadAll()).some((f) => f.status === 'queued')) return 'now';
           if (goalChanged.current) return 'now';
           if ((await store.loadSettingsDirty()) && (await store.loadAccount())) return 'now';
           const work = await pendingWork(store);

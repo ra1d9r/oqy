@@ -79,6 +79,76 @@ describe('the offline course on the device', () => {
     expect((await files.load())!.course.id).not.toBe(file.course.id);
   });
 
+  it('holds courses for the next days, solved without network and sent in order, once each (scenario 23)', async () => {
+    const srv = server();
+    const store = new AppStore(new MemoryKeyValueStore());
+    const files = new KvCourseFileStore(new MemoryKeyValueStore());
+    await registerStudent(store, { name: 'Аян', grade: 8, lang: 'ru' }, SKILLS, T0);
+    const diagnostic = (await store.loadPack())!;
+    for (const task of remainingTasks(diagnostic, await store.readLog())) await submitAnswer(store, diagnostic, task, anyAnswer(task), T0);
+    expect((await syncNow(store, srv.opts)).status).toBe('ok');
+    const now = new Date('2026-11-25T08:00:00.000Z');
+
+    // While there is network: today's course and tomorrow's, with no task twice.
+    expect(await downloadCourse(store, files, { ...srv.opts, now: () => now })).toEqual({ status: 'ok' });
+    expect(await downloadCourse(store, files, { ...srv.opts, now: () => now })).toEqual({ status: 'ok' });
+    const [a, b] = await files.loadAll();
+    expect(b!.course.day).toBe(a!.course.day + 1);
+    const aIds = new Set(a!.course.blocks.flatMap((x) => x.tasks.map((t) => t.id)));
+    expect(b!.course.blocks.flatMap((x) => x.tasks.map((t) => t.id)).filter((id) => aIds.has(id))).toEqual([]);
+    // The one on screen is the earliest open course.
+    expect((await files.load())!.course.id).toBe(a!.course.id);
+    // Up to two days ahead, then no more.
+    expect(await downloadCourse(store, files, { ...srv.opts, now: () => now })).toEqual({ status: 'ok' });
+    expect(await downloadCourse(store, files, { ...srv.opts, now: () => now })).toEqual({ status: 'error', reason: 'enough' });
+    expect((await files.loadAll()).length).toBe(3);
+
+    // No network: the first course, then the second, each handed in.
+    srv.setOnline(false);
+    for (const want of [a!, b!]) {
+      const open = (await files.load())!;
+      expect(open.course.id).toBe(want.course.id);
+      for (const block of open.course.blocks.slice(0, 2)) for (const task of block.tasks) await answerCourse(files, block, task, answerOf(task));
+      await handInCourse(files);
+    }
+    expect((await files.loadAll()).map((f) => f.status)).toEqual(['queued', 'queued', 'open']);
+    expect(await sendCourse(store, files, srv.opts)).toEqual({ status: 'offline' });
+    const handed = (await files.loadAll()).slice(0, 2).flatMap((f) => f.entries);
+
+    // Network back: both leave, in order, once.
+    srv.setOnline(true);
+    const before = srv.paths.length;
+    expect(await sendCourse(store, files, srv.opts)).toEqual({ status: 'ok' });
+    expect(srv.paths.slice(before)).toEqual(['/course/submit', '/course/submit']);
+    const after = await files.loadAll();
+    expect(after.map((f) => f.status)).toEqual(['sent', 'open']);
+    expect(after[0]!.course.id).toBe(b!.course.id);
+    // Every answer of both courses is in the log, as sent; nothing is left to send.
+    const logIds = new Set((await store.readLog()).map((e) => e.id));
+    const synced = await store.loadSyncedIds();
+    for (const e of handed) expect(logIds.has(e.id) && synced.has(e.id)).toBe(true);
+    expect(await sendCourse(store, files, srv.opts)).toBeNull();
+  });
+
+  it('moves the single course an older version kept into the list', async () => {
+    const srv = server();
+    const store = new AppStore(new MemoryKeyValueStore());
+    await registerStudent(store, { name: 'Аян', grade: 8, lang: 'ru' }, SKILLS, T0);
+    const diagnostic = (await store.loadPack())!;
+    for (const task of remainingTasks(diagnostic, await store.readLog())) await submitAnswer(store, diagnostic, task, anyAnswer(task), T0);
+    await syncNow(store, srv.opts);
+    const scratch = new KvCourseFileStore(new MemoryKeyValueStore());
+    await downloadCourse(store, scratch, srv.opts);
+    const old = (await scratch.load())!;
+    const kv = new MemoryKeyValueStore();
+    await kv.setItem('orleu:courseFile', JSON.stringify(old));
+    const files = new KvCourseFileStore(kv);
+    expect((await files.loadAll()).map((f) => f.course.id)).toEqual([old.course.id]);
+    await handInCourse(files);
+    expect(await kv.getItem('orleu:courseFile')).toBeNull();
+    expect((await files.load())!.status).toBe('queued');
+  });
+
   it('without network the download says so', async () => {
     const srv = server();
     srv.setOnline(false);
