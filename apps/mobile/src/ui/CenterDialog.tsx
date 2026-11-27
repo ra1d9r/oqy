@@ -50,16 +50,17 @@ export function CenterDialog({
   // System back on Android, Escape on the web.
   useEffect(() => {
     if (!visible) return;
+    if (Platform.OS === 'web') {
+      if (typeof document === 'undefined') return;
+      const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+      document.addEventListener('keydown', onKey);
+      return () => document.removeEventListener('keydown', onKey);
+    }
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onClose();
       return true;
     });
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    if (Platform.OS === 'web' && typeof document !== 'undefined') document.addEventListener('keydown', onKey);
-    return () => {
-      sub.remove();
-      if (Platform.OS === 'web' && typeof document !== 'undefined') document.removeEventListener('keydown', onKey);
-    };
+    return () => sub.remove();
   }, [visible, onClose]);
 
   const dim = useAnimatedStyle(() => ({ opacity: fade.value }));

@@ -49,8 +49,8 @@ export const colors = {
 
 /** Coins of the routes screen: the one place with track colours. */
 export const routeColors = {
-  read: { color: '#e2552a', soft: '#fde6db', coin: '#ffe6a5', rim: '#cbb885', done: '#decfa2', doneRim: '#8a8166', check: '#8a8166' },
-  math: { color: '#178a66', soft: '#d9f1e6', coin: '#e3f6ec', rim: '#9ccbb4', done: '#8fd1b2', doneRim: '#4c8a6d', check: '#2f6b51' },
+  read: { color: '#e2552a', text: '#b2401b', soft: '#fde6db', coin: '#ffe6a5', rim: '#cbb885', done: '#decfa2', doneRim: '#8a8166', check: '#8a8166' },
+  math: { color: '#178a66', text: '#11694e', soft: '#d9f1e6', coin: '#e3f6ec', rim: '#9ccbb4', done: '#8fd1b2', doneRim: '#4c8a6d', check: '#2f6b51' },
   lockCoin: '#e4e2dc',
   lockRim: '#bdbab2',
 } as const;
