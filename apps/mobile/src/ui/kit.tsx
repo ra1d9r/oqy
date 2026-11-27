@@ -20,7 +20,7 @@ import { haptic } from './motion';
 import { AVATAR_PICTURE_SVG } from './avatarPictures';
 import { Icon } from './Icon';
 import type { IconName } from './icons';
-import { KazakhScript, kazakhDisplayFont } from './script';
+import { DisplaySwapped, KazakhScript, kazakhDisplayFont } from './script';
 import { colors, fonts, pressShadow, pressedShadow, radius, space, stroke, tints, type, type Tint, type TypeName } from './theme';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -54,9 +54,10 @@ export function Txt({
   children: ReactNode;
 }) {
   const kazakh = useContext(KazakhScript);
+  const inside = useContext(DisplaySwapped);
   const flat = StyleSheet.flatten([type[v], color ? { color } : null, center ? { textAlign: 'center' } : null, style]);
-  const swap = kazakhDisplayFont(kazakh, flat?.fontFamily, children);
-  return (
+  const swap = kazakhDisplayFont(kazakh, flat?.fontFamily, children, inside);
+  const text = (
     <Text
       style={swap ? [flat, { fontFamily: swap }] : flat}
       numberOfLines={numberOfLines}
@@ -65,6 +66,8 @@ export function Txt({
       {children}
     </Text>
   );
+  // A switched heading: its nested parts switch too, the heading stays in one font.
+  return swap && !inside ? <DisplaySwapped.Provider value>{text}</DisplaySwapped.Provider> : text;
 }
 
 export const Title = ({ children }: { children: ReactNode }) => <Txt v="d1" header>{children}</Txt>;
