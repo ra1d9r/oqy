@@ -11,7 +11,7 @@ import { Appear } from '../../src/ui/anim';
 import { WeekCard } from '../../src/ui/WeekCard';
 import { Icon } from '../../src/ui/Icon';
 import { formatDate } from '../../src/ui/dates';
-import { Avatar, Box, Button, EmptyHint, Gap, IconButton, Panel, ProgressBar, Row, Screen, Txt, colors, space } from '../../src/ui/kit';
+import { Avatar, Box, Button, EmptyHint, Gap, IconButton, Panel, ProgressBar, Row, Screen, Tile, Txt, colors, space } from '../../src/ui/kit';
 import { pressShadow } from '../../src/ui/theme';
 
 const SHAPES = ['sq', 'ci', 'di', 'sq', 'ci', 'di', 'sq', 'ci'] as const;
@@ -102,6 +102,22 @@ export default function Profile() {
           </Box>
         </Row>
       </Appear>
+
+      <Gap size={space.lg} />
+      <Tile tint="white" style={{ paddingVertical: 12 }} label={t('v2.report.title')} onPress={() => router.push('/report')}>
+        <Row gap={space.md}>
+          <View style={styles.reportIcon}>
+            <Icon name="doc" size={20} color={colors.ink} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Txt v="label">{t('v2.report.title')}</Txt>
+            <Txt v="caption" color={colors.ink2}>
+              {t('v2.report.openNote')}
+            </Txt>
+          </View>
+          <Icon name="chev" size={20} color={colors.ink} />
+        </Row>
+      </Tile>
 
       {week && (
         <>
@@ -289,6 +305,7 @@ export default function Profile() {
 }
 
 const styles = StyleSheet.create({
+  reportIcon: { width: 40, height: 40, borderRadius: 12, borderWidth: 2, borderColor: colors.ink, backgroundColor: colors.sunSoft, alignItems: 'center', justifyContent: 'center' },
   pencil: { position: 'absolute', right: -2, bottom: -2, width: 28, height: 28, borderRadius: 14, backgroundColor: colors.button, borderWidth: 2, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center', ...pressShadow },
   stat: { flex: 1, padding: 12 },
   month: { flexDirection: 'row', flexWrap: 'wrap' },
