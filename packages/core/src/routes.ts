@@ -191,6 +191,25 @@ export function stepAttemptPack(packId: string, routes: readonly Route[], pool: 
   return null;
 }
 
+/**
+ * A new attempt after a failed one, in the order to answer it: the tasks in
+ * the places that went wrong last time come first (each is a fresh task of
+ * the same topic and level, see stepAttemptTasks), then the rest. Only the
+ * order changes: the set of tasks, and so the pack the server checks, stays.
+ */
+export function retryOrder(route: Route, step: RouteStep, attempt: number, log: readonly AnswerLogEntry[], pool: readonly Task[], maxOf: MaxScoreOf = () => 1): string[] {
+  const now = stepAttemptTasks(route, step, attempt, pool);
+  if (attempt <= 1) return now;
+  const before = stepAttemptTasks(route, step, attempt - 1, pool);
+  const packId = stepAttemptPackId(route, step, attempt - 1);
+  const wrong = (id: string) => {
+    const e = log.find((x) => x.taskId === id && x.packId === packId && x.answer.type !== 'explanation');
+    return !!e && e.localScore !== null && e.localScore < Math.max(1, maxOf(id));
+  };
+  const first = now.filter((_, i) => before[i] !== undefined && wrong(before[i]!));
+  return [...first, ...now.filter((id) => !first.includes(id))];
+}
+
 /** Tasks of a step still to answer, in the step's order. */
 export function stepTasksLeft(state: StepState, log: readonly AnswerLogEntry[], isOpen: (taskId: string) => boolean): string[] {
   return state.taskIds.filter((id) => !log.some((e) => e.taskId === id && e.answer.type !== 'explanation' && (e.packId === state.packId || isOpen(id))));

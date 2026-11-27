@@ -12,6 +12,7 @@ import { goHome } from '../src/ui/nav';
 import { markCaseSeen } from '../src/ui/CaseOfDay';
 import { ExampleSteps } from '../src/ui/ExampleSteps';
 import { ResultView, TaskView, WhyBox, blankSelection, type ShownResult } from '../src/ui/TaskView';
+import { StepReview, type Answered } from '../src/ui/StepReview';
 import { BUNDLED_TASKS } from '../src/content/bundled';
 import { studentBkt, studentKnowledge } from '../src/logic/stats';
 
@@ -60,6 +61,8 @@ export default function Session() {
   const [extras, setExtras] = useState<{ key: string; recall?: string; confidence?: Confidence }>({ key: '' });
   const [shown, setShown] = useState<ShownResult | null>(null);
   const [sessionScore, setSessionScore] = useState({ score: 0, max: 0 });
+  // Every answer of this session, for the review at the end (where it went wrong and why).
+  const [answered, setAnswered] = useState<Answered[]>([]);
   // Self-explanation of the last right answer, when the app asks «почему?».
   const [why, setWhy] = useState<{ entry: AnswerLogEntry; status: 'ask' | 'sent' | 'skipped' } | null>(null);
   const knowledge = useMemo(() => studentKnowledge(log, reviews, pack), [log, reviews, pack]);
@@ -123,6 +126,7 @@ export default function Session() {
     try {
       if (!logged) {
         const res = checkPractice(task, answer);
+        setAnswered((a) => [...a, { task, answer, correct: res ? res.correct : null }]);
         if (res) {
           const next = { score: sessionScore.score + res.score, max: sessionScore.max + res.maxScore };
           setSessionScore(next);
@@ -135,6 +139,7 @@ export default function Session() {
       const outcome = mode === 'course' && courseBlock ? await answerCourse(courseBlock, task, answer) : await submit(taskPack, task, answer);
       // Now and then, after a right closed answer: «почему?» (not in the level check; in the course it goes into the course file).
       if (mode !== 'diagnostic' && outcome.result?.correct && shouldAskWhy(outcome.entry.id, task, true, bktMap.get(task.skillIds[0] ?? ''))) setWhy({ entry: outcome.entry, status: 'ask' });
+      setAnswered((a) => [...a, { task, answer, correct: outcome.result ? outcome.result.correct : null }]);
       const running = outcome.result ? { score: sessionScore.score + outcome.result.score, max: sessionScore.max + outcome.result.maxScore } : sessionScore;
       setSessionScore(running);
       if (mode === 'lesson') setDone((d) => [...d, task.id]);
@@ -171,7 +176,7 @@ export default function Session() {
     }
   };
 
-  if (!task) return <Finish mode={mode} source={source ?? null} score={mode === 'diagnostic' && pack ? toScore(packScoreOf(log, pack)) : sessionScore} />;
+  if (!task) return <Finish mode={mode} source={source ?? null} score={mode === 'diagnostic' && pack ? toScore(packScoreOf(log, pack)) : sessionScore} answered={answered} />;
 
   // Worked example: before the first task of a topic never answered (lessons, steps, reviews, the course).
   const guided = mode === 'lesson' || mode === 'step' || mode === 'review' || mode === 'course';
@@ -265,7 +270,7 @@ const TITLES = {
 const toScore = (s: { score: number; maxScore: number }) => ({ score: s.score, max: s.maxScore });
 
 /** The end of a session: the score, and for a route step whether it is passed and what opens next. */
-function Finish({ mode, source, score }: { mode: Mode; source: SessionSource | null; score: { score: number; max: number } }) {
+function Finish({ mode, source, score, answered }: { mode: Mode; source: SessionSource | null; score: { score: number; max: number }; answered: readonly Answered[] }) {
   const { t, lang, log } = useApp();
   const shownScore = useCountUp(score.score);
   const step = source?.step;
@@ -324,7 +329,19 @@ function Finish({ mode, source, score }: { mode: Mode; source: SessionSource | n
         <Txt v="small" color={colors.ink} style={{ marginTop: space.sm }}>
           {passed ? (next ? t('v2.session.opened', { n: next.index + 1, title: next.step.title }) : t('v2.session.routeDone')) : source && !source.logged ? t('v2.session.notCounted') : ''}
         </Txt>
+        {retry && (
+          <Txt v="small" color={colors.ink} style={{ marginTop: space.sm }}>
+            {t('v2.mistake.retryNote')}
+          </Txt>
+        )}
       </Box>
+      {/* Where it went wrong and why; not after the level check, which only places the student. */}
+      {mode !== 'diagnostic' && answered.length > 0 && (
+        <>
+          <Gap size={space.xl} />
+          <StepReview items={answered} t={t} />
+        </>
+      )}
     </Screen>
   );
 }
