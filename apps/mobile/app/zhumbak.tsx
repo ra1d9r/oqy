@@ -64,8 +64,8 @@ function ItemTile({ item }: { item: ZhItem }) {
       : t(`v2.zh.status.${item.status}` as MessageKey);
   return (
     <Tile tint={locked ? 'white' : ty.tint} flat={locked} style={locked ? { opacity: 0.75 } : undefined} onPress={locked ? undefined : () => router.push(item.href)} label={title}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <TypeTag label={t(ty.label)} icon={ty.icon} />
+      {/* The type is the section's title; the card keeps only its status. */}
+      <Row style={{ justifyContent: 'flex-end' }}>
         {locked ? <Icon name="lock" size={18} color={colors.ink} /> : <Tag label={statusText} bg={STATUS_BG[item.status]} framed />}
       </Row>
       <Row gap={space.md} style={{ marginTop: space.md, alignItems: 'flex-end' }}>

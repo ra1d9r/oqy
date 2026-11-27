@@ -221,7 +221,7 @@ function TaskTile({ item, t }: { item: TodayItem; t: (k: MessageKey) => string }
   return (
     <View style={{ marginBottom: space.md }}>
       <Tile
-        tint={item.done ? 'white' : SUBJECT_TINT[item.subject]}
+        tint={item.done || EXTRA.has(item.key) ? 'white' : SUBJECT_TINT[item.subject]}
         flat={item.done}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: 14 }}
         onPress={() => router.push(item.href)}

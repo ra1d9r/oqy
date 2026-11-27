@@ -40,7 +40,7 @@ export default function Cases() {
         const subject = t(math ? 'v2.subject.math' : 'v2.subject.read');
         return (
           <Appear key={module} index={i + 1} style={{ marginBottom: space.md }}>
-            <Tile tint={math ? 'white' : 'sun'} style={{ minHeight: 120 }} onPress={() => router.push({ pathname: '/zhumbak', params: { subject: module } })} label={`${t('v2.zh.title')} · ${subject}`}>
+            <Tile tint={math ? 'sky' : 'sun'} style={{ minHeight: 120 }} onPress={() => router.push({ pathname: '/zhumbak', params: { subject: module } })} label={`${t('v2.zh.title')} · ${subject}`}>
               <FigmaSvg name={math ? 'mathDice' : 'qmarks'} width={52} style={{ position: 'absolute', right: 14, top: 14 }} />
               <TypeTag label={t('v2.zh.title')} icon="lens" />
               <Txt v="d3" style={{ marginTop: space.sm, paddingRight: 64 }}>

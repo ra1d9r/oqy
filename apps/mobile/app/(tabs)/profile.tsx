@@ -203,7 +203,7 @@ export default function Profile() {
       <Appear index={4}>
         <Row style={{ justifyContent: 'space-between' }}>
           <Txt v="d3" header>
-            {formatDate(first, lang, shift === 0 ? { month: true } : { month: true, year: true })}
+            {capitalize(formatDate(first, lang, shift === 0 ? { month: true } : { month: true, year: true }))}
           </Txt>
           <Row gap={space.sm}>
             <IconButton icon="back" label={t('v2.day.prevMonth')} framed onPress={shift > oldest ? () => setShift(shift - 1) : undefined} />
@@ -299,3 +299,6 @@ const styles = StyleSheet.create({
   ach: { width: '25%', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
   emblem: { width: 58, height: 58, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 });
+
+/** «ноябрь» → «Ноябрь»: a month on its own is a heading. */
+const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);

@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
   choice: { width: 72, alignItems: 'center', paddingVertical: 6, borderRadius: 14, borderWidth: 2, borderColor: 'transparent' },
   choiceOn: { borderColor: colors.ink, backgroundColor: colors.surface },
   lock: { position: 'absolute', right: 6, top: 2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
-  swatch: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: colors.ink },
+  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: colors.ink },
   swatchOn: { borderWidth: 4, borderColor: colors.bg, outlineWidth: 2, outlineColor: colors.ink, outlineStyle: 'solid' },
   patBtn: { borderRadius: 40, padding: 3, borderWidth: 2, borderColor: 'transparent' },
 });
