@@ -8,6 +8,7 @@ import type { MessageKey } from '../src/i18n';
 import { useApp } from '../src/state/AppState';
 import { Box, Button, Gap, IconButton, Loading, Notice, ProgressBar, Screen, Seg, Txt, colors, space } from '../src/ui/kit';
 import { goHome } from '../src/ui/nav';
+import { markCaseSeen } from '../src/ui/CaseOfDay';
 import { ExampleSteps } from '../src/ui/ExampleSteps';
 import { ResultView, TaskView, WhyBox, blankSelection, type ShownResult } from '../src/ui/TaskView';
 import { BUNDLED_TASKS } from '../src/content/bundled';
@@ -42,6 +43,10 @@ export default function Session() {
     setActivity(mode === 'diagnostic' ? 'diagnostic' : mode === 'lesson' ? 'lesson' : 'practice');
     return () => setActivity(null);
   }, [mode, setActivity]);
+  // An investigation of the library opened: the «новое» dot of the case of the day goes out.
+  useEffect(() => {
+    if (mode === 'zh' && params.id) markCaseSeen(params.id);
+  }, [mode, params.id]);
 
   const [source, setSource] = useState<SessionSource | null | undefined>(undefined);
   const [index, setIndex] = useState(0);

@@ -6,6 +6,7 @@ import { zhumbakCases } from '../src/logic/zhumbak';
 import { useApp } from '../src/state/AppState';
 import { Box, Button, Gap, Header, Loading, Notice, Panel, Screen, Txt, colors, space } from '../src/ui/kit';
 import { goBack } from '../src/ui/nav';
+import { markCaseSeen } from '../src/ui/CaseOfDay';
 import { Review } from '../src/ui/Review';
 import { TaskView } from '../src/ui/TaskView';
 
@@ -22,6 +23,10 @@ export default function Case() {
     setActivity('case');
     return () => setActivity(null);
   }, [setActivity]);
+  // Opened: the «новое» dot of the case of the day goes out.
+  useEffect(() => {
+    if (id) markCaseSeen(id);
+  }, [id]);
 
   if (!ready) return <Loading />;
   if (!user) return <Redirect href="/welcome" />;
