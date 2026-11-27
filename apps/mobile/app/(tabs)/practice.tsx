@@ -14,6 +14,7 @@ import { Appear } from '../../src/ui/anim';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
 import { GoalDialog } from '../../src/ui/GoalDialog';
 import { Icon } from '../../src/ui/Icon';
+import { Section } from '../../src/ui/Section';
 import { Gap, Row, Screen, Tile, Txt, TypeTag, colors, space, EmptyHint, Chip } from '../../src/ui/kit';
 import type { Tint } from '../../src/ui/theme';
 
@@ -28,10 +29,10 @@ interface TodayItem {
 }
 
 /**
- * Practice: today's tasks, reading and maths mixed; the subject is on the tag
- * of each card. The routes are on their own tab and the жұмбақтар library on
- * «Дело», so there is no subject switch here; free tests by chapter stay at
- * the bottom.
+ * Practice: today's tasks in two folding parts, «Чтение» and «Математика»
+ * (one mixed list read as a jumble), then what belongs to both — the lesson
+ * of the day and the offline course. The routes are on their own tab and the
+ * жұмбақтар library on «Дело»; free tests by chapter stay at the bottom.
  */
 export default function Practice() {
   const { user, pack, log, synced, reviews, plan, courseFile, t, lang } = useApp();
@@ -92,11 +93,34 @@ export default function Practice() {
           <Gap size={space.md} />
         </>
       )}
-      {today.map((x, i) => (
-        <Appear key={x.key} index={i}>
-          <TaskTile item={x} t={t} />
+      {(['reading', 'math'] as const).map((subject, si) => {
+        const items = today.filter((x) => x.subject === subject && !EXTRA.has(x.key));
+        if (items.length === 0) return null;
+        return (
+          <Appear key={subject} index={si}>
+            <Section
+              title={t(subject === 'math' ? 'v2.subject.math' : 'v2.subject.read')}
+              icon={subject === 'math' ? 'sigma' : 'book'}
+              count={t('v2.section.done', { done: items.filter((x) => x.done).length, total: items.length })}
+            >
+              {items.map((x) => (
+                <TaskTile key={x.key} item={x} t={t} />
+              ))}
+            </Section>
+          </Appear>
+        );
+      })}
+      {today.some((x) => EXTRA.has(x.key)) && (
+        <Appear index={2}>
+          <Section title={t('v2.practice.more')} icon="bolt">
+            {today
+              .filter((x) => EXTRA.has(x.key))
+              .map((x) => (
+                <TaskTile key={x.key} item={x} t={t} />
+              ))}
+          </Section>
         </Appear>
-      ))}
+      )}
       {whys.length > 0 && (
         <>
           <Gap size={space.xl} />
@@ -190,6 +214,8 @@ function planTile(
 }
 
 const SUBJECT_TINT: Record<ModuleName, Tint> = { reading: 'sun', math: 'sky' };
+/** Not of one subject: the lesson of the day mixes both, the offline course too. */
+const EXTRA = new Set(['lesson', 'course']);
 
 function TaskTile({ item, t }: { item: TodayItem; t: (k: MessageKey) => string }) {
   return (
@@ -202,11 +228,9 @@ function TaskTile({ item, t }: { item: TodayItem; t: (k: MessageKey) => string }
         label={item.title}
       >
         <View style={{ flex: 1 }}>
+          {/* The subject is the section's title now; the tag keeps only the kind of work. */}
           <Row gap={6}>
-            <TypeTag label={t(item.subject === 'math' ? 'v2.subject.math' : 'v2.subject.read')} />
-            <Txt v="kicker" color={colors.ink} numberOfLines={1} style={{ flexShrink: 1 }}>
-              {item.format}
-            </Txt>
+            <TypeTag label={item.format} />
           </Row>
           <Txt v="label" style={{ marginTop: space.sm }} numberOfLines={2}>
             {item.title}
