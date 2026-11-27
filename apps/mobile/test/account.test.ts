@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AVATAR_IMAGE_MAX } from '@orleu/core';
 import { createApp } from '../../../server/src/app';
 import { AuthService, ACCESS_TTL_MS } from '../../../server/src/auth';
 import { loadContent } from '../../../server/src/content';
@@ -187,6 +188,22 @@ describe('look and settings on the account (stage 8)', () => {
     const b = new AppStore(new MemoryKeyValueStore());
     await signIn(b, { email: 'erlan@mail.kz', password: 'secret-pass' }, s.opts);
     expect(await b.loadUser()).toMatchObject({ grade: 9, avatar: { color: '#3b7a57', pattern: 2 }, look: { flameColor: 'sun', tile: 'sky' } });
+  });
+
+  it('a picture avatar and an own photo go to the account and come to another device', async () => {
+    const s = server();
+    const a = await device(0, s);
+    await signUp(a.store, { email: 'aru@mail.kz', password: 'secret-pass', name: 'Ару' }, s.opts);
+    // A photo as big as the device ever makes it (AVATAR_IMAGE_MAX characters).
+    const photo = `data:image/jpeg;base64,${'A'.repeat(AVATAR_IMAGE_MAX - 'data:image/jpeg;base64,'.length)}`;
+    const user = (await a.store.loadUser())!;
+    await a.store.saveUser({ ...user, avatar: { color: '#be185d', pattern: 0, picture: 'leopard', image: photo } });
+    await a.store.setSettingsDirty(true);
+    expect(await pushSettings(a.store, s.opts)).toBe('sent');
+
+    const b = new AppStore(new MemoryKeyValueStore());
+    await signIn(b, { email: 'aru@mail.kz', password: 'secret-pass' }, s.opts);
+    expect((await b.loadUser())?.avatar).toEqual({ color: '#be185d', pattern: 0, picture: 'leopard', image: photo });
   });
 
   it('a guest keeps the look on the device and sends nothing', async () => {

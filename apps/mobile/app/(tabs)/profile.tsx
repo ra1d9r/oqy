@@ -48,7 +48,7 @@ export default function Profile() {
       <Gap size={space.lg} />
       <Row gap={space.lg}>
         <Pressable onPress={() => router.push('/avatar')} accessibilityRole="button" accessibilityLabel={t('v2.avatar.title')}>
-          <Avatar name={user?.name ?? null} color={user?.avatar?.color} pattern={user?.avatar?.pattern} size={84} />
+          <Avatar name={user?.name ?? null} color={user?.avatar?.color} pattern={user?.avatar?.pattern} picture={user?.avatar?.picture} image={user?.avatar?.image} size={84} />
           <View style={styles.pencil}>
             <Icon name="pencil" size={13} strokeWidth={2.2} color={colors.ink} />
           </View>

@@ -1,12 +1,19 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Redirect, router } from 'expo-router';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { AVATAR_PICTURES, type AvatarPicture } from '@orleu/core';
+import type { MessageKey } from '../src/i18n';
 import { useApp } from '../src/state/AppState';
 import type { StudentUser } from '../src/storage/appStore';
-import { AVATAR_COLORS, AVATAR_PATTERNS, Avatar, Button, Gap, Header, Loading, Row, Screen, Txt, colors, space } from '../src/ui/kit';
+import { AVATAR_COLORS, AVATAR_PATTERNS, Avatar, Button, Gap, Header, Loading, Notice, Row, Screen, Txt, colors, space } from '../src/ui/kit';
+import { canPickPhoto, pickAvatarPhoto } from '../src/ui/pickImage';
 import { fonts } from '../src/ui/theme';
 
-/** Avatar editor: the name gives the letter; colour and pattern from a fixed set. No photos. */
+/**
+ * Avatar editor: the name, the colour, and on it a letter with a pattern, a
+ * picture of the set, or the student's own photo (cut to a small square on
+ * the device). Saved with the account, so it is the same on every device.
+ */
 export default function AvatarEditor() {
   const { ready, user } = useApp();
   if (!ready) return <Loading />;
@@ -20,21 +27,71 @@ function Editor({ user }: { user: StudentUser }) {
   const [name, setName] = useState(user.name ?? '');
   const [color, setColor] = useState<string>(user.avatar?.color ?? AVATAR_COLORS[0]);
   const [pattern, setPattern] = useState(user.avatar?.pattern ?? 0);
+  const [picture, setPicture] = useState<AvatarPicture | undefined>(user.avatar?.picture);
+  const [image, setImage] = useState<string | undefined>(user.avatar?.image);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const shownName = name.trim() || null;
 
   const save = async () => {
-    await updateUser({ name: name.trim() || user.name, avatar: { color, pattern } });
+    await updateUser({ name: name.trim() || user.name, avatar: { color, pattern, ...(picture ? { picture } : {}), ...(image ? { image } : {}) } });
     router.back();
+  };
+
+  const upload = async () => {
+    setPhotoError(null);
+    const out = await pickAvatarPhoto();
+    if (out.ok) setImage(out.image);
+    else if (out.reason === 'too_big') setPhotoError(t('v2.avatar.photoTooBig'));
+    else if (out.reason === 'unreadable') setPhotoError(t('v2.avatar.photoError'));
   };
 
   return (
     <Screen header={<Header title={t('v2.avatar.title')} onBack={() => router.back()} />} footer={<Button title={t('v2.common.save')} onPress={save} />}>
       <View style={{ alignItems: 'center', marginTop: space.sm }}>
-        <Avatar name={name.trim() || null} color={color} pattern={pattern} size={132} />
+        <Avatar name={shownName} color={color} pattern={pattern} picture={picture} image={image} size={132} />
       </View>
       <Gap size={space.xxl} />
       <Txt v="kicker">{t('v2.account.name')}</Txt>
       <Gap size={space.sm} />
       <TextInput style={styles.input} value={name} onChangeText={setName} maxLength={60} accessibilityLabel={t('v2.account.name')} />
+
+      <Gap size={space.xl} />
+      <Txt v="kicker">{t('v2.avatar.photo')}</Txt>
+      <Gap size={space.sm} />
+      {canPickPhoto ? (
+        <>
+          <Row gap={space.sm}>
+            <Button small title={t('v2.avatar.upload')} onPress={() => void upload()} />
+            {image && <Button small kind="secondary" title={t('v2.avatar.removePhoto')} onPress={() => setImage(undefined)} />}
+          </Row>
+          <Txt v="caption" style={{ marginTop: space.sm }}>
+            {t('v2.avatar.photoNote')}
+          </Txt>
+          {photoError && (
+            <>
+              <Gap size={space.sm} />
+              <Notice text={photoError} />
+            </>
+          )}
+        </>
+      ) : (
+        <Txt v="caption">{t('v2.avatar.photoSoon')}</Txt>
+      )}
+
+      <Gap size={space.xl} />
+      <Txt v="kicker">{t('v2.avatar.picture')}</Txt>
+      <Gap size={space.sm} />
+      <View style={styles.grid}>
+        <Choice on={!picture && !image} label={t('v2.avatar.letter')} onPress={() => { setPicture(undefined); setImage(undefined); }}>
+          <Avatar name={shownName ?? 'A'} color={color} pattern={pattern} size={56} />
+        </Choice>
+        {AVATAR_PICTURES.map((p) => (
+          <Choice key={p} on={!image && picture === p} label={t(`v2.avatar.pic.${p}` as MessageKey)} onPress={() => { setPicture(p); setImage(undefined); }}>
+            <Avatar name={shownName} color={color} picture={p} size={56} />
+          </Choice>
+        ))}
+      </View>
+
       <Gap size={space.xl} />
       <Txt v="kicker">{t('v2.avatar.color')}</Txt>
       <Gap size={space.sm} />
@@ -50,22 +107,41 @@ function Editor({ user }: { user: StudentUser }) {
           />
         ))}
       </Row>
-      <Gap size={space.xl} />
-      <Txt v="kicker">{t('v2.avatar.pattern')}</Txt>
-      <Gap size={space.sm} />
-      <Row gap={12}>
-        {Array.from({ length: AVATAR_PATTERNS }, (_, p) => (
-          <Pressable key={p} onPress={() => setPattern(p)} accessibilityRole="radio" aria-checked={p === pattern} style={[styles.patBtn, p === pattern && { borderColor: colors.ink }]}>
-            <Avatar name={name.trim() || 'A'} color={color} pattern={p} size={54} />
-          </Pressable>
-        ))}
-      </Row>
+
+      {!picture && !image && (
+        <>
+          <Gap size={space.xl} />
+          <Txt v="kicker">{t('v2.avatar.pattern')}</Txt>
+          <Gap size={space.sm} />
+          <Row gap={12}>
+            {Array.from({ length: AVATAR_PATTERNS }, (_, p) => (
+              <Pressable key={p} onPress={() => setPattern(p)} accessibilityRole="radio" aria-checked={p === pattern} style={[styles.patBtn, p === pattern && { borderColor: colors.ink }]}>
+                <Avatar name={shownName ?? 'A'} color={color} pattern={p} size={54} />
+              </Pressable>
+            ))}
+          </Row>
+        </>
+      )}
     </Screen>
+  );
+}
+
+function Choice({ on, label, onPress, children }: { on: boolean; label: string; onPress: () => void; children: ReactNode }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="radio" aria-checked={on} accessibilityLabel={label} style={[styles.choice, on && styles.choiceOn]}>
+      {children}
+      <Txt v="caption" center color={on ? colors.ink : colors.ink2} style={{ fontSize: 11, marginTop: 4 }} numberOfLines={1}>
+        {label}
+      </Txt>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   input: { height: 54, borderRadius: 14, borderWidth: 2, borderColor: colors.ink, backgroundColor: colors.surface, paddingHorizontal: 14, fontFamily: fonts.semi, fontSize: 16, color: colors.ink },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  choice: { width: 72, alignItems: 'center', paddingVertical: 6, borderRadius: 14, borderWidth: 2, borderColor: 'transparent' },
+  choiceOn: { borderColor: colors.ink, backgroundColor: colors.surface },
   swatch: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: colors.ink },
   swatchOn: { borderWidth: 4, borderColor: colors.bg, outlineWidth: 2, outlineColor: colors.ink, outlineStyle: 'solid' },
   patBtn: { borderRadius: 40, padding: 3, borderWidth: 2, borderColor: 'transparent' },

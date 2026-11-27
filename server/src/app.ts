@@ -12,6 +12,8 @@ import { processSync, type SyncDeps } from './sync';
 const MAX_BODY_BYTES = 1024 * 1024;
 /** An email and a password: anything bigger is not a login. */
 const MAX_AUTH_BODY_BYTES = 16 * 1024;
+/** Settings may carry the avatar photo (AVATAR_IMAGE_MAX characters) besides the rest. */
+const MAX_SETTINGS_BODY_BYTES = 64 * 1024;
 
 export interface AppOptions {
   /** /sync and the course, per student. */
@@ -130,7 +132,7 @@ export function createApp(deps: SyncDeps, opts: AppOptions = {}) {
   authRoute('/auth/logout', RefreshRequest, (data) => auth.logout(data));
 
   // Name, grade, language, avatar and flame, from the device that changed them.
-  app.post('/account/settings', limit(MAX_AUTH_BODY_BYTES), async (c) => {
+  app.post('/account/settings', limit(MAX_SETTINGS_BODY_BYTES), async (c) => {
     const parsed = await parseBody(c, AccountSettings);
     if (!('data' in parsed)) return c.json({ error: 'invalid_request', details: parsed.details }, 400);
     const out = await auth.updateSettings(c.req.header('authorization'), parsed.data);

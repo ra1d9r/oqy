@@ -13,9 +13,10 @@ import { Box, Button, Gap, Header, Loading, Notice, Row, Screen, Txt, colors, sp
 const PHASE_DAYS = [1, 3, 7, 30] as const;
 
 /**
- * The streak, opened from its tile on Home: the flame as it is now, the
- * record and the month, what comes next, and the flame's colour and shape
- * (presets that open with the streak or achievements). Counted from the log.
+ * The streak, opened from its tile on Home: the flame as it is now and,
+ * right under it, its colour and shape (presets that open with the streak or
+ * achievements; saved with «Сохранить»), then the record, the month and what
+ * comes next. Counted from the log.
  */
 export default function StreakScreen() {
   const { ready, user, log, reviews, pack, t, lang, updateUser } = useApp();
@@ -56,7 +57,8 @@ export default function StreakScreen() {
       footer={changed ? <Button title={t('v2.streak.save')} onPress={async () => { await updateUser({ look: current }); setLook(null); }} /> : undefined}
     >
       <Box tint="sun" style={{ padding: 18, alignItems: 'center' }}>
-        <Flame color={shown.color} shape={shown.shape} phase={phase} width={64} />
+        {/* While choosing, the big flame shows the choice lit, even before a streak (a grey flame would hide it). */}
+        <Flame color={shown.color} shape={shown.shape} phase={changed ? Math.max(phase, 2) as 2 | 3 | 4 : phase} width={64} />
         <Txt v="num" style={{ fontSize: 56, lineHeight: 60, marginTop: space.sm }}>
           {s.current}
         </Txt>
@@ -77,24 +79,7 @@ export default function StreakScreen() {
         )}
       </Box>
 
-      <Gap size={space.lg} />
-      <Row gap={10} style={{ flexWrap: 'wrap' }}>
-        <Stat n={s.best} label={t('v2.streak.best')} />
-        <Stat n={`${s.activeDays30}/30`} label={t('v2.streak.month')} />
-        <Stat n={s.activeDaysTotal} label={t('v2.streak.total')} />
-        <Stat n={String(s.answersPerDay).replace('.', ',')} label={t('v2.streak.perDay')} />
-      </Row>
-
-      <Gap size={space.lg} />
-      {nextPhase !== undefined && <Notice icon="bolt" text={t('v2.streak.nextPhase', { n: nextPhase - s.current })} />}
-      {nextUnlock && (
-        <>
-          <Gap size={space.sm} />
-          <Notice icon="lock" text={t('v2.streak.nextUnlock', { n: nextUnlock.days - s.best, name: t(`v2.look.${nextUnlock.kind}.${nextUnlock.id}` as MessageKey) })} />
-        </>
-      )}
-
-      <Gap size={space.xxl} />
+      <Gap size={space.xl} />
       <Txt v="d3" header>
         {t('v2.look.flame')}
       </Txt>
@@ -132,6 +117,23 @@ export default function StreakScreen() {
       )}
       <Gap size={space.sm} />
       <Txt v="caption">{t('v2.look.phase')}</Txt>
+      <Gap size={space.lg} />
+      <Row gap={10} style={{ flexWrap: 'wrap' }}>
+        <Stat n={s.best} label={t('v2.streak.best')} />
+        <Stat n={`${s.activeDays30}/30`} label={t('v2.streak.month')} />
+        <Stat n={s.activeDaysTotal} label={t('v2.streak.total')} />
+        <Stat n={String(s.answersPerDay).replace('.', ',')} label={t('v2.streak.perDay')} />
+      </Row>
+
+      <Gap size={space.lg} />
+      {nextPhase !== undefined && <Notice icon="bolt" text={t('v2.streak.nextPhase', { n: nextPhase - s.current })} />}
+      {nextUnlock && (
+        <>
+          <Gap size={space.sm} />
+          <Notice icon="lock" text={t('v2.streak.nextUnlock', { n: nextUnlock.days - s.best, name: t(`v2.look.${nextUnlock.kind}.${nextUnlock.id}` as MessageKey) })} />
+        </>
+      )}
+
     </Screen>
   );
 }
