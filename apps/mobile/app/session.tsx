@@ -204,10 +204,17 @@ export default function Session() {
       header={
         <View style={styles.top}>
           <IconButton icon="close" label={t('common.toToday')} onPress={() => (router.canGoBack() ? router.back() : goHome())} />
-          <View style={{ flex: 1 }}>
-            <ProgressBar value={of ? (n / of) * 100 : 0} color={colors.blue} />
-          </View>
-          <Txt v="caption">{t('task.counter', { n, total: of })}</Txt>
+          {/* One task alone needs no progress: «Задание 1 из 1» says nothing. */}
+          {of > 1 && (
+            <>
+              <View style={{ flex: 1 }}>
+                <ProgressBar value={(n / of) * 100} color={colors.blue} />
+              </View>
+              <Txt v="caption" color={colors.ink2}>
+                {t('task.counter', { n, total: of })}
+              </Txt>
+            </>
+          )}
         </View>
       }
       footer={shown ? <Button title={t('common.next')} onPress={onNext} /> : <Button title={t(task.format === 'investigation' ? 'v2.zh.send' : 'task.submit')} onPress={onSubmit} disabled={!answer} />}

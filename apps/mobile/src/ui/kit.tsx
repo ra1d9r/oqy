@@ -573,7 +573,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: space.lg,
   },
-  buttonSmall: { minHeight: 40, borderRadius: radius.sm, paddingHorizontal: 14, alignSelf: 'flex-start' },
+  buttonSmall: { minHeight: 44, borderRadius: radius.sm, paddingHorizontal: 14, alignSelf: 'flex-start' },
   buttonGhost: { borderWidth: 0, backgroundColor: 'transparent' },
   off: { opacity: 0.45 },
   tile: { borderWidth: stroke, borderColor: colors.ink, borderRadius: radius.lg, padding: space.lg, overflow: 'hidden' },
