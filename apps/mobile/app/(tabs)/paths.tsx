@@ -8,7 +8,8 @@ import { routeView } from '../../src/logic/routes';
 import { studentKnowledge } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { ChoiceDecks, type Coin } from '../../src/ui/ChoiceDecks';
-import { Box, Button, Gap, Row, Txt, colors, space } from '../../src/ui/kit';
+import { Icon } from '../../src/ui/Icon';
+import { Box, Button, Gap, Row, Tile, Txt, colors, space } from '../../src/ui/kit';
 import { useReducedMotion } from '../../src/ui/motion';
 import { routeColors } from '../../src/ui/theme';
 
@@ -16,7 +17,7 @@ const NATIVE = Platform.OS !== 'web';
 type Choice = 'route' | 'book';
 
 /**
- * «Маршруты»: the fork between practice and theory (stage 10). Two decks —
+ * «Обучение»: the fork between practice and theory (stage 10). Two decks —
  * the route with tasks on the left, the textbook on the right. The first press
  * chooses a deck and shows its summary right below (the overall score and the
  * steps passed, or the topics read in each subject); a second press on the
@@ -42,6 +43,9 @@ export default function Paths() {
   const coins: Coin[] = (at ? atView.states.filter((s) => s.chapterIndex === at.chapterIndex) : atView.states.slice(-3)).map((s) => (s.status === 'done' ? 'done' : s.status === 'current' ? 'current' : 'locked'));
   const score = studentKnowledge(log, reviews, pack).overall.rate;
   const read = (module: ModuleName) => ({ n: textbookFor(module, lang).lessons.filter((l) => lessonsRead.includes(`${module}:${l.stepId}`)).length, total: textbookFor(module, lang).lessons.length });
+  // «Continue»: the same step Home offers — a started attempt first, else reading, else maths.
+  const next = [{ module: 'reading' as const, view: views.reading }, { module: 'math' as const, view: views.math }];
+  const pick = next.find((v) => (v.view.current?.answered ?? 0) > 0) ?? next.find((v) => v.view.current);
   const lessons = textbookFor('reading', lang).lessons.length + textbookFor('math', lang).lessons.length;
 
   const open = (c: Choice) => router.push({ pathname: '/routes', params: { view: c } });
@@ -78,6 +82,29 @@ export default function Paths() {
             <Button title={t(chosen === 'route' ? 'v2.choice.openRoute' : 'v2.choice.openBook')} onPress={() => open(chosen)} />
           </Animated.View>
         )}
+        {pick?.view.current && (
+          <Tile
+            tint="white"
+            style={styles.next}
+            label={t('v2.choice.continue', { step: pick.view.current.step.title })}
+            onPress={() => router.push({ pathname: '/session', params: { mode: 'step', route: pick.module, step: pick.view.current!.step.id } })}
+          >
+            <Row gap={space.md}>
+              <View style={[styles.nextIcon, { backgroundColor: pick.module === 'math' ? colors.sky : colors.sunSoft }]}>
+                <Icon name={pick.module === 'math' ? 'sigma' : 'book'} size={20} color={colors.ink} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt v="caption" color={colors.ink2}>
+                  {t('v2.home.continueWhere', { chapter: pick.view.current.chapterIndex + 1, step: pick.view.current.index + 1 })}
+                </Txt>
+                <Txt v="label" numberOfLines={3}>
+                  {t('v2.choice.continue', { step: pick.view.current.step.title })}
+                </Txt>
+              </View>
+              <Icon name="chev" size={20} color={colors.ink} />
+            </Row>
+          </Tile>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -105,4 +132,6 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   scroll: { paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.xxl },
   stat: { flex: 1, padding: 14 },
+  next: { marginTop: space.xl, paddingVertical: 12 },
+  nextIcon: { width: 40, height: 40, borderRadius: 12, borderWidth: 2, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
 });
