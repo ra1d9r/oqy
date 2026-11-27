@@ -6,6 +6,7 @@ import type { MessageKey } from '../src/i18n';
 import { dateOfDay, lookProgress, studentStats } from '../src/logic/stats';
 import { useApp } from '../src/state/AppState';
 import { AnimatedFlame } from '../src/ui/AnimatedFlame';
+import { formatDate } from '../src/ui/dates';
 import { Flame } from '../src/ui/Flame';
 import { Icon } from '../src/ui/Icon';
 import { Box, Button, Gap, Header, Loading, Notice, Row, Screen, Txt, colors, space } from '../src/ui/kit';
@@ -41,7 +42,6 @@ export default function StreakScreen() {
     .sort((a, b) => a.days - b.days)[0];
   const row = streakRow(s, today);
   const byDay = new Set(log.filter((e) => e.answer.type !== 'explanation').map((e) => localDay(new Date(e.answeredAt))));
-  const locale = lang === 'kk' ? 'kk-KZ' : 'ru-RU';
   const changed = look !== null && JSON.stringify(look) !== JSON.stringify({ ...DEFAULT_LOOK, ...user.look });
 
   const unlockText = (u: Unlock) =>
@@ -80,7 +80,7 @@ export default function StreakScreen() {
         </Row>
         {s.startedDay !== null && (
           <Txt v="caption" style={{ marginTop: space.sm }}>
-            {t('v2.streak.since', { date: dateOfDay(s.startedDay).toLocaleDateString(locale, { day: 'numeric', month: 'long' }) })}
+            {t('v2.streak.since', { date: formatDate(dateOfDay(s.startedDay), lang, { day: true, month: true }) })}
           </Txt>
         )}
       </Box>

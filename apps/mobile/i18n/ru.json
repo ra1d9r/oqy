@@ -471,7 +471,7 @@
   "v2.riddle.noHints": "Подсказок нет: ты уверенно знаешь эту тему.",
   "v2.session.stepRetry": "Нужно {need}%, у тебя {pct}%. Пройди шаг ещё раз.",
   "v2.session.retryStep": "Пройти шаг ещё раз",
-  "v2.paths.retry": "Попытка {n} · нужно {need}%",
+  "v2.paths.retry": "Попытка {n}",
   "v2.profile.mastered": "освоена",
   "v2.recall.verdict.match": "Ты вспомнил сам",
   "v2.recall.verdict.near": "Почти вспомнил",

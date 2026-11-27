@@ -4,6 +4,7 @@ import { localDay, type DayAnswer, type SubjectKnowledge } from '@orleu/core';
 import type { MessageKey } from '../src/i18n';
 import { aiReviews } from '../src/logic/session';
 import { dateOfDay, studentDay } from '../src/logic/stats';
+import { formatDate } from '../src/ui/dates';
 import { Review } from '../src/ui/Review';
 import { useApp } from '../src/state/AppState';
 import { Box, Gap, Header, Loading, Panel, Row, Screen, Txt, colors, space } from '../src/ui/kit';
@@ -27,7 +28,7 @@ export default function Day() {
   const whyReviews = new Map(aiReviews(log, reviews, Infinity, ['explanation']).map((r) => [r.forEntryId!, r]));
   const whyAsked = new Set(log.flatMap((e) => (e.answer.type === 'explanation' ? [e.answer.entryId] : [])));
   const locale = lang === 'kk' ? 'kk-KZ' : 'ru-RU';
-  const title = dateOfDay(day).toLocaleDateString(locale, { day: 'numeric', month: 'long', weekday: 'long' });
+  const title = formatDate(dateOfDay(day), lang, { day: true, month: true, weekday: true });
   const empty = stats.answers.length === 0;
   const maxHour = Math.max(1, ...stats.hours);
   const firstHour = empty ? 8 : Math.min(8, stats.hours.findIndex((n) => n > 0));
