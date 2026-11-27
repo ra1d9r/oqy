@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import type { ModuleName } from '@orleu/core';
 import type { MessageKey } from '../src/i18n';
 import { HARD_UNLOCK, zhumbaktar, type ZhItem, type ZhType } from '../src/logic/library';
@@ -10,8 +9,9 @@ import { Appear } from '../src/ui/anim';
 import { FigmaSvg } from '../src/ui/FigmaSvg';
 import { Icon } from '../src/ui/Icon';
 import type { IconName } from '../src/ui/icons';
-import { Chip, DiffBars, Gap, Header, Loading, Notice, Row, Screen, Tag, Tile, Txt, TypeTag, colors, space } from '../src/ui/kit';
+import { DiffBars, Gap, Header, Loading, Notice, Row, Screen, Tag, Tile, Txt, TypeTag, colors, space } from '../src/ui/kit';
 import { goBack } from '../src/ui/nav';
+import { Section } from '../src/ui/Section';
 
 const TYPE: Record<ZhType, { label: MessageKey; icon: IconName; tint: 'sky' | 'sun' | 'white' }> = {
   case: { label: 'v2.zh.investigation', icon: 'lens', tint: 'sky' },
@@ -20,32 +20,33 @@ const TYPE: Record<ZhType, { label: MessageKey; icon: IconName; tint: 'sky' | 's
 };
 const STATUS_BG = { new: colors.surface, pending: colors.sun, done: colors.okSoft, locked: colors.locked } as const;
 
-/** Жұмбақтар of one subject: investigations, riddles and error hunts, with a type filter. */
+/** Жұмбақтар of one subject in folding parts by type: investigations, riddles, error hunts (a filter hid what was there). The first part is open, the rest show their headers and counts. */
 export default function Zhumbaktar() {
   const params = useLocalSearchParams<{ subject?: string }>();
   const module: ModuleName = params.subject === 'math' ? 'math' : 'reading';
   const { ready, user, log, reviews, t, lang } = useApp();
-  const [filter, setFilter] = useState<ZhType | 'all'>('all');
   if (!ready) return <Loading />;
   if (!user) return <Redirect href="/welcome" />;
   const items = zhumbaktar(user.studentId, lang, module, log, reviews);
   const types = (['case', 'riddle', 'hunt'] as const).filter((ty) => items.some((i) => i.type === ty));
-  const shown = items.filter((i) => filter === 'all' || i.type === filter);
 
   return (
     <Screen header={<Header title={`${t('v2.zh.title')} · ${t(module === 'math' ? 'v2.subject.math' : 'v2.subject.read')}`} onBack={goBack} />} padTop={0}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 4 }}>
-        <Chip label={t('v2.zh.all')} on={filter === 'all'} onPress={() => setFilter('all')} />
-        {types.map((ty) => (
-          <Chip key={ty} label={t(`v2.zh.filter.${ty}` as MessageKey)} on={filter === ty} onPress={() => setFilter(ty)} />
-        ))}
-      </ScrollView>
-      <Gap size={space.lg} />
-      {shown.map((item, i) => (
-        <Appear key={item.task.id} index={i} style={{ marginBottom: space.md }}>
-          <ItemTile item={item} />
-        </Appear>
-      ))}
+      <Gap size={space.sm} />
+      {types.map((ty, ti) => {
+        const of = items.filter((i) => i.type === ty);
+        return (
+          <Appear key={ty} index={ti}>
+            <Section defaultOpen={ti === 0} title={t(`v2.zh.filter.${ty}` as MessageKey)} icon={TYPE[ty].icon} count={t('v2.section.done', { done: of.filter((i) => i.status === 'done').length, total: of.length })}>
+              {of.map((item) => (
+                <View key={item.task.id} style={{ marginBottom: space.md }}>
+                  <ItemTile item={item} />
+                </View>
+              ))}
+            </Section>
+          </Appear>
+        );
+      })}
       <Gap size={space.sm} />
       <Notice text={t('v2.zh.levels', { n: HARD_UNLOCK })} />
     </Screen>
