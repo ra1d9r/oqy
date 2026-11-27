@@ -58,7 +58,15 @@ const KEYS = {
   settingsDirty: 'settingsDirty',
   examplesSeen: 'examplesSeen',
   lessonsRead: 'lessonsRead',
+  schoolClass: 'schoolClass',
 } as const;
+
+/** The teacher's key lives apart from the student's keys: signing a student out must not lock a teacher out. */
+const TEACHER_KEY = 'teacherKey';
+
+/** The class this student joined: what to show on the screen of the class. */
+export const StoredClass = z.strictObject({ code: z.string(), name: z.string() });
+export type StoredClass = z.infer<typeof StoredClass>;
 
 /**
  * LocalStore from core on top of a key-value store (AsyncStorage on the
@@ -246,6 +254,32 @@ export class AppStore implements LocalStore {
       read.add(key);
       await this.write(KEYS.lessonsRead, [...read]);
     });
+  }
+
+  /** The class this student joined with a teacher's code, if any. */
+  async loadClass(): Promise<StoredClass | null> {
+    return this.read(KEYS.schoolClass, StoredClass);
+  }
+
+  saveClass(value: StoredClass) {
+    return this.serial(async () => this.write(KEYS.schoolClass, StoredClass.parse(value)));
+  }
+
+  clearClass() {
+    return this.serial(async () => this.kv.removeItem(this.key(KEYS.schoolClass)));
+  }
+
+  /** The key of the class this device's teacher opens; kept on the device, never sent anywhere but to the server's class view. */
+  async loadTeacherKey(): Promise<string | null> {
+    return this.read(TEACHER_KEY, z.string().min(10).max(200));
+  }
+
+  saveTeacherKey(key: string) {
+    return this.serial(async () => this.write(TEACHER_KEY, key.trim()));
+  }
+
+  clearTeacherKey() {
+    return this.serial(async () => this.kv.removeItem(this.key(TEACHER_KEY)));
   }
 
   /** Settings changed on this device and not yet on the account. */

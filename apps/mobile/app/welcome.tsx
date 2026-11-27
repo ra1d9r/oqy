@@ -18,6 +18,7 @@ export default function Welcome() {
         <>
           <Button title={t('v2.welcome.start')} onPress={() => router.push('/setup')} />
           <Button kind="secondary" title={t('v2.welcome.login')} onPress={() => router.push('/account?mode=login')} />
+          <Button kind="ghost" title={t('v2.teacher.entry')} onPress={() => router.push('/teacher')} />
         </>
       }
     >
