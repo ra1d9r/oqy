@@ -7,6 +7,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "start": "tsx src/main.ts",
     "demo:sync": "tsx scripts/demo-sync.ts",
+    "demo:account": "tsx scripts/demo-account.ts",
     "ai:check": "tsx scripts/ai-check.ts",
     "content:generate": "tsx scripts/generate-variants.ts",
     "content:accept": "tsx scripts/accept-drafts.ts",
