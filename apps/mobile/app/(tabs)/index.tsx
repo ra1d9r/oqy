@@ -12,6 +12,7 @@ import type { MessageKey } from '../../src/i18n';
 import { useApp } from '../../src/state/AppState';
 import { Appear, useCountUp } from '../../src/ui/anim';
 import { AnimatedFlame } from '../../src/ui/AnimatedFlame';
+import { TilePattern } from '../../src/ui/TilePattern';
 import { CaseOfDayCard, useCaseOfDay } from '../../src/ui/CaseOfDay';
 import { GoalDialog } from '../../src/ui/GoalDialog';
 import { Icon } from '../../src/ui/Icon';
@@ -104,7 +105,8 @@ export default function Home() {
         <Row gap={space.md} style={{ alignItems: 'stretch' }}>
           {/* The streak: the card opens the streak screen; the pencil, a sibling on top of it, the daily goal. */}
           <View style={{ flex: 1 }}>
-            <Tile tint="sun" style={{ flex: 1, padding: 14 }} onPress={() => router.push('/streak')} label={t('v2.streak.title')}>
+            <Tile tint="sun" style={{ flex: 1, padding: 14, backgroundColor: look.tile.color, overflow: 'hidden' }} onPress={() => router.push('/streak')} label={t('v2.streak.title')}>
+              <TilePattern id={look.pattern.id} />
               <Txt v="kicker">{t('v2.home.streak')}</Txt>
               <Row gap={6} style={{ marginTop: space.sm }}>
                 <AnimatedFlame color={look.color} shape={look.shape} phase={flamePhase(streak.current)} width={30} flash={dayCountedAt} />

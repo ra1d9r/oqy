@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AccountSettings } from '../src/accounts';
-import { DEFAULT_LOOK, FLAME_COLORS, FLAME_SHAPES, TILE_BGS, flamePhase, isUnlocked, resolveLook } from '../src/customize';
+import { DEFAULT_LOOK, FLAME_COLORS, FLAME_SHAPES, TILE_BGS, TILE_PATTERNS, Look, flamePhase, isUnlocked, resolveLook } from '../src/customize';
 
 const none = { bestStreak: 0, achievements: new Set<never>() };
 
@@ -26,12 +26,20 @@ describe('customisation', () => {
     expect(resolveLook(undefined, none).color.id).toBe(DEFAULT_LOOK.flameColor);
   });
 
+  it('opens tile patterns like the other presets; a look without one stays valid', () => {
+    expect(resolveLook({ ...DEFAULT_LOOK, tilePattern: 'stars' }, none).pattern.id).toBe('none');
+    expect(resolveLook({ ...DEFAULT_LOOK, tilePattern: 'stars' }, { bestStreak: 7, achievements: new Set() }).pattern.id).toBe('stars');
+    expect(resolveLook({ ...DEFAULT_LOOK, tilePattern: 'zigzag' }, { bestStreak: 0, achievements: new Set(['allFormats'] as const) }).pattern.id).toBe('zigzag');
+    expect(Look.safeParse({ flameColor: 'fire', flameShape: 'classic', tile: 'sun' }).success).toBe(true);
+    expect(resolveLook({ flameColor: 'fire', flameShape: 'classic', tile: 'sun' }, none).pattern.id).toBe('none');
+  });
+
   it('grows the flame with the current streak', () => {
     expect([0, 1, 2, 3, 6, 7, 29, 30, 100].map(flamePhase)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 4]);
   });
 
   it('has unique ids and a free default in every list', () => {
-    for (const list of [FLAME_COLORS, FLAME_SHAPES, TILE_BGS]) {
+    for (const list of [FLAME_COLORS, FLAME_SHAPES, TILE_BGS, TILE_PATTERNS]) {
       expect(new Set(list.map((x) => x.id)).size).toBe(list.length);
       expect(list[0]!.unlock.kind).toBe('free');
     }
