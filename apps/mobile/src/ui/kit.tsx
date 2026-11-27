@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useContext, useRef, useState, type ReactNode } from 'react';
 import {
   Image,
   ActivityIndicator,
@@ -17,6 +17,7 @@ import type { AvatarPicture } from '@orleu/core';
 import { AVATAR_PICTURE_SVG } from './avatarPictures';
 import { Icon } from './Icon';
 import type { IconName } from './icons';
+import { KazakhScript, kazakhDisplayFont } from './script';
 import { colors, fonts, pressShadow, radius, space, stroke, tints, type, type Tint, type TypeName } from './theme';
 
 /**
@@ -47,9 +48,12 @@ export function Txt({
   header?: boolean;
   children: ReactNode;
 }) {
+  const kazakh = useContext(KazakhScript);
+  const flat = StyleSheet.flatten([type[v], color ? { color } : null, center ? { textAlign: 'center' } : null, style]);
+  const swap = kazakhDisplayFont(kazakh, flat?.fontFamily, children);
   return (
     <Text
-      style={[type[v], color ? { color } : null, center ? { textAlign: 'center' } : null, style]}
+      style={swap ? [flat, { fontFamily: swap }] : flat}
       numberOfLines={numberOfLines}
       accessibilityRole={header ? 'header' : undefined}
     >
