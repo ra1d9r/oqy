@@ -11,6 +11,7 @@ import {
   Profile,
   Review,
   type LocalStore,
+  MAX_PLAN_SIZE,
 } from '@orleu/core';
 import type { KeyValueStore } from './kv';
 
@@ -29,8 +30,10 @@ export const StudentUser = z.strictObject({
   avatar: AvatarStyle.optional(),
   /** The flame and its tile (stage 8). */
   look: Look.optional(),
-  /** Daily goal: items in the plan of the day (2, 4 or 6); 4 without it. Synced with the account. */
-  dailyGoal: z.union([z.literal(2), z.literal(4), z.literal(6)]).optional(),
+  /** Daily goal: items in the plan of the day (1–10, from the minutes); 4 without it. Synced with the account. */
+  dailyGoal: z.number().int().min(1).max(MAX_PLAN_SIZE).optional(),
+  /** Minutes a day chosen at the first start (12.10); the goal and the offline course follow from them. */
+  dailyMinutes: z.union([z.literal(5), z.literal(10), z.literal(15), z.literal(30), z.literal(45), z.literal(60)]).optional(),
 });
 export type StudentUser = z.infer<typeof StudentUser>;
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { answerMatchesTask, checkClosedAnswer } from './check';
-import { AnswerLogEntry, Id, IsoDateTime, Lang, Review, isClosedTask, type Profile, type Task } from './contracts';
+import { AnswerLogEntry, Id, IsoDateTime, Lang, MAX_PLAN_SIZE, Review, isClosedTask, type Profile, type Task } from './contracts';
 import { AvatarStyle, Look } from './customize';
 import { applyAnswerToProfile, createProfile } from './profile';
 
@@ -25,7 +25,9 @@ export const AccountSettings = z.strictObject({
   avatar: AvatarStyle.optional(),
   look: Look.optional(),
   /** The daily goal (items in the plan of the day), the same on every device. */
-  dailyGoal: z.union([z.literal(2), z.literal(4), z.literal(6)]).optional(),
+  dailyGoal: z.number().int().min(1).max(MAX_PLAN_SIZE).optional(),
+  /** Minutes a day chosen by the student (12.10); the goal and the course follow from them. */
+  dailyMinutes: z.union([z.literal(5), z.literal(10), z.literal(15), z.literal(30), z.literal(45), z.literal(60)]).optional(),
 });
 export type AccountSettings = z.infer<typeof AccountSettings>;
 

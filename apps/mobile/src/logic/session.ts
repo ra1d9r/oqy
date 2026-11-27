@@ -313,7 +313,7 @@ export async function switchLanguage(store: AppStore, lang: Lang): Promise<void>
  */
 export async function registerStudent(
   store: AppStore,
-  input: Pick<StudentUser, 'name' | 'grade' | 'lang'>,
+  input: Pick<StudentUser, 'name' | 'grade' | 'lang' | 'dailyMinutes' | 'dailyGoal'>,
   skills: readonly Skill[],
   now: Date = new Date(),
 ): Promise<StudentUser> {
@@ -326,6 +326,8 @@ export async function registerStudent(
     lang: input.lang,
     createdAt: now.toISOString(),
     diagnostic: 'pending',
+    ...(input.dailyMinutes ? { dailyMinutes: input.dailyMinutes } : {}),
+    ...(input.dailyGoal ? { dailyGoal: input.dailyGoal } : {}),
   };
   await store.saveUser(user);
   await store.saveProfile(

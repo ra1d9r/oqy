@@ -119,6 +119,13 @@ describe('the offline course of the day', () => {
     expect(nextIds.has(first.id)).toBe(false);
   });
 
+  it('cuts the course to the blocks the student asked for (minutes a day, 12.10)', async () => {
+    const { post } = await setup();
+    const short = Course.parse((await post('/course', { studentId: STUDENT, lang: 'ru', tzOffsetMinutes: 300, blocks: 2 })).json);
+    expect(short.blocks.length).toBeLessThanOrEqual(2);
+    expect(short.blocks.length).toBeGreaterThan(0);
+  });
+
   it('takes a «почему?» written in the course file next to its answer, once (M2)', async () => {
     const { storage, post, download } = await setup();
     const course = Course.parse((await download()).json);

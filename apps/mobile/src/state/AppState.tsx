@@ -46,8 +46,8 @@ interface AppState extends Snapshot {
   t: (key: MessageKey, params?: Params) => string;
   syncing: boolean;
   lastSync: SyncOutcome['status'] | null;
-  register: (input: Pick<StudentUser, 'name' | 'grade' | 'lang'>) => Promise<void>;
-  updateUser: (patch: Partial<Pick<StudentUser, 'lang' | 'diagnostic' | 'name' | 'grade' | 'avatar' | 'look' | 'dailyGoal'>>) => Promise<void>;
+  register: (input: Pick<StudentUser, 'name' | 'grade' | 'lang' | 'dailyMinutes' | 'dailyGoal'>) => Promise<void>;
+  updateUser: (patch: Partial<Pick<StudentUser, 'lang' | 'diagnostic' | 'name' | 'grade' | 'avatar' | 'look' | 'dailyGoal' | 'dailyMinutes'>>) => Promise<void>;
   submit: (pack: Pack, task: Task, answer: Answer) => Promise<OfflineAnswerResult>;
   /** Manual sync, the fallback for the automatic one. */
   sync: () => Promise<SyncOutcome>;
@@ -147,7 +147,7 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
       if (!user) return;
       if (Object.keys(rest).length) await store.saveUser({ ...user, ...rest });
       // With an account the change goes to the server too, now or when there is a network.
-      const shared = ['name', 'grade', 'avatar', 'look', 'dailyGoal'].some((k) => k in rest) || !!lang;
+      const shared = ['name', 'grade', 'avatar', 'look', 'dailyGoal', 'dailyMinutes'].some((k) => k in rest) || !!lang;
       if (shared && (await store.loadAccount())) {
         await store.setSettingsDirty(true);
         void autoRef.current?.poke();

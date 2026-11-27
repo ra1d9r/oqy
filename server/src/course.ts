@@ -21,7 +21,7 @@ export async function issueCourse(request: CourseRequest, deps: SyncDeps): Promi
   const { input, today } = await studentPlanInput(deps, request.studentId, lang, now, request.tzOffsetMinutes ?? DEFAULT_TZ_OFFSET_MINUTES);
   const open = await deps.storage.findOpenCourse(request.studentId, today, lang);
   if (open) return open.course;
-  const course = buildCourse(input, { id: (deps.newId ?? defaultNewId)(), studentId: request.studentId, createdAt: now, libraryPackId: libraryPackId(deps, lang) });
+  const course = buildCourse(input, { id: (deps.newId ?? defaultNewId)(), studentId: request.studentId, createdAt: now, libraryPackId: libraryPackId(deps, lang), ...(request.blocks ? { blocks: request.blocks } : {}) });
   if (course) await deps.storage.saveCourse({ course });
   return course;
 }

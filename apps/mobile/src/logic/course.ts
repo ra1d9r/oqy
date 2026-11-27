@@ -13,6 +13,7 @@ import {
   type CourseBlock,
   type Review,
   type Task,
+  courseBlocksForMinutes,
 } from '@orleu/core';
 import { parseJson, studentCall } from '../api/http';
 import { applySyncResponse, deviceTzOffset, SYNC_TIMEOUT_MS, type SyncOptions } from '../api/sync';
@@ -39,7 +40,8 @@ export async function downloadCourse(store: AppStore, files: CourseFileStore, op
   if (!user) return { status: 'error', reason: 'no_user' };
   const current = await files.load();
   if (current?.status === 'queued') return { status: 'error', reason: 'queued' };
-  const reply = await postJson(store, '/course', { studentId: user.studentId, lang: user.lang, tzOffsetMinutes: deviceTzOffset() }, opts);
+  // The course is cut to the student's minutes a day; without them, the full course.
+  const reply = await postJson(store, '/course', { studentId: user.studentId, lang: user.lang, tzOffsetMinutes: deviceTzOffset(), ...(user.dailyMinutes ? { blocks: courseBlocksForMinutes(user.dailyMinutes) } : {}) }, opts);
   if (!('ok' in reply)) return reply;
   const course = Course.safeParse(reply.json);
   if (!course.success || course.data.studentId !== user.studentId) return { status: 'error', reason: 'invalid_response' };

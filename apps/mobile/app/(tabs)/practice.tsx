@@ -81,7 +81,7 @@ export default function Practice() {
           </Txt>
         </View>
         {/* The daily goal: how many items the plan of the day has. Done items stay when it changes. */}
-        {user && <Chip role="button" label={t('v2.goal.chip', { n: goal })} icon="pencil" a11yLabel={t('v2.goal.edit', { n: goal })} onPress={() => setGoalOpen(true)} />}
+        {user && <Chip role="button" label={user.dailyMinutes ? t('v2.minutes.chip', { m: user.dailyMinutes }) : t('v2.goal.chip', { n: goal })} icon="pencil" a11yLabel={t('v2.goal.edit', { n: goal })} onPress={() => setGoalOpen(true)} />}
       </Row>
       <Txt v="small" style={{ marginTop: space.sm }}>
         {progress.plan.rationale ?? t('v2.practice.todayBody')}
