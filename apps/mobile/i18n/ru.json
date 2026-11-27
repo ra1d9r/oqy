@@ -556,5 +556,10 @@
   "v2.streak.freezes": "заморозки",
   "v2.streak.freezeNote": "Заморозка копится за каждые {every} дней подряд (не больше {max}) и сама спасает серию, если пропустить один день. Замороженный день — голубой.",
   "toast.dayCounted": "День засчитан! Серия: {n}",
-  "v2.example.errorLine": "Ошибка — в строке {n}"
+  "v2.example.errorLine": "Ошибка — в строке {n}",
+  "v2.week.title": "Твоя неделя",
+  "v2.week.days": "Дней с заданиями: {days} из 7, ответов: {answers}",
+  "v2.week.grown": "Больше всего выросла тема «{topic}»: +{delta}%",
+  "v2.week.mastered": "Освоено: {topics}",
+  "v2.week.steps": "Шагов маршрута пройдено: {n}"
 }

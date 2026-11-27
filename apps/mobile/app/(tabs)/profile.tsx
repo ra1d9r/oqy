@@ -5,7 +5,9 @@ import { answersByDay, localDay, resolveAvatar } from '@orleu/core';
 import { SKILLS } from '../../src/content/bundled';
 import { skillTitle, type MessageKey } from '../../src/i18n';
 import { hasLittleEvidence, lookProgress, studentBkt, studentKnowledge, studentReview, studentStats } from '../../src/logic/stats';
+import { studentWeek } from '../../src/logic/plan';
 import { useApp } from '../../src/state/AppState';
+import { WeekCard } from '../../src/ui/WeekCard';
 import { Icon } from '../../src/ui/Icon';
 import { Avatar, Box, Button, EmptyHint, Gap, IconButton, Panel, ProgressBar, Row, Screen, Txt, colors, space } from '../../src/ui/kit';
 import { pressShadow } from '../../src/ui/theme';
@@ -20,6 +22,7 @@ export default function Profile() {
   const today = localDay(now);
   const { streak, period, achievements } = studentStats(log, reviews, pack, now);
   const knowledge = studentKnowledge(log, reviews, pack, now);
+  const week = studentWeek(log, reviews, lang, now);
   const bkt = studentBkt(log, reviews, pack, now);
   const spaced = studentReview(log, reviews, pack, now);
   const rates = [
@@ -93,6 +96,13 @@ export default function Profile() {
           </Txt>
         </Box>
       </Row>
+
+      {week && (
+        <>
+          <Gap size={space.lg} />
+          <WeekCard week={week} t={t} lang={lang} />
+        </>
+      )}
 
       <Gap size={space.xxl} />
       <Txt v="d3" header>
