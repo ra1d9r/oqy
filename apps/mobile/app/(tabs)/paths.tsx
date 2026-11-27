@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import { isClosedTask, type ModuleName, type StepState, MASTERY_PCT } from '@orleu/core';
-import { SKILLS, taskById } from '../../src/content/bundled';
+import { SKILLS, lessonFor, taskById } from '../../src/content/bundled';
 import { subjectLevels } from '../../src/logic/plan';
 import { routeView } from '../../src/logic/routes';
 import { useApp } from '../../src/state/AppState';
@@ -23,12 +23,16 @@ const DOODLES: Record<ModuleName, FigmaSvgName[]> = {
 };
 
 /**
- * Routes: chapters of steps on a dotted path. Steps open in order; a step is
+ * «Маршруты» leads to two things (stage 10): the route — topics in order with
+ * their tasks — and the textbook — the same topics as theory only, every one
+ * open. Routes: chapters of steps on a dotted path. Steps open in order; a step is
  * passed only when an attempt reaches MASTERY_PCT (80 %) of its points; below
  * that a new attempt opens. A repeat of a passed step never moves the route.
  */
 export default function Paths() {
   const { log, reviews, lang, t } = useApp();
+  const params = useLocalSearchParams<{ view?: string }>();
+  const [mode, setMode] = useState<'route' | 'book'>(params.view === 'book' ? 'book' : 'route');
   const [module, setModule] = useState<ModuleName>('reading');
   const [sheet, setSheet] = useState<StepState | null>(null);
   // The dialog keeps its last step while it fades out.
@@ -65,6 +69,18 @@ export default function Paths() {
         <Gap size={space.lg} />
         <Seg
           items={[
+            { key: 'route', label: t('v2.book.routes'), icon: 'route' },
+            { key: 'book', label: t('v2.book.title'), icon: 'doc' },
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
+        <Txt v="caption" style={{ marginTop: space.sm }}>
+          {t(mode === 'book' ? 'v2.book.note' : 'v2.book.routesNote')}
+        </Txt>
+        <Gap size={space.md} />
+        <Seg
+          items={[
             { key: 'reading', label: t('v2.subject.read'), icon: 'book' },
             { key: 'math', label: t('v2.subject.math'), icon: 'sigma' },
           ]}
@@ -72,6 +88,10 @@ export default function Paths() {
           onChange={setModule}
         />
         <Gap size={space.md} />
+        {mode === 'book' ? (
+          <BookList module={module} />
+        ) : (
+        <>
         <Appear index={0}>
           <Panel style={{ paddingVertical: 14 }}>
             <Row style={{ justifyContent: 'space-between' }}>
@@ -156,6 +176,8 @@ export default function Paths() {
             );
           })}
         </View>
+        </>
+        )}
       </ScrollView>
 
       {/* Over this screen only: the tab bar stays visible and lit. */}
@@ -213,6 +235,56 @@ function Coin({
         </Txt>
       </View>
     </Pressable>
+  );
+}
+
+/**
+ * The textbook of a subject: chapters with their topics, every one open (theory
+ * has no order to keep). A topic already passed on the route has a check.
+ */
+function BookList({ module }: { module: ModuleName }) {
+  const { lang, log, t } = useApp();
+  const view = routeView(module, lang, log);
+  const c = routeColors[module === 'math' ? 'math' : 'read'];
+  return (
+    <View style={{ gap: space.lg }}>
+      {view.route.chapters.map((chapter, ci) => (
+        <Appear key={chapter.id} index={ci}>
+          <Txt v="caption">{t('v2.paths.chapter', { n: ci + 1 })}</Txt>
+          <Txt v="d3" header style={{ marginBottom: space.sm }}>
+            {chapter.title}
+          </Txt>
+          <View style={{ gap: space.sm }}>
+            {view.states
+              .filter((s) => s.chapterIndex === ci)
+              .map((s) => {
+                const lesson = lessonFor(module, lang, s.step.id);
+                if (!lesson) return null;
+                return (
+                  <Pressable
+                    key={s.step.id}
+                    onPress={() => router.push({ pathname: '/lesson', params: { route: module, step: s.step.id } })}
+                    accessibilityRole="button"
+                    accessibilityLabel={s.step.title}
+                    style={({ pressed }) => [styles.bookRow, pressed && { opacity: 0.8 }]}
+                  >
+                    <View style={[styles.bookNo, { backgroundColor: s.status === 'done' ? c.done : c.soft }]}>
+                      {s.status === 'done' ? <Icon name="check" size={14} strokeWidth={2.6} color={colors.ink} /> : <Txt v="caption" color={colors.ink} style={{ fontFamily: fonts.black }}>{s.index + 1}</Txt>}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Txt v="label">{s.step.title}</Txt>
+                      <Txt v="caption" numberOfLines={2}>
+                        {lesson.rule}
+                      </Txt>
+                    </View>
+                    <Icon name="chev" size={16} strokeWidth={2.4} color={colors.ink2} />
+                  </Pressable>
+                );
+              })}
+          </View>
+        </Appear>
+      ))}
+    </View>
   );
 }
 
@@ -277,8 +349,9 @@ function StepSheet({ state, module, onClose, prev }: { state: StepState; module:
               {t('v2.paths.partly', { n: state.answered, total: state.total })}
             </Txt>
           )}
-          <View style={{ marginTop: space.lg }}>
+          <View style={{ marginTop: space.lg, gap: space.sm }}>
             <Button title={state.status === 'done' ? t('v2.paths.repeat') : t('v2.paths.start', { min: minutes })} onPress={start} />
+            <Button kind="secondary" icon="doc" title={t('v2.book.theory')} onPress={() => { onClose(); router.push({ pathname: '/lesson', params: { route: module, step: state.step.id } }); }} />
           </View>
         </>
       )}
@@ -287,6 +360,8 @@ function StepSheet({ state, module, onClose, prev }: { state: StepState; module:
 }
 
 const styles = StyleSheet.create({
+  bookRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: 16, borderWidth: 2, borderColor: colors.ink, backgroundColor: colors.surface },
+  bookNo: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   safe: { flex: 1, backgroundColor: colors.bg },
   scroll: { paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.xxl },
   tag: { height: 24, paddingHorizontal: 9, borderRadius: 12, justifyContent: 'center' },
