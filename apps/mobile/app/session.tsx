@@ -107,7 +107,7 @@ export default function Session() {
   if (ready && !user) return <Redirect href="/welcome" />;
   if (ready && mode === 'lesson' && !pack) return <Redirect href="/" />;
   if (mode === 'lesson' ? !current && !lessonOver : source === undefined) return <Loading />;
-  if (mode !== 'lesson' && source === null) return <Redirect href={mode === 'step' ? '/paths' : mode === 'course' ? '/course' : '/practice'} />;
+  if (mode !== 'lesson' && source === null) return <Redirect href={mode === 'step' ? '/routes' : mode === 'course' ? '/course' : '/practice'} />;
   if (mode === 'lesson' ? lessonOver && done.length === 0 : source!.queue.length === 0) return <Redirect href="/" />;
 
   const logged = mode === 'lesson' || source!.logged;
@@ -305,7 +305,7 @@ function Finish({ mode, source, score, answered }: { mode: Mode; source: Session
               <Button title={t('v2.session.nextStep', { n: next.index + 1, title: next.step.title })} onPress={() => router.replace({ pathname: '/session', params: { mode: 'step', route: step.module, step: next.step.id } })} />
             )}
             {retry && <Button title={t('v2.session.retryStep')} onPress={() => router.replace({ pathname: '/session', params: { mode: 'step', route: step.module, step: step.stepId } })} />}
-            <Button kind={(passed && next) || retry ? 'secondary' : 'primary'} title={t('v2.session.toRoute')} onPress={() => router.navigate('/paths')} />
+            <Button kind={(passed && next) || retry ? 'secondary' : 'primary'} title={t('v2.session.toRoute')} onPress={() => router.navigate('/routes')} />
           </>
         ) : mode === 'course' ? (
           <Button title={t('v2.course.back')} onPress={() => router.replace('/course')} />

@@ -19,7 +19,8 @@ export type Coin = 'done' | 'current' | 'locked';
  * practice on the left (the route with tasks: a bit of the dotted path with
  * its coins), theory on the right (the textbook: a page with lines). The top
  * card lifts and the cards under it fan out on hover (web) and press; the
- * chosen deck is outlined. Coins show the student's real steps.
+ * chosen deck is outlined (the screen opens it on a second press). Coins
+ * show the student's real steps.
  */
 export function ChoiceDecks({
   value,
@@ -28,10 +29,10 @@ export function ChoiceDecks({
   route,
   lessons,
 }: {
-  value: 'route' | 'book';
+  value: 'route' | 'book' | null;
   onChange: (v: 'route' | 'book') => void;
   t: (k: MessageKey, p?: Record<string, string | number>) => string;
-  route: { step: number; total: number; coins: Coin[]; color: string };
+  route: { done: number; total: number; coins: Coin[]; color: string };
   lessons: number;
 }) {
   return (
@@ -50,10 +51,10 @@ export function ChoiceDecks({
                 {t('v2.book.routes')}
               </Txt>
               <Txt v="caption" color={colors.ink2}>
-                {t('v2.choice.routeMeta', { n: route.step, total: route.total })}
+                {t('v2.choice.routeMeta', { n: route.done, total: route.total })}
               </Txt>
               <View style={styles.track}>
-                <View style={[styles.fill, { width: `${Math.round((100 * Math.max(0, route.step - 1)) / Math.max(1, route.total))}%`, backgroundColor: route.color }]} />
+                <View style={[styles.fill, { width: `${Math.round((100 * route.done) / Math.max(1, route.total))}%`, backgroundColor: route.color }]} />
               </View>
             </View>
           </>

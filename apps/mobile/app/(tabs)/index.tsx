@@ -181,7 +181,7 @@ function ContinueCard() {
   const views = (['reading', 'math'] as const).map((module) => ({ module, view: routeView(module, lang, log) }));
   const pick = views.find((v) => (v.view.current?.answered ?? 0) > 0) ?? views.find((v) => v.view.current);
   if (!pick || !pick.view.current) {
-    return <EmptyHint icon="route" text={t('v2.home.routesDone')} action={t('v2.home.toRoutes')} onAction={() => router.navigate('/paths')} />;
+    return <EmptyHint icon="route" text={t('v2.home.routesDone')} action={t('v2.home.toRoutes')} onAction={() => router.navigate('/routes')} />;
   }
   const { module, view } = pick;
   const cur = view.current!;

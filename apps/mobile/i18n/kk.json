@@ -667,10 +667,19 @@
   "v2.course.enough": "Курстар екі күн алға жүктелген. Оларды шешіп, тапсыр — сосын тағы жүктеуге болады.",
   "v2.example.step.findSolution": "Шешімнен іздейміз",
   "v2.level.skipped": "Тексеру өткізіліп жіберілді — базалық деңгейден бастаймыз.",
-  "v2.choice.lead": "Тәжірибе ме, теория ма — топтаманы таңда",
+  "v2.choice.lead": "Тәжірибе ме, теория ма? Топтаманы таңда",
   "v2.choice.practice": "Тәжірибе",
   "v2.choice.theory": "Теория",
-  "v2.choice.routeMeta": "{total} ішінен {n}-қадам · есептер",
+  "v2.choice.routeMeta": "{total} ішінен {n} өтілді",
   "v2.choice.bookMeta": "сабақ: {n} · теория",
-  "v2.choice.bookHint": "бәрі ашық"
+  "v2.choice.bookHint": "бәрі ашық",
+  "v2.choice.pick": "Таңдау үшін топтаманы бас",
+  "v2.choice.again": "Ашу үшін оны тағы бір рет бас",
+  "v2.choice.score": "Жалпы балл",
+  "v2.choice.scoreNone": "алғашқы тапсырмалардан кейін шығады",
+  "v2.choice.steps": "Өтілген қадамдар",
+  "v2.choice.stepsNote": "оқу {r}, мат. {m}",
+  "v2.choice.topicsRead": "тақырып оқылды",
+  "v2.choice.openRoute": "Бағдарды ашу",
+  "v2.choice.openBook": "Оқулықты ашу"
 }
