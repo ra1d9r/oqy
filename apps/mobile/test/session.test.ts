@@ -322,3 +322,26 @@ describe('aiReviews with explanations (M1)', () => {
     expect(aiReviews(log, reviews, 3, ['open'])).toEqual([]);
   });
 });
+
+describe('hints and examples on the device (M7, M8)', () => {
+  it('sends opened hints with a number or a find-the-error answer', async () => {
+    const { answerFor } = await import('../src/logic/session');
+    const { BUNDLED_TASKS } = await import('../src/content/bundled');
+    const num = BUNDLED_TASKS.find((t) => t.format === 'numeric')!;
+    const fe = BUNDLED_TASKS.find((t) => t.format === 'math_find_error')!;
+    expect(answerFor(num, { kind: 'number', raw: '12', hints: 1 })).toEqual({ type: 'number', value: 12, hintsUsed: 1 });
+    const id = 'options' in fe ? fe.options[0]!.id : '';
+    expect(answerFor(fe, { kind: 'option', id, hints: 2 })).toEqual({ type: 'error_ref', location: id, hintsUsed: 2 });
+  });
+
+  it('remembers the topics whose worked example was read', async () => {
+    const { AppStore } = await import('../src/storage/appStore');
+    const { MemoryKeyValueStore } = await import('../src/storage/kv');
+    const store = new AppStore(new MemoryKeyValueStore());
+    await store.markExampleSeen('math.percent');
+    await store.markExampleSeen('math.percent');
+    expect(await store.loadExamplesSeen()).toEqual(['math.percent']);
+    await store.clearAll();
+    expect(await store.loadExamplesSeen()).toEqual([]);
+  });
+});

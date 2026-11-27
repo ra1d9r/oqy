@@ -105,6 +105,8 @@ export interface Storage {
   findOpenCourse(studentId: string, day: number, lang: string): Promise<StoredCourse | null>;
   saveCourse(stored: StoredCourse): Promise<void>;
 
+  /** Every student with stored answers (for anonymous metrics). */
+  listStudents(): Promise<string[]>;
   getAccount(accountId: string): Promise<Account | null>;
   getAccountByEmail(email: string): Promise<Account | null>;
   getAccountByStudent(studentId: string): Promise<Account | null>;
@@ -244,6 +246,10 @@ export class MemoryStorage implements Storage {
   async saveCourse(stored: StoredCourse) {
     this.data.courses[stored.course.id] = clone(stored);
     this.persist();
+  }
+
+  async listStudents() {
+    return [...new Set(Object.values(this.data.processed).map((p) => p.studentId))].sort();
   }
 
   async getAccount(accountId: string) {

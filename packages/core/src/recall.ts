@@ -88,7 +88,7 @@ export function recallGrade(task: Task, answer: Answer | null | undefined, resul
     return score >= 10 ? EASY : score >= 8 ? GOOD : score >= 6 ? HARD : AGAIN;
   }
   if (share < 1) return share >= 0.5 ? HARD : AGAIN;
-  if ((answer?.type === 'choice' && answer.hintsUsed) || guessed(answer)) return HARD;
+  if ((answer && 'hintsUsed' in answer && answer.hintsUsed) || guessed(answer)) return HARD;
   const recall = recallTextOf(answer);
   if (recall === undefined) return GOOD;
   const verdict = recallVerdict(task, recall);

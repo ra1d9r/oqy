@@ -51,6 +51,7 @@ const KEYS = {
   plan: 'plan',
   account: 'account',
   settingsDirty: 'settingsDirty',
+  examplesSeen: 'examplesSeen',
 } as const;
 
 /**
@@ -211,6 +212,19 @@ export class AppStore implements LocalStore {
     return this.serial(async () => {
       const account = await this.read(KEYS.account, StoredAccount);
       if (account) await this.write(KEYS.account, { ...account, expired: true });
+    });
+  }
+
+  /** Topics whose worked example the student has already read (methods M8): it is not shown again. */
+  async loadExamplesSeen(): Promise<string[]> {
+    return (await this.read(KEYS.examplesSeen, z.array(z.string()))) ?? [];
+  }
+
+  markExampleSeen(skillId: string) {
+    return this.serial(async () => {
+      const seen = new Set((await this.read(KEYS.examplesSeen, z.array(z.string()))) ?? []);
+      seen.add(skillId);
+      await this.write(KEYS.examplesSeen, [...seen]);
     });
   }
 

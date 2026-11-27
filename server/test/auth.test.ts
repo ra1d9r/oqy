@@ -272,3 +272,19 @@ describe('AI limits', () => {
     expect(JSON.parse(clean!.content)).toEqual({ student_answer: 'Обычный ответ' });
   });
 });
+
+describe('methods metrics endpoint (M8)', () => {
+  it('exists only with the team token and gives anonymous numbers', async () => {
+    const storage = new MemoryStorage();
+    const plain = createApp({ storage, pool, skills, fixedPacks });
+    expect((await plain.request('/stats/methods')).status).toBe(404);
+    const app = createApp({ storage, pool, skills, fixedPacks }, { statsToken: 'team-token-for-tests-123' });
+    await app.request('/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: GUEST, profileVersion: 0, log: diagnosticAnswers(GUEST, 3) }) });
+    expect((await app.request('/stats/methods', { headers: { Authorization: 'Bearer wrong-token-0000000000' } })).status).toBe(404);
+    const res = await app.request('/stats/methods', { headers: { Authorization: 'Bearer team-token-for-tests-123' } });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({ students: 1, answers: 3 });
+    expect(JSON.stringify(body)).not.toContain(GUEST);
+  });
+});

@@ -38,7 +38,7 @@ import { uuidv4 } from '../ids';
 export type Selection =
   | { kind: 'option'; id: string; hints?: number }
   | { kind: 'text'; text: string }
-  | { kind: 'number'; raw: string }
+  | { kind: 'number'; raw: string; hints?: number }
   | { kind: 'set'; ids: readonly string[] }
   | { kind: 'verdict'; suspectId: string | null; text: string }
   | { kind: 'sequence'; ids: readonly string[] }
@@ -81,10 +81,12 @@ function answerOf(task: Task, selection: Selection): Answer | null {
       if (selection.kind !== 'option' || !optionIds.has(selection.id)) return null;
       return selection.hints ? { type, optionId: selection.id, hintsUsed: Math.min(3, selection.hints) } : { type, optionId: selection.id };
     case 'error_ref':
-      return selection.kind === 'option' && optionIds.has(selection.id) ? { type, location: selection.id } : null;
+      if (selection.kind !== 'option' || !optionIds.has(selection.id)) return null;
+      return selection.hints ? { type, location: selection.id, hintsUsed: Math.min(3, selection.hints) } : { type, location: selection.id };
     case 'number': {
       const value = selection.kind === 'number' ? parseTyped(selection.raw) : null;
-      return value === null ? null : { type, value };
+      if (value === null || selection.kind !== 'number') return null;
+      return selection.hints ? { type, value, hintsUsed: Math.min(3, selection.hints) } : { type, value };
     }
     case 'error_set': {
       if (selection.kind !== 'set' || selection.ids.length === 0 || !selection.ids.every((id) => optionIds.has(id))) return null;

@@ -155,6 +155,8 @@ export function bktOf(input: BktInput): TopicBkt[] {
       // Recalled in own words before the options: not a guess. «Угадываю»: barely evidence.
       if (right && isClosedTask(task) && recallVerdict(task, recallTextOf(e.answer)) === 'match') guess = BKT.GUESS_CONFIRMED;
       if (right && 'confidence' in e.answer && e.answer.confidence === 'guess') guess = Math.max(guess, BKT.GUESS_DOUBTFUL);
+      // A strategy hint helped (methods M7): weaker evidence that the topic is known.
+      if (right && (e.answer.type === 'number' || e.answer.type === 'error_ref') && e.answer.hintsUsed) guess = Math.max(guess, 0.3);
     } else {
       const score = scores.get(e.id);
       if (score === undefined) continue;
@@ -313,4 +315,89 @@ export function workedExample(task: Task, pool: readonly Task[], log: readonly A
 /** The cloze text with its blanks filled (the student's words, or the right ones). */
 export function fillBlanks(body: string, values: Readonly<Record<string, string>>): string {
   return body.replace(/\{\{([^}]+)\}\}/g, (_, id: string) => values[id] ?? '___');
+}
+
+// ---------------------------------------------------------------------------
+// Metrics of the methods (M8): how the methods work across students, no names
+// ---------------------------------------------------------------------------
+
+export interface MethodsMetrics {
+  students: number;
+  answers: number;
+  /** «Почему?» given per right closed answer, 0..1. */
+  whyShare: number;
+  /** Mean AI score of graded explanations, out of 10; null without any. */
+  whyScore: number | null;
+  /** Attempts per route step that was started (1 = passed on the first try). */
+  stepAttempts: number | null;
+  /** Share of answered topics BKT counts as mastered, 0..1. */
+  masteredShare: number;
+  /** Of the answers with own words first, the share that matched the right answer. */
+  recallMatchShare: number | null;
+  /** Of the answers marked «точно знаю», the share that were wrong (traps). */
+  trapShare: number | null;
+  /** Share of maths and find-the-error answers given with a hint. */
+  hintShare: number | null;
+}
+
+const round2 = (x: number) => Math.round(x * 100) / 100;
+const ratio = (a: number, b: number) => (b > 0 ? round2(a / b) : null);
+
+export function methodsMetrics(
+  students: readonly { log: readonly AnswerLogEntry[]; reviews: readonly Review[] }[],
+  skills: readonly Skill[],
+  taskOf: (taskId: string) => Task | undefined,
+  today: DayNumber,
+  matches: (task: ClosedTask, text: string | undefined) => boolean,
+): MethodsMetrics {
+  let answers = 0, rightClosed = 0, whys = 0, whyScores: number[] = [], recalled = 0, matched = 0, sure = 0, traps = 0, hintable = 0, hinted = 0, topics = 0, mastered = 0;
+  const attempts: number[] = [];
+  for (const { log, reviews } of students) {
+    const scores = new Map(reviews.flatMap((r) => (r.status === 'checked' && r.grade ? [[r.entryId, r.grade.score] as const] : [])));
+    const steps = new Map<string, number>();
+    for (const e of log) {
+      if (e.answer.type === 'explanation') {
+        whys += 1;
+        const sc = scores.get(e.id);
+        if (sc !== undefined) whyScores.push(sc);
+        continue;
+      }
+      answers += 1;
+      const task = taskOf(e.taskId);
+      const right = e.localScore !== null && task && isClosedTask(task) ? e.localScore >= maxScoreOf(task) : false;
+      if (right) rightClosed += 1;
+      const a = e.answer;
+      if ((a.type === 'choice' || a.type === 'error_ref') && a.recall !== undefined && task && isClosedTask(task)) {
+        recalled += 1;
+        if (matches(task, a.recall)) matched += 1;
+      }
+      if ('confidence' in a && a.confidence === 'sure' && e.localScore !== null) {
+        sure += 1;
+        if (!right) traps += 1;
+      }
+      if (a.type === 'number' || a.type === 'error_ref') {
+        hintable += 1;
+        if (a.hintsUsed) hinted += 1;
+      }
+      const m = /^(step\..+?)(?:\.t(\d+))?$/.exec(e.packId);
+      if (m && e.packId.startsWith('step.')) steps.set(m[1]!, Math.max(steps.get(m[1]!) ?? 1, Number(m[2] ?? 1)));
+    }
+    attempts.push(...steps.values());
+    for (const b of bktOf({ log, reviews, skills, taskOf, today })) {
+      if (b.observations === 0) continue;
+      topics += 1;
+      if (b.mastered) mastered += 1;
+    }
+  }
+  return {
+    students: students.length,
+    answers,
+    whyShare: ratio(whys, rightClosed) ?? 0,
+    whyScore: whyScores.length ? Math.round((10 * whyScores.reduce((x, y) => x + y, 0)) / whyScores.length) / 10 : null,
+    stepAttempts: attempts.length ? round2(attempts.reduce((x, y) => x + y, 0) / attempts.length) : null,
+    masteredShare: ratio(mastered, topics) ?? 0,
+    recallMatchShare: ratio(matched, recalled),
+    trapShare: ratio(traps, sure),
+    hintShare: ratio(hinted, hintable),
+  };
 }

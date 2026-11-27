@@ -18,3 +18,4 @@ export * from './customize';
 export * from './methods';
 export * from './fsrs';
 export * from './recall';
+export * from './hints';
