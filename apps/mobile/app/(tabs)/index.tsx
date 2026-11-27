@@ -100,6 +100,21 @@ export default function Home() {
         <ContinueCard />
       </Appear>
       <Gap size={space.md} />
+      {/* A guest keeps everything in this browser only: once there is something to lose, say so plainly. */}
+      {!account && log.length >= 3 && (
+        <>
+          <Box tint="sun" style={{ gap: space.sm }}>
+            <Row gap={space.sm} style={{ alignItems: 'flex-start' }}>
+              <Icon name="info" size={20} color={colors.ink} />
+              <Txt v="small" color={colors.ink} style={{ flex: 1 }}>
+                {t('v2.home.guestRisk', { n: log.length })}
+              </Txt>
+            </Row>
+            <Button small title={t('v2.settings.createAccount')} onPress={() => router.push('/account')} />
+          </Box>
+          <Gap size={space.md} />
+        </>
+      )}
 
       <Appear index={1}>
         <Row gap={space.md} style={{ alignItems: 'stretch' }}>
