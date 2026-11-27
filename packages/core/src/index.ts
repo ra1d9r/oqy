@@ -20,3 +20,4 @@ export * from './fsrs';
 export * from './recall';
 export * from './hints';
 export * from './week';
+export * from './mistakes';

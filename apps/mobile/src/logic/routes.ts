@@ -1,4 +1,4 @@
-import { maxOfPool, reviewPack, reviewTasks, routeProgress, stepTasksLeft, type AnswerLogEntry, type Lang, type ModuleName, type Pack, type Route, type StepState, type Task } from '@orleu/core';
+import { maxOfPool, retryOrder, reviewPack, reviewTasks, routeProgress, stepTasksLeft, type AnswerLogEntry, type Lang, type ModuleName, type Pack, type Route, type StepState, type Task } from '@orleu/core';
 import { BUNDLED_TASKS, isOpenTaskId, routeFor, stepPack, taskById, zhumbaktarPack } from '../content/bundled';
 import { remainingTasks, shuffled } from './session';
 
@@ -41,7 +41,10 @@ export function stepSource(studentId: string, module: ModuleName, lang: Lang, st
   const pack = stepPack(studentId, view.route, state);
   const byId = new Map(pack.tasks.map((t) => [t.id, t]));
   if (state.status === 'done') return { pack, queue: pack.tasks.filter((t) => byId.has(t.id)), logged: false, step: { module, stepId } };
-  const left = stepTasksLeft(state, log, isOpenTaskId).flatMap((id) => byId.get(id) ?? []);
+  // A new attempt after a failed one: the fresh tasks in the places that went wrong come first.
+  const order = retryOrder(view.route, state.step, state.attempt, log, BUNDLED_TASKS, maxOfPool(BUNDLED_TASKS));
+  const leftIds = new Set(stepTasksLeft(state, log, isOpenTaskId));
+  const left = order.filter((id) => leftIds.has(id)).flatMap((id) => byId.get(id) ?? []);
   return { pack, queue: left, logged: true, step: { module, stepId } };
 }
 
