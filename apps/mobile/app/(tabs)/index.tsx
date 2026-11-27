@@ -17,6 +17,7 @@ import { CaseOfDayCard, useCaseOfDay } from '../../src/ui/CaseOfDay';
 import { GoalDialog } from '../../src/ui/GoalDialog';
 import { Icon } from '../../src/ui/Icon';
 import { WeekCard } from '../../src/ui/WeekCard';
+import { ClassTasks } from '../../src/ui/ClassTasks';
 import { Avatar, Box, Button, EmptyHint, Gap, IconButton, ProgressBar, Row, Screen, Tile, Txt, TypeTag, colors, space } from '../../src/ui/kit';
 import { fonts, routeColors } from '../../src/ui/theme';
 
@@ -100,6 +101,7 @@ export default function Home() {
         <ContinueCard />
       </Appear>
       <Gap size={space.md} />
+      <ClassTasks compact />
       {/* A guest keeps everything in this browser only: once there is something to lose, say so plainly. */}
       {!account && log.length >= 3 && (
         <>

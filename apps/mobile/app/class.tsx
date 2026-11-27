@@ -6,6 +6,7 @@ import { joinClass, leaveClass, type ClassOutcome } from '../src/api/classroom';
 import { useApp } from '../src/state/AppState';
 import { deviceStore } from '../src/storage/device';
 import type { StoredClass } from '../src/storage/appStore';
+import { ClassTasks } from '../src/ui/ClassTasks';
 import { Box, Button, Gap, Header, Loading, Notice, Screen, Txt, colors, space } from '../src/ui/kit';
 import { goBack } from '../src/ui/nav';
 import { fonts } from '../src/ui/theme';
@@ -58,6 +59,8 @@ export default function SchoolClass() {
               {t('v2.class.joinedNote')}
             </Txt>
           </Box>
+          <Gap size={space.lg} />
+          <ClassTasks />
           <Gap size={space.lg} />
           <Button
             kind="secondary"

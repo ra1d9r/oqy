@@ -1,4 +1,4 @@
-import { ClassCreated, ClassJoined, ClassOverview, isClassCode, normalizeClassCode } from '@orleu/core';
+import { ClassAssignment, ClassCreated, ClassJoined, ClassOverview, ClassTasks, isClassCode, normalizeClassCode, type ClassAssignRequest } from '@orleu/core';
 import type { AppStore } from '../storage/appStore';
 import { callApi, parseJson, studentCall, type ApiOptions } from './http';
 
@@ -65,4 +65,34 @@ export async function leaveClass(store: AppStore, opts: ApiOptions = {}): Promis
   if (bad) return bad;
   await store.clearClass();
   return { status: 'ok', value: null };
+}
+
+/** The teacher sets a topic for the class. */
+export async function assignTopic(teacherKey: string, input: ClassAssignRequest, opts: ApiOptions = {}): Promise<ClassOutcome<ClassAssignment>> {
+  const reply = await callApi('/class/assign', { method: 'POST', body: input, token: teacherKey.trim() }, opts);
+  const bad = failed<ClassAssignment>(reply);
+  if (bad) return bad;
+  const parsed = ClassAssignment.safeParse(parseJson((reply as { text: string }).text));
+  return parsed.success ? { status: 'ok', value: parsed.data } : { status: 'error' };
+}
+
+/** The teacher takes a topic back. */
+export async function unassignTopic(teacherKey: string, id: string, opts: ApiOptions = {}): Promise<ClassOutcome<null>> {
+  const reply = await callApi('/class/unassign', { method: 'POST', body: { id }, token: teacherKey.trim() }, opts);
+  return failed<null>(reply) ?? { status: 'ok', value: null };
+}
+
+/**
+ * What this student's class has set. `not_found` means they are in no class
+ * (the server forgot it or the teacher's class is gone): the screen drops the
+ * local membership then.
+ */
+export async function loadClassTasks(store: AppStore, opts: ApiOptions = {}): Promise<ClassOutcome<ClassTasks>> {
+  const user = await store.loadUser();
+  if (!user) return { status: 'error' };
+  const reply = await studentCall(store, '/class/tasks', { studentId: user.studentId }, opts);
+  const bad = failed<ClassTasks>(reply);
+  if (bad) return bad;
+  const parsed = ClassTasks.safeParse(parseJson((reply as { text: string }).text));
+  return parsed.success ? { status: 'ok', value: parsed.data } : { status: 'error' };
 }

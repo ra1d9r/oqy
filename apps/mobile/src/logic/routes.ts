@@ -73,10 +73,11 @@ export function drillSource(studentId: string, module: ModuleName, lang: Lang, c
  * first). Logged, so it moves the SM-2 date and the rates. Null when there is
  * nothing left to ask today.
  */
-export function reviewSource(studentId: string, lang: Lang, skillId: string, log: readonly AnswerLogEntry[], day: number): SessionSource | null {
+export function reviewSource(studentId: string, lang: Lang, skillId: string, log: readonly AnswerLogEntry[], day: number, n?: number): SessionSource | null {
   const pack = reviewPack(BUNDLED_TASKS, studentId, lang, skillId, day);
   if (!pack) return null;
-  const queue = reviewTasks(pack, log);
+  // A teacher's assignment asks for more than the usual three tasks of a review.
+  const queue = n ? reviewTasks(pack, log, n) : reviewTasks(pack, log);
   return queue.length ? { pack, queue, logged: true } : null;
 }
 

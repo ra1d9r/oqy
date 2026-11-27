@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { router } from 'expo-router';
 import { Platform, Share, StyleSheet, TextInput, View } from 'react-native';
-import type { ClassAttention, ClassCreated, ClassOverview, ClassStudentRow } from '@orleu/core';
-import { createClass, loadOverview, type ClassOutcome } from '../src/api/classroom';
+import { ASSIGN_COUNTS, type ASSIGN_DUE_DAYS, type ClassAttention, type ClassCreated, type ClassOverview, type ClassStudentRow } from '@orleu/core';
+import { assignTopic, createClass, loadOverview, unassignTopic, type ClassOutcome } from '../src/api/classroom';
 import { SKILLS } from '../src/content/bundled';
 import { skillTitle, type MessageKey } from '../src/i18n';
+import { classReportHtml } from '../src/logic/classReport';
 import { useApp } from '../src/state/AppState';
+import type { TeacherClass } from '../src/storage/appStore';
 import { deviceStore } from '../src/storage/device';
 import { formatDate } from '../src/ui/dates';
-import { Box, Button, Gap, Header, Loading, Notice, Panel, Row, Screen, Txt, colors, space } from '../src/ui/kit';
+import { Box, Button, Chip, Gap, Header, Loading, Notice, Panel, Row, Screen, Txt, colors, space } from '../src/ui/kit';
 import { goBack } from '../src/ui/nav';
+import { canPrint, printHtml } from '../src/ui/print';
 import { fonts } from '../src/ui/theme';
 
 const ERRORS = {
@@ -21,45 +23,79 @@ const ERRORS = {
   error: 'v2.class.errOther',
 } as const;
 type Problem = keyof typeof ERRORS;
+type T = (k: MessageKey, p?: Record<string, string | number>) => string;
+type Lang = 'ru' | 'kk';
 
 const ATTENTION_TINT: Record<ClassAttention, string> = { low: colors.sunSoft, idle: colors.line, new: colors.sky, ok: colors.surface };
 
 /**
  * The teacher's cabinet, without an account: a class has a code for the
- * students and a secret key for the teacher. With the key the class opens on
- * any device: a summary of the class (levels, activity, topics to work on) and
- * a row per student who needs attention first. Levels and activity only:
- * never an answer.
+ * students and a secret key for the teacher. One device can hold several
+ * classes, each with its own key. With a key the class opens on any device: a
+ * summary of the class (levels, activity, topics to work on), the topics set
+ * for it, and a row per student, those who need attention first. Levels and
+ * activity only: never an answer.
  */
 export default function Teacher() {
   const { ready, t, lang } = useApp();
-  const [key, setKey] = useState<string | null | undefined>(undefined);
+  const [classes, setClasses] = useState<TeacherClass[] | undefined>(undefined);
+  const [active, setActive] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [created, setCreated] = useState<ClassCreated | null>(null);
 
-  useEffect(() => {
-    void deviceStore.loadTeacherKey().then(setKey);
+  const reload = useCallback(async () => {
+    const list = await deviceStore.loadTeacherClasses();
+    setClasses(list);
+    return list;
   }, []);
+  useEffect(() => {
+    void reload().then((list) => setActive(list[0]?.key ?? null));
+  }, [reload]);
 
-  if (!ready || key === undefined) return <Loading />;
+  if (!ready || classes === undefined) return <Loading />;
 
-  const enter = async (teacherKey: string) => {
-    await deviceStore.saveTeacherKey(teacherKey);
-    setKey(teacherKey.trim());
-  };
-  const leave = async () => {
-    await deviceStore.clearTeacherKey();
+  const add = async (entry: TeacherClass) => {
+    await deviceStore.saveTeacherClass(entry);
+    await reload();
+    setActive(entry.key.trim());
+    setAdding(false);
     setCreated(null);
-    setKey(null);
   };
+  const remove = async (key: string) => {
+    await deviceStore.removeTeacherClass(key);
+    const list = await reload();
+    setActive(list[0]?.key ?? null);
+  };
+  const current = classes.find((c) => c.key === active) ?? classes[0];
 
   return (
     <Screen header={<Header title={t('v2.teacher.title')} onBack={goBack} />}>
       {created ? (
-        <Created made={created} t={t} onContinue={() => enter(created.teacherKey).then(() => setCreated(null))} />
-      ) : key ? (
-        <Cabinet teacherKey={key} t={t} lang={lang} onSignOut={leave} />
+        <Created made={created} t={t} onContinue={() => add({ key: created.teacherKey, code: created.code, name: created.name })} />
+      ) : !current || adding ? (
+        <Start t={t} onCreated={setCreated} onKey={(key, o) => add({ key, code: o.code, name: o.name })} onCancel={current ? () => setAdding(false) : undefined} />
       ) : (
-        <Start t={t} onCreated={setCreated} onKey={enter} />
+        <>
+          {classes.length > 1 && (
+            <>
+              <Row gap={8} style={{ flexWrap: 'wrap' }}>
+                {classes.map((c) => (
+                  <Chip key={c.key} label={c.name || c.code} on={c.key === current.key} onPress={() => setActive(c.key)} />
+                ))}
+              </Row>
+              <Gap size={space.lg} />
+            </>
+          )}
+          <Cabinet
+            key={current.key}
+            teacherKey={current.key}
+            t={t}
+            lang={lang}
+            onSeen={(o) => (o.name !== current.name || o.code !== current.code ? deviceStore.saveTeacherClass({ ...current, name: o.name, code: o.code }).then(reload) : undefined)}
+            onAdd={() => setAdding(true)}
+            onRemove={() => remove(current.key)}
+          />
+        </>
       )}
       <Gap size={space.lg} />
       <Txt v="caption" color={colors.ink3}>
@@ -69,9 +105,7 @@ export default function Teacher() {
   );
 }
 
-type T = (k: MessageKey, p?: Record<string, string | number>) => string;
-
-function Start({ t, onCreated, onKey }: { t: T; onCreated: (c: ClassCreated) => void; onKey: (key: string) => void }) {
+function Start({ t, onCreated, onKey, onCancel }: { t: T; onCreated: (c: ClassCreated) => void; onKey: (key: string, overview: ClassOverview) => void; onCancel: (() => void) | undefined }) {
   const [name, setName] = useState('');
   const [teacherKey, setTeacherKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -89,7 +123,7 @@ function Start({ t, onCreated, onKey }: { t: T; onCreated: (c: ClassCreated) => 
     setBusy(true);
     setProblem(null);
     const out = await loadOverview(teacherKey);
-    if (out.status === 'ok') onKey(teacherKey);
+    if (out.status === 'ok') onKey(teacherKey.trim(), out.value);
     else setProblem(out.status);
     setBusy(false);
   };
@@ -133,6 +167,12 @@ function Start({ t, onCreated, onKey }: { t: T; onCreated: (c: ClassCreated) => 
         </>
       )}
       <Button kind="secondary" title={t('v2.teacher.open')} disabled={busy || teacherKey.trim().length < 10} onPress={open} />
+      {onCancel && (
+        <>
+          <Gap size={space.sm} />
+          <Button kind="ghost" title={t('v2.teacher.back')} onPress={onCancel} />
+        </>
+      )}
     </>
   );
 }
@@ -206,7 +246,7 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function Cabinet({ teacherKey, t, lang, onSignOut }: { teacherKey: string; t: T; lang: 'ru' | 'kk'; onSignOut: () => void }) {
+function Cabinet({ teacherKey, t, lang, onSeen, onAdd, onRemove }: { teacherKey: string; t: T; lang: Lang; onSeen: (o: ClassOverview) => unknown; onAdd: () => void; onRemove: () => void }) {
   const [data, setData] = useState<ClassOverview | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -217,8 +257,11 @@ function Cabinet({ teacherKey, t, lang, onSignOut }: { teacherKey: string; t: T;
     if (out.status === 'ok') {
       setData(out.value);
       setProblem(null);
+      void onSeen(out.value);
     } else setProblem(out.status);
     setLoading(false);
+    // onSeen changes with the class list; the class itself is what reloads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teacherKey]);
   useEffect(() => {
     void load();
@@ -234,22 +277,20 @@ function Cabinet({ teacherKey, t, lang, onSignOut }: { teacherKey: string; t: T;
         {problem && <Notice tone="warn" text={t(ERRORS[problem])} />}
         <Gap size={space.md} />
         <Button kind="secondary" title={t('v2.teacher.refresh')} disabled={loading} onPress={load} />
-        {problem === 'denied' && (
-          <>
-            <Gap size={space.sm} />
-            <Button kind="ghost" title={t('v2.teacher.signOut')} onPress={onSignOut} />
-          </>
-        )}
+        <Gap size={space.sm} />
+        <Button kind="ghost" title={t('v2.teacher.removeClass')} onPress={onRemove} />
       </>
     );
   }
 
   const { summary, students } = data;
+  const date = formatDate(new Date(), lang, { day: true, month: true });
   const report = [
-    t('v2.teacher.summaryHead', { name: data.name, date: formatDate(new Date(), lang, { day: true, month: true }) }),
+    t('v2.teacher.summaryHead', { name: data.name, date }),
     t('v2.teacher.summaryLine', { n: summary.students, active: summary.active7, need: summary.needAttention }),
     `${t('v2.subject.read')}: ${summary.avgReading ?? '—'} %, ${t('v2.subject.math')}: ${summary.avgMath ?? '—'} %.`,
     ...summary.weakTopics.map((w) => t('v2.teacher.weakRow', { topic: topic(w.skillId), rate: w.avgRate, below: w.below, of: w.of })),
+    ...data.assignments.map((a) => `${topic(a.skillId)}: ${t('v2.teacher.taskProgress', { count: a.count, done: a.completed, of: a.of })}`),
     ...students.filter((s) => s.attention === 'low' || s.attention === 'idle').map((s, i) => `${nameOf(s, i)}: ${t(`v2.teacher.att.${s.attention}`)}`),
   ].join('\n');
 
@@ -313,6 +354,9 @@ function Cabinet({ teacherKey, t, lang, onSignOut }: { teacherKey: string; t: T;
       </Panel>
 
       <Gap size={space.xl} />
+      <Assignments teacherKey={teacherKey} overview={data} t={t} lang={lang} topic={topic} onChanged={load} />
+
+      <Gap size={space.xl} />
       <Txt v="d3" header>
         {t('v2.teacher.studentsTitle')}
       </Txt>
@@ -332,8 +376,128 @@ function Cabinet({ teacherKey, t, lang, onSignOut }: { teacherKey: string; t: T;
       <Gap size={space.xl} />
       <Button title={t('v2.teacher.refresh')} disabled={loading} onPress={load} />
       <CopyButton text={report} t={t} kind="secondary" label={t('v2.teacher.share')} />
+      {canPrint && (
+        <View style={{ marginTop: space.sm }}>
+          <Button small kind="secondary" title={t('v2.teacher.print')} onPress={() => printHtml(classReportHtml({ overview: data, t, topic, date, lang }))} />
+        </View>
+      )}
+      <Gap size={space.md} />
+      <Button kind="secondary" title={t('v2.teacher.addClass')} onPress={onAdd} />
       <Gap size={space.sm} />
-      <Button kind="ghost" title={t('v2.teacher.signOut')} onPress={onSignOut} />
+      <Button kind="ghost" title={t('v2.teacher.removeClass')} onPress={onRemove} />
+      <Txt v="caption" style={{ marginTop: 4 }}>
+        {t('v2.teacher.removeNote')}
+      </Txt>
+    </>
+  );
+}
+
+/** Topics set for the class: who has done them, and a form to set a new one. */
+function Assignments({ teacherKey, overview, t, lang, topic, onChanged }: { teacherKey: string; overview: ClassOverview; t: T; lang: Lang; topic: (id: string) => string; onChanged: () => unknown }) {
+  const [open, setOpen] = useState(false);
+  const [skillId, setSkillId] = useState<string | null>(null);
+  const [count, setCount] = useState<(typeof ASSIGN_COUNTS)[number]>(5);
+  const [dueDays, setDueDays] = useState<(typeof ASSIGN_DUE_DAYS)[number] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const send = async () => {
+    if (!skillId) return;
+    setBusy(true);
+    setFailed(false);
+    const out = await assignTopic(teacherKey, { skillId, count, dueDays });
+    if (out.status === 'ok') {
+      setOpen(false);
+      setSkillId(null);
+      await onChanged();
+    } else setFailed(true);
+    setBusy(false);
+  };
+  const take = async (id: string) => {
+    setBusy(true);
+    setFailed(false);
+    const out = await unassignTopic(teacherKey, id);
+    if (out.status === 'ok') await onChanged();
+    else setFailed(true);
+    setBusy(false);
+  };
+
+  return (
+    <>
+      <Txt v="d3" header>
+        {t('v2.teacher.tasksTitle')}
+      </Txt>
+      <Txt v="small" style={{ marginTop: 4 }}>
+        {t('v2.teacher.tasksLead')}
+      </Txt>
+      <Gap size={space.sm} />
+      {overview.assignments.length === 0 ? (
+        <Panel style={{ paddingVertical: 14 }}>
+          <Txt v="small">{t('v2.teacher.taskNone')}</Txt>
+        </Panel>
+      ) : (
+        <View style={{ gap: space.sm }}>
+          {overview.assignments.map((a) => (
+            <Panel key={a.id} style={{ paddingVertical: 12 }}>
+              <Txt v="label">{topic(a.skillId)}</Txt>
+              <Txt v="small" color={colors.ink} style={{ marginTop: 2 }}>
+                {t('v2.teacher.taskProgress', { count: a.count, done: a.completed, of: a.of })}
+              </Txt>
+              <Txt v="caption" color={colors.ink2} style={{ marginTop: 2 }}>
+                {a.dueAt ? t('v2.teacher.taskDue', { date: formatDate(new Date(a.dueAt), lang, { day: true, month: true }) }) : t('v2.teacher.taskNoDue')}
+              </Txt>
+              <View style={{ marginTop: space.sm }}>
+                <Button small kind="ghost" title={t('v2.teacher.taskRemove')} disabled={busy} onPress={() => take(a.id)} />
+              </View>
+            </Panel>
+          ))}
+        </View>
+      )}
+      <Gap size={space.md} />
+      {failed && (
+        <>
+          <Notice tone="warn" text={t('v2.teacher.taskErr')} />
+          <Gap size={space.md} />
+        </>
+      )}
+      {!open ? (
+        <Button kind="secondary" title={t('v2.teacher.taskAdd')} onPress={() => setOpen(true)} />
+      ) : (
+        <Panel style={{ paddingVertical: 14, gap: space.sm }}>
+          <Txt v="kicker">{t('v2.teacher.taskPick')}</Txt>
+          {(['reading', 'math'] as const).map((module) => (
+            <View key={module}>
+              <Txt v="caption" color={colors.ink2} style={{ marginBottom: 6 }}>
+                {t(module === 'math' ? 'v2.subject.math' : 'v2.subject.read')}
+              </Txt>
+              <Row gap={8} style={{ flexWrap: 'wrap' }}>
+                {SKILLS.filter((s) => s.module === module).map((s) => (
+                  <Chip key={s.id} label={topic(s.id)} on={skillId === s.id} onPress={() => setSkillId(s.id)} />
+                ))}
+              </Row>
+            </View>
+          ))}
+          <Txt v="kicker" style={{ marginTop: space.sm }}>
+            {t('v2.teacher.taskCount')}
+          </Txt>
+          <Row gap={8}>
+            {ASSIGN_COUNTS.map((n) => (
+              <Chip key={n} label={String(n)} on={count === n} onPress={() => setCount(n)} />
+            ))}
+          </Row>
+          <Txt v="kicker" style={{ marginTop: space.sm }}>
+            {t('v2.teacher.taskDueLabel')}
+          </Txt>
+          <Row gap={8} style={{ flexWrap: 'wrap' }}>
+            <Chip label={t('v2.teacher.taskNoDue')} on={dueDays === null} onPress={() => setDueDays(null)} />
+            <Chip label={t('v2.teacher.taskDue3')} on={dueDays === 3} onPress={() => setDueDays(3)} />
+            <Chip label={t('v2.teacher.taskDue7')} on={dueDays === 7} onPress={() => setDueDays(7)} />
+          </Row>
+          <Gap size={space.sm} />
+          <Button title={t('v2.teacher.taskSend')} disabled={busy || !skillId} onPress={send} />
+          <Button kind="ghost" title={t('v2.teacher.taskCancel')} onPress={() => setOpen(false)} />
+        </Panel>
+      )}
     </>
   );
 }

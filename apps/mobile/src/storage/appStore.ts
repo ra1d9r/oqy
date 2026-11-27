@@ -61,8 +61,12 @@ const KEYS = {
   schoolClass: 'schoolClass',
 } as const;
 
-/** The teacher's key lives apart from the student's keys: signing a student out must not lock a teacher out. */
-const TEACHER_KEY = 'teacherKey';
+/** The teacher's classes live apart from the student's keys: signing a student out must not lock a teacher out. */
+const TEACHER_CLASSES = 'teacherClasses';
+
+/** A class this device's teacher opens: the secret key and what to call it before the server answers. */
+export const TeacherClass = z.strictObject({ key: z.string().min(10).max(200), code: z.string().max(16), name: z.string().max(80) });
+export type TeacherClass = z.infer<typeof TeacherClass>;
 
 /** The class this student joined: what to show on the screen of the class. */
 export const StoredClass = z.strictObject({ code: z.string(), name: z.string() });
@@ -269,17 +273,29 @@ export class AppStore implements LocalStore {
     return this.serial(async () => this.kv.removeItem(this.key(KEYS.schoolClass)));
   }
 
-  /** The key of the class this device's teacher opens; kept on the device, never sent anywhere but to the server's class view. */
-  async loadTeacherKey(): Promise<string | null> {
-    return this.read(TEACHER_KEY, z.string().min(10).max(200));
+  /** The classes this device's teacher opens, oldest first. The keys stay on the device and go only to the server's class view. */
+  async loadTeacherClasses(): Promise<TeacherClass[]> {
+    return (await this.read(TEACHER_CLASSES, z.array(TeacherClass))) ?? [];
   }
 
-  saveTeacherKey(key: string) {
-    return this.serial(async () => this.write(TEACHER_KEY, key.trim()));
+  /** Adds a class, or updates its name and code when the key is already there. */
+  saveTeacherClass(entry: TeacherClass) {
+    return this.serial(async () => {
+      const list = (await this.read(TEACHER_CLASSES, z.array(TeacherClass))) ?? [];
+      const clean = TeacherClass.parse({ ...entry, key: entry.key.trim() });
+      const at = list.findIndex((c) => c.key === clean.key);
+      await this.write(TEACHER_CLASSES, at >= 0 ? list.map((c, i) => (i === at ? clean : c)) : [...list, clean]);
+    });
   }
 
-  clearTeacherKey() {
-    return this.serial(async () => this.kv.removeItem(this.key(TEACHER_KEY)));
+  /** Takes a class off this device; the class itself stays and opens again with its key. */
+  removeTeacherClass(key: string) {
+    return this.serial(async () => {
+      const list = (await this.read(TEACHER_CLASSES, z.array(TeacherClass))) ?? [];
+      const rest = list.filter((c) => c.key !== key.trim());
+      if (rest.length) await this.write(TEACHER_CLASSES, rest);
+      else await this.kv.removeItem(this.key(TEACHER_CLASSES));
+    });
   }
 
   /** Settings changed on this device and not yet on the account. */
