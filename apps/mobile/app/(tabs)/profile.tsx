@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { answersByDay, localDay } from '@orleu/core';
+import { answersByDay, localDay, resolveAvatar } from '@orleu/core';
 import { SKILLS } from '../../src/content/bundled';
 import { skillTitle, type MessageKey } from '../../src/i18n';
-import { hasLittleEvidence, studentBkt, studentKnowledge, studentReview, studentStats } from '../../src/logic/stats';
+import { hasLittleEvidence, lookProgress, studentBkt, studentKnowledge, studentReview, studentStats } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { Icon } from '../../src/ui/Icon';
 import { Avatar, Box, Button, EmptyHint, Gap, IconButton, Panel, ProgressBar, Row, Screen, Txt, colors, space } from '../../src/ui/kit';
@@ -48,7 +48,7 @@ export default function Profile() {
       <Gap size={space.lg} />
       <Row gap={space.lg}>
         <Pressable onPress={() => router.push('/avatar')} accessibilityRole="button" accessibilityLabel={t('v2.avatar.title')}>
-          <Avatar name={user?.name ?? null} color={user?.avatar?.color} pattern={user?.avatar?.pattern} picture={user?.avatar?.picture} image={user?.avatar?.image} size={84} />
+          <Avatar name={user?.name ?? null} color={user?.avatar?.color} pattern={user?.avatar?.pattern} picture={resolveAvatar(user?.avatar, lookProgress(studentStats(log, reviews, pack)))?.picture} image={user?.avatar?.image} size={84} />
           <View style={styles.pencil}>
             <Icon name="pencil" size={13} strokeWidth={2.2} color={colors.ink} />
           </View>
@@ -200,7 +200,8 @@ export default function Profile() {
           {Array.from({ length: daysInMonth }, (_, i) => {
             const day = monthStart + i;
             const n = byDay.get(day) ?? 0;
-            const bg = n === 0 ? colors.line : n < 3 ? '#ffe7a6' : n < 6 ? colors.sun : '#e0a300';
+            // A day a streak freeze covered is blue.
+            const bg = n === 0 ? (streak.frozenDays.includes(day) ? colors.sky : colors.line) : n < 3 ? '#ffe7a6' : n < 6 ? colors.sun : '#e0a300';
             const future = day > today;
             return (
               <View key={day} style={styles.dayCell}>

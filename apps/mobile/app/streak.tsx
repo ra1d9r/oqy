@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { Redirect, router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { DEFAULT_LOOK, FLAME_COLORS, FLAME_SHAPES, flamePhase, isUnlocked, localDay, resolveLook, streakRow, streakSummary, type Look, type Unlock } from '@orleu/core';
+import { DEFAULT_LOOK, FLAME_COLORS, FLAME_SHAPES, flamePhase, isUnlocked, localDay, resolveLook, streakRow, streakSummary, type Look, type Unlock, FREEZE } from '@orleu/core';
 import type { MessageKey } from '../src/i18n';
 import { dateOfDay, lookProgress, studentStats } from '../src/logic/stats';
 import { useApp } from '../src/state/AppState';
+import { AnimatedFlame } from '../src/ui/AnimatedFlame';
 import { Flame } from '../src/ui/Flame';
 import { Icon } from '../src/ui/Icon';
 import { Box, Button, Gap, Header, Loading, Notice, Row, Screen, Txt, colors, space } from '../src/ui/kit';
@@ -19,7 +20,7 @@ const PHASE_DAYS = [1, 3, 7, 30] as const;
  * comes next. Counted from the log.
  */
 export default function StreakScreen() {
-  const { ready, user, log, reviews, pack, t, lang, updateUser } = useApp();
+  const { ready, user, log, reviews, pack, t, lang, updateUser, dayCountedAt } = useApp();
   const [look, setLook] = useState<Look | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   if (!ready) return <Loading />;
@@ -58,7 +59,7 @@ export default function StreakScreen() {
     >
       <Box tint="sun" style={{ padding: 18, alignItems: 'center' }}>
         {/* While choosing, the big flame shows the choice lit, even before a streak (a grey flame would hide it). */}
-        <Flame color={shown.color} shape={shown.shape} phase={changed ? Math.max(phase, 2) as 2 | 3 | 4 : phase} width={64} />
+        <AnimatedFlame color={shown.color} shape={shown.shape} phase={changed ? (Math.max(phase, 2) as 2 | 3 | 4) : phase} width={64} flash={dayCountedAt} />
         <Txt v="num" style={{ fontSize: 56, lineHeight: 60, marginTop: space.sm }}>
           {s.current}
         </Txt>
@@ -69,7 +70,12 @@ export default function StreakScreen() {
         <Row gap={4} style={{ marginTop: space.md }}>
           {row.map((d) => {
             const on = d <= today && byDay.has(d);
-            return <View key={d} style={[styles.dot, on && styles.dotOn, d === today && !on && styles.dotToday, d > today && styles.dotAhead]}>{on ? <Icon name="check" size={11} strokeWidth={3} color={colors.surface} /> : null}</View>;
+            const frozen = !on && s.frozenDays.includes(d);
+            return (
+              <View key={d} style={[styles.dot, on && styles.dotOn, frozen && styles.dotFrozen, d === today && !on && !frozen && styles.dotToday, d > today && styles.dotAhead]}>
+                {on ? <Icon name="check" size={11} strokeWidth={3} color={colors.surface} /> : frozen ? <Txt v="caption" color={colors.ink} style={{ fontSize: 10, lineHeight: 12 }}>❄</Txt> : null}
+              </View>
+            );
           })}
         </Row>
         {s.startedDay !== null && (
@@ -123,7 +129,11 @@ export default function StreakScreen() {
         <Stat n={`${s.activeDays30}/30`} label={t('v2.streak.month')} />
         <Stat n={s.activeDaysTotal} label={t('v2.streak.total')} />
         <Stat n={String(s.answersPerDay).replace('.', ',')} label={t('v2.streak.perDay')} />
+        <Stat n={`❄ ${s.freezes}/${FREEZE.MAX}`} label={t('v2.streak.freezes')} />
       </Row>
+      <Txt v="caption" style={{ marginTop: space.sm }}>
+        {t('v2.streak.freezeNote', { every: FREEZE.EARN_EVERY, max: FREEZE.MAX })}
+      </Txt>
 
       <Gap size={space.lg} />
       {nextPhase !== undefined && <Notice icon="bolt" text={t('v2.streak.nextPhase', { n: nextPhase - s.current })} />}
@@ -167,6 +177,7 @@ function Choice({ on, open, label, onPress, children }: { on: boolean; open: boo
 const styles = StyleSheet.create({
   dot: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: 'rgba(29,27,58,0.25)', alignItems: 'center', justifyContent: 'center' },
   dotOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  dotFrozen: { backgroundColor: colors.sky, borderColor: colors.blue },
   dotToday: { borderStyle: 'dashed', borderColor: colors.ink },
   dotAhead: { borderColor: 'rgba(29,27,58,0.15)' },
   choice: { width: 58, height: 58, borderRadius: 14, borderWidth: 2, borderColor: colors.line2, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },

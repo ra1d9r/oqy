@@ -3,6 +3,7 @@ import {
   ACHIEVEMENTS,
   dayStats,
   streakRow,
+  FREEZE,
   streakSummary,
   PERIOD_DAYS,
   READING_FORMATS,
@@ -50,23 +51,23 @@ const streak = (log: AnswerLogEntry[], today = TODAY) => streakOf(answersByDay(l
 
 describe('streak', () => {
   it('counts days in a row, several answers a day once', () => {
-    expect(streak([entry(at(2)), entry(at(1)), entry(at(1, '18:00:00')), entry(at(0))])).toEqual({ current: 3, best: 3, todayDone: true });
+    expect(streak([entry(at(2)), entry(at(1)), entry(at(1, '18:00:00')), entry(at(0))])).toMatchObject({ current: 3, best: 3, todayDone: true });
   });
 
   it('stays alive today until the day ends, without counting today', () => {
-    expect(streak([entry(at(2)), entry(at(1))])).toEqual({ current: 2, best: 2, todayDone: false });
+    expect(streak([entry(at(2)), entry(at(1))])).toMatchObject({ current: 2, best: 2, todayDone: false });
   });
 
   it('is lost after a missed day, the best one stays', () => {
     const log = [entry(at(6)), entry(at(5)), entry(at(4)), entry(at(2))];
-    expect(streak(log)).toEqual({ current: 0, best: 3, todayDone: false });
-    expect(streak([...log, entry(at(0))])).toEqual({ current: 1, best: 3, todayDone: true });
+    expect(streak(log)).toMatchObject({ current: 0, best: 3, todayDone: false });
+    expect(streak([...log, entry(at(0))])).toMatchObject({ current: 1, best: 3, todayDone: true });
   });
 
   it('follows the local midnight, not UTC', () => {
     // 23:59 on the 24th and 00:01 on the 25th in Astana are both the 24th in UTC.
     const log = [entry(at(1, '23:59:00')), entry(at(0, '00:01:00'))];
-    expect(streak(log)).toEqual({ current: 2, best: 2, todayDone: true });
+    expect(streak(log)).toMatchObject({ current: 2, best: 2, todayDone: true });
     expect(streak([entry(at(0, '00:01:00'))]).todayDone).toBe(true);
   });
 
@@ -79,8 +80,8 @@ describe('streak', () => {
   });
 
   it('ignores answers from the future and an empty log', () => {
-    expect(streak([entry(at(-1)), entry(at(-2))])).toEqual({ current: 0, best: 0, todayDone: false });
-    expect(streak([])).toEqual({ current: 0, best: 0, todayDone: false });
+    expect(streak([entry(at(-1)), entry(at(-2))])).toMatchObject({ current: 0, best: 0, todayDone: false });
+    expect(streak([])).toMatchObject({ current: 0, best: 0, todayDone: false });
   });
 
   it('does not depend on the order of the log', () => {
@@ -215,16 +216,56 @@ describe('dayStats', () => {
   });
 });
 
+describe('streak freeze', () => {
+  const days = (...ago: number[]) => ago.map((d) => entry(at(d)));
+  const run = (from: number, to: number) => Array.from({ length: from - to + 1 }, (_, i) => entry(at(from - i)));
+
+  it('earns one freeze per 7 days in a row, at most FREEZE.MAX', () => {
+    expect(streak(run(6, 0))).toMatchObject({ current: 7, freezes: 1 });
+    expect(streak(run(5, 0))).toMatchObject({ current: 6, freezes: 0 });
+    expect(streak(run(20, 0))).toMatchObject({ current: 21, freezes: FREEZE.MAX });
+  });
+
+  it('one missed day uses a freeze and keeps the streak; the frozen day does not add', () => {
+    // 8 days in a row, a gap two days ago, then today.
+    const s = streak([...run(10, 3), ...days(1, 0)]);
+    expect(s).toMatchObject({ current: 10, freezes: 0, frozenDays: [TODAY - 2], todayDone: true, startDay: TODAY - 10 });
+    // Without a freeze the same gap ends the streak.
+    expect(streak([...run(5, 3), ...days(1, 0)])).toMatchObject({ current: 2, frozenDays: [] });
+  });
+
+  it('two missed days end the streak; the freeze is kept, not taken', () => {
+    expect(streak([...run(10, 4), ...days(1, 0)])).toMatchObject({ current: 2, freezes: 1, frozenDays: [] });
+  });
+
+  it('covers yesterday while today is still open, so the streak does not drop to zero', () => {
+    expect(streak(run(9, 2))).toMatchObject({ current: 8, todayDone: false, freezes: 0, frozenDays: [TODAY - 1] });
+    // Not without a freeze.
+    expect(streak(run(5, 2))).toMatchObject({ current: 0 });
+  });
+
+  it('uses at most one freeze in FREEZE.COOLDOWN days', () => {
+    // 14 days earn 2 freezes; two gaps 3 days apart: the second one ends the streak.
+    const log = [...run(25, 12), ...days(10, 9, 8), ...days(6, 5, 4, 3, 2, 1, 0)];
+    const s = streak(log);
+    expect(s.frozenDays).toEqual([]);
+    expect(s.current).toBe(7);
+    // The row starts at the first calendar day of the streak, frozen days included.
+    const kept = streak([...run(10, 3), ...days(1, 0)]);
+    expect(streakRow(kept, TODAY)).toEqual([TODAY - 6, TODAY - 5, TODAY - 4, TODAY - 3, TODAY - 2, TODAY - 1, TODAY]);
+  });
+});
+
 describe('streakRow', () => {
   it('fills from the left: the streak first, today next, the days ahead empty on the right', () => {
     const today = 100;
-    expect(streakRow({ current: 1, best: 1, todayDone: false }, today)).toEqual([99, 100, 101, 102, 103, 104, 105]);
-    expect(streakRow({ current: 2, best: 2, todayDone: true }, today)).toEqual([99, 100, 101, 102, 103, 104, 105]);
-    expect(streakRow({ current: 0, best: 3, todayDone: false }, today)).toEqual([100, 101, 102, 103, 104, 105, 106]);
+    expect(streakRow({ current: 1, best: 1, todayDone: false, freezes: 0, frozenDays: [], startDay: 99 }, today)).toEqual([99, 100, 101, 102, 103, 104, 105]);
+    expect(streakRow({ current: 2, best: 2, todayDone: true, freezes: 0, frozenDays: [], startDay: 99 }, today)).toEqual([99, 100, 101, 102, 103, 104, 105]);
+    expect(streakRow({ current: 0, best: 3, todayDone: false, freezes: 0, frozenDays: [], startDay: null }, today)).toEqual([100, 101, 102, 103, 104, 105, 106]);
   });
 
   it('shows the last days of a long streak, today on the right', () => {
-    expect(streakRow({ current: 12, best: 12, todayDone: true }, 100)).toEqual([94, 95, 96, 97, 98, 99, 100]);
+    expect(streakRow({ current: 12, best: 12, todayDone: true, freezes: 1, frozenDays: [], startDay: 89 }, 100)).toEqual([94, 95, 96, 97, 98, 99, 100]);
   });
 });
 

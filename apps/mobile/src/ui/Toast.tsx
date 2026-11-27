@@ -9,8 +9,8 @@ import { Txt } from './kit';
 import { COLUMN_WIDTH, colors, pressShadow, space } from './theme';
 
 const SHOW_MS = 8_000;
-const PAGES = { graded: '/profile', newPack: '/practice', achievement: '/profile' } as const;
-const ICONS = { graded: 'check', newPack: 'practice', achievement: 'bolt' } as const;
+const PAGES = { graded: '/profile', newPack: '/practice', achievement: '/profile', dayCounted: '/streak' } as const;
+const ICONS = { graded: 'check', newPack: 'practice', achievement: 'bolt', dayCounted: 'bolt' } as const;
 
 /** News from automatic syncs, one at a time. A tap opens where the news is, if the student is not in a session. */
 export function Toast() {
@@ -31,7 +31,9 @@ export function Toast() {
       ? t('toast.graded', { count: event.count, score: event.average.toLocaleString(lang) })
       : event.kind === 'newPack'
         ? t('toast.newPack', { count: event.count })
-        : t('toast.achievement', { name: t(`ach.${event.id}` as MessageKey) });
+        : event.kind === 'dayCounted'
+          ? t('toast.dayCounted', { n: event.days })
+          : t('toast.achievement', { name: t(`ach.${event.id}` as MessageKey) });
   const open = () => {
     dismissNotice(notice.id);
     if (!inSession) router.navigate(PAGES[event.kind]);

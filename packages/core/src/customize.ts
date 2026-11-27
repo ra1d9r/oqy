@@ -127,3 +127,25 @@ export function flamePhase(currentStreak: number): 0 | 1 | 2 | 3 | 4 {
 
 /** Size of the flame by phase, relative to the base size. */
 export const FLAME_SCALE = [0.78, 0.88, 1, 1.12, 1.24] as const;
+
+/**
+ * Picture avatars open like the flame presets: four from the start, the rest
+ * with the best streak or an achievement (what is open stays open).
+ */
+export const AVATAR_PICTURE_UNLOCKS: Record<AvatarPicture, Unlock> = {
+  fox: free,
+  cat: free,
+  owl: free,
+  bear: free,
+  rabbit: { kind: 'streak', days: 3 },
+  penguin: { kind: 'streak', days: 7 },
+  eagle: { kind: 'streak', days: 30 },
+  leopard: { kind: 'achievement', id: 'sleuth' },
+};
+
+/** The avatar as shown: a picture still locked gives way to the letter (the photo and the colour stay). */
+export function resolveAvatar<A extends { picture?: AvatarPicture }>(avatar: A | undefined, p: Progress): A | undefined {
+  if (!avatar?.picture || isUnlocked(AVATAR_PICTURE_UNLOCKS[avatar.picture], p)) return avatar;
+  const { picture: _locked, ...rest } = avatar;
+  return rest as A;
+}

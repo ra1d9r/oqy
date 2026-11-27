@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AchievementId, Answer, AnswerLogEntry, CheckResult, CourseBlock, DailyPlan, Lang, OfflineAnswerResult, Pack, Profile, Review, Task } from '@orleu/core';
+import { localDay } from '@orleu/core';
 import { syncNow, type SyncOutcome } from '../api/sync';
 import { answerCourse as answerCourseFile, downloadCourse as downloadCourseFile, explainCourseAnswer, handInCourse as handInCourseFile, sendCourse, type CourseOutcome } from '../logic/course';
 import { KvCourseFileStore, type CourseFile, type CourseFileStore } from '../storage/courseFile';
@@ -9,7 +10,7 @@ import { translate, type MessageKey, type Params } from '../i18n';
 import { uuidv4 } from '../ids';
 import { pushSettings, signIn as signInAccount, signOut as signOutAccount, signUp as signUpAccount, type AccountOutcome } from '../logic/account';
 import { awaitingAiCount, explainAnswer, pendingWork, registerStudent, submitAnswer, switchLanguage, unsyncedCount } from '../logic/session';
-import { studentStats } from '../logic/stats';
+import { dayJustCounted, studentStats } from '../logic/stats';
 import type { AppStore, StoredAccount, StudentUser } from '../storage/appStore';
 import { AutoSync } from '../sync/autoSync';
 import { probe, type Connection } from '../sync/connectivity';
@@ -57,6 +58,8 @@ interface AppState extends Snapshot {
   /** What the student is doing right now; null outside a session. */
   setActivity: (activity: Activity) => void;
   inSession: boolean;
+  /** When today was just counted (ms), for the flame's one-time flash; null otherwise. */
+  dayCountedAt: number | null;
   /** Downloads today's course (needs the network). */
   downloadCourse: () => Promise<CourseOutcome>;
   /** Answers a course task into the course file. */
@@ -84,7 +87,7 @@ interface AppState extends Snapshot {
 export type Activity = 'lesson' | 'diagnostic' | 'practice' | 'case' | null;
 export interface AppNotice {
   id: string;
-  event: SyncEvent | { kind: 'achievement'; id: AchievementId };
+  event: SyncEvent | { kind: 'achievement'; id: AchievementId } | { kind: 'dayCounted'; days: number };
 }
 
 const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null, plan: null, courseFile: null, account: null, examplesSeen: [] };
@@ -242,9 +245,19 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
 
   // Achievements are counted, not stored: a new one is the difference with the last look.
   const earnedRef = useRef<ReadonlySet<AchievementId> | null>(null);
+  // Same for «day counted»: the moment today turned done, for the flame's flash and a notice.
+  const dayRef = useRef<{ day: number; todayDone: boolean } | null>(null);
+  const [dayCountedAt, setDayCountedAt] = useState<number | null>(null);
   useEffect(() => {
     if (!ready) return;
-    const earned = new Set(studentStats(snapshot.log, snapshot.reviews, snapshot.pack).achievements.filter((a) => a.done).map((a) => a.id));
+    const stats = studentStats(snapshot.log, snapshot.reviews, snapshot.pack);
+    const now = { day: localDay(new Date()), todayDone: stats.streak.todayDone };
+    if (dayJustCounted(dayRef.current, now)) {
+      setDayCountedAt(Date.now());
+      setNotices((old) => [...old, { id: uuidv4(), event: { kind: 'dayCounted' as const, days: stats.streak.current } }]);
+    }
+    dayRef.current = now;
+    const earned = new Set(stats.achievements.filter((a) => a.done).map((a) => a.id));
     const before = earnedRef.current;
     earnedRef.current = earned;
     const fresh = before ? [...earned].filter((id) => !before.has(id)) : [];
@@ -380,8 +393,8 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
   );
 
   const value = useMemo<AppState>(
-    () => ({ ...snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, signUp, signIn, signOut }),
-    [snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, signUp, signIn, signOut],
+    () => ({ ...snapshot, dayCountedAt, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, signUp, signIn, signOut }),
+    [snapshot, dayCountedAt, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, signUp, signIn, signOut],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

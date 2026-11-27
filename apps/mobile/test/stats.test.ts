@@ -4,7 +4,7 @@ import ru from '../i18n/ru.json';
 import kk from '../i18n/kk.json';
 import { SKILLS, zhumbakPack } from '../src/content/bundled';
 import { answerFor, registerStudent, submitAnswer } from '../src/logic/session';
-import { dateOfDay, hasLittleEvidence, studentDay, studentKnowledge, studentReview, studentStats } from '../src/logic/stats';
+import { dateOfDay, hasLittleEvidence, studentDay, studentKnowledge, studentReview, studentStats, dayJustCounted } from '../src/logic/stats';
 import { reviewSource } from '../src/logic/routes';
 import { AppStore } from '../src/storage/appStore';
 import { MemoryKeyValueStore } from '../src/storage/kv';
@@ -26,7 +26,7 @@ describe('studentStats', () => {
     await store.saveReviews([{ entryId: outcome.entry.id, taskId: open.id, status: 'checked', grade: { score: 9, errorType: 'none', feedback: 'ок' } }]);
 
     const stats = studentStats(await store.readLog(), await store.loadReviews(), await store.loadPack(), now);
-    expect(stats.streak).toEqual({ current: 2, best: 2, todayDone: true });
+    expect(stats.streak).toMatchObject({ current: 2, best: 2, todayDone: true, freezes: 0 });
     expect(stats.period).toMatchObject({ answers: 13, closedAnswers: 12, graded: 1, averageScore: 9, activeDays: 2 });
     expect(stats.achievements.filter((a) => a.done).map((a) => a.id).sort()).toEqual(['allFormats', 'firstZhumbak', 'offlineHero', 'sleuth']);
     expect(stats.achievements.find((a) => a.id === 'offlineHero')).toMatchObject({ value: 10, done: true });
@@ -144,5 +144,14 @@ describe('studentDay', () => {
 
   it('turns a day number back into its local date', () => {
     expect(dateOfDay(localDay(new Date(2026, 10, 25, 23, 30))).getDate()).toBe(25);
+  });
+});
+
+describe('day just counted (the flame flash)', () => {
+  it('only when today turns done on the same day, never on the first look', () => {
+    expect(dayJustCounted({ day: 10, todayDone: false }, { day: 10, todayDone: true })).toBe(true);
+    expect(dayJustCounted(null, { day: 10, todayDone: true })).toBe(false);
+    expect(dayJustCounted({ day: 10, todayDone: true }, { day: 10, todayDone: true })).toBe(false);
+    expect(dayJustCounted({ day: 9, todayDone: false }, { day: 10, todayDone: true })).toBe(false);
   });
 });
