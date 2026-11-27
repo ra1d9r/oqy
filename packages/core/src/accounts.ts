@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { answerMatchesTask, checkClosedAnswer } from './check';
 import { AnswerLogEntry, Id, IsoDateTime, Lang, MAX_PLAN_SIZE, Review, isClosedTask, type Profile, type Task } from './contracts';
+import { CLASS_CODE_ALPHABET } from './classroom';
 import { AvatarStyle, Look } from './customize';
 import { applyAnswerToProfile, createProfile } from './profile';
 
@@ -49,6 +50,32 @@ export const LoginRequest = z.strictObject({
 });
 export type LoginRequest = z.infer<typeof LoginRequest>;
 
+/**
+ * No email is ever sent (there is no mail service), so a forgotten password is
+ * reset with a recovery code the account was given when it was made: 16 letters
+ * and digits without the look-alikes, shown once as «ABCD-EFGH-JKMN-PQRS».
+ * Using it sets a new password and gives a new code; the old one is spent.
+ */
+export const RECOVERY_CODE_LENGTH = 16;
+export const normalizeRecoveryCode = (raw: string) => raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+export const isRecoveryCode = (raw: string) => {
+  const code = normalizeRecoveryCode(raw);
+  return code.length === RECOVERY_CODE_LENGTH && [...code].every((ch) => CLASS_CODE_ALPHABET.includes(ch));
+};
+/** «ABCDEFGHJKMNPQRS» → «ABCD-EFGH-JKMN-PQRS»: easier to write down and to read back. */
+export const formatRecoveryCode = (raw: string) => (normalizeRecoveryCode(raw).match(/.{1,4}/g) ?? []).join('-');
+
+export const ResetPasswordRequest = z.strictObject({
+  email: Email,
+  recoveryCode: z.string().min(1).max(40),
+  newPassword: Password,
+});
+export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequest>;
+
+/** What the server gives for a new or replaced recovery code. */
+export const RecoveryResponse = z.strictObject({ recoveryCode: z.string() });
+export type RecoveryResponse = z.infer<typeof RecoveryResponse>;
+
 export const Token = z.string().min(20).max(200);
 export const RefreshRequest = z.strictObject({ refreshToken: Token });
 export type RefreshRequest = z.infer<typeof RefreshRequest>;
@@ -74,6 +101,8 @@ export const AuthResponse = z.strictObject({
   tokens: AuthTokens,
   /** Answers of this device's guest that joined the account at this login. */
   merged: z.number().int().nonnegative().optional(),
+  /** A new account's recovery code: shown once, never stored in the clear. */
+  recoveryCode: z.string().optional(),
 });
 export type AuthResponse = z.infer<typeof AuthResponse>;
 

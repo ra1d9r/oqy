@@ -1,17 +1,24 @@
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
 import {
   AuthResponse,
+  CLASS_CODE_ALPHABET,
   EMAIL_PAUSE,
   IP_PAUSE,
+  RECOVERY_CODE_LENGTH,
   RestoreResponse,
+  formatRecoveryCode,
+  isRecoveryCode,
   mergeAnswerLogs,
+  normalizeRecoveryCode,
   replayProfile,
   type AccountInfo,
   type AccountSettings,
   type AuthError,
   type LoginRequest,
   type RefreshRequest,
+  type RecoveryResponse,
   type RegisterRequest,
+  type ResetPasswordRequest,
   type Skill,
   type Task,
 } from '@orleu/core';
@@ -55,6 +62,12 @@ export async function verifyPassword(password: string, stored: string): Promise<
 /** An unknown email costs the same scrypt as a known one, so timing does not tell which emails exist. */
 let dummyHash: Promise<string> | null = null;
 const dummy = () => (dummyHash ??= hashPassword(randomBytes(16).toString('hex')));
+
+/** A recovery code: 16 random characters (80 bits) written in groups of four. */
+const newRecoveryCode = () => formatRecoveryCode(Array.from({ length: RECOVERY_CODE_LENGTH }, () => CLASS_CODE_ALPHABET[randomInt(CLASS_CODE_ALPHABET.length)]).join(''));
+/** The code is long and random, so a plain SHA-256 of its normal form is enough to store. */
+const recoveryHashOf = (code: string) => createHash('sha256').update(normalizeRecoveryCode(code)).digest('hex');
+const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
 
 const newToken = (prefix: 'at' | 'rt') => `${prefix}_${randomBytes(32).toString('base64url')}`;
 /** Tokens are 256 random bits, so a plain SHA-256 is enough to store them. */
@@ -145,6 +158,7 @@ export class AuthService {
     const existing = await storage.getAccountByEmail(req.email);
     if (existing) return (await this.sameRequest(existing, req)) ? ok(await this.issue(existing)) : fail(409, 'email_taken');
     if (await storage.getAccountByStudent(req.studentId)) return fail(409, 'student_taken');
+    const recoveryCode = newRecoveryCode();
     const account: Account = {
       id: randomUUID(),
       email: req.email,
@@ -152,9 +166,11 @@ export class AuthService {
       studentId: req.studentId,
       settings: req.settings,
       createdAt: this.now().toISOString(),
+      recoveryHash: recoveryHashOf(recoveryCode),
     };
     const created = await storage.createAccount(account);
-    if (created === 'ok') return ok(await this.issue(account), 201);
+    // The code is in this answer and nowhere else: only its hash is kept.
+    if (created === 'ok') return ok({ ...(await this.issue(account)), recoveryCode }, 201);
     // A parallel copy of this request was first.
     const winner = await storage.getAccountByEmail(req.email);
     return created === 'email_taken' && (await this.sameRequest(winner, req)) ? ok(await this.issue(winner!)) : fail(409, created);
@@ -176,6 +192,40 @@ export class AuthService {
     const merged = req.guestStudentId && req.guestStudentId !== account.studentId ? await this.mergeGuest(req.guestStudentId, account) : 0;
     const body = await this.issue(account);
     return ok(merged > 0 ? { ...body, merged } : body);
+  }
+
+  /**
+   * A forgotten password: the email and the recovery code set a new password,
+   * every login on every device ends, and a new recovery code replaces the
+   * spent one. A wrong email and a wrong code look the same, and attempts
+   * pause like logins do, per email and per address.
+   */
+  async resetPassword(req: ResetPasswordRequest, ip: string): Promise<AuthResult<RecoveryResponse>> {
+    const emailKey = `reset-email:${req.email}`;
+    const ipKey = `reset-ip:${ip}`;
+    const { guard, storage } = this.deps;
+    const started = guard.begin([
+      [emailKey, EMAIL_PAUSE],
+      [ipKey, IP_PAUSE],
+    ]);
+    if (!started.ok) return fail(429, 'too_many_attempts', Math.ceil(started.waitMs / 1000));
+    const account = await storage.getAccountByEmail(req.email);
+    const right = !!account?.recoveryHash && isRecoveryCode(req.recoveryCode) && sameHash(account.recoveryHash, recoveryHashOf(req.recoveryCode));
+    if (!account || !right) return fail(401, 'wrong_credentials', Math.ceil(guard.waitMs(emailKey, EMAIL_PAUSE) / 1000));
+    const recoveryCode = newRecoveryCode();
+    await storage.saveAccountSecrets(account.id, { passwordHash: await hashPassword(req.newPassword), recoveryHash: recoveryHashOf(recoveryCode) });
+    await storage.revokeAccountSessions(account.id, this.now());
+    guard.succeeded(emailKey, ipKey);
+    return ok({ recoveryCode });
+  }
+
+  /** A signed-in account asks for a new recovery code (the first one, or after losing it); the old one stops working. */
+  async newRecovery(authorization: string | undefined): Promise<AuthResult<RecoveryResponse>> {
+    const who = await this.accountOf(authorization);
+    if (!who.ok) return who;
+    const recoveryCode = newRecoveryCode();
+    await this.deps.storage.saveAccountSecrets(who.account.id, { recoveryHash: recoveryHashOf(recoveryCode) });
+    return ok({ recoveryCode });
   }
 
   /** Joins a guest's stored answers to the account; returns how many joined. A student id of another account is never taken. */
