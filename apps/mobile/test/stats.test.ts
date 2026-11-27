@@ -155,3 +155,18 @@ describe('day just counted (the flame flash)', () => {
     expect(dayJustCounted({ day: 9, todayDone: false }, { day: 10, todayDone: true })).toBe(false);
   });
 });
+
+describe('a class assignment asks for what is left', () => {
+  it('gives n more tasks even after some were answered in today\'s pack', async () => {
+    const store = new AppStore(new MemoryKeyValueStore());
+    const day = new Date(2026, 10, 25, 12);
+    const user = await registerStudent(store, { name: 'Аян', grade: 8, lang: 'ru' }, SKILLS, day);
+    const first = reviewSource(user.studentId, 'ru', 'read.locate', await store.readLog(), localDay(day), 6)!;
+    expect(first.queue).toHaveLength(6);
+    // Four answered today in the same pack; four more asked: four, not zero.
+    for (const t of first.queue.slice(0, 4)) await submitAnswer(store, first.pack, t, isClosedTask(t) ? correctAnswerOf(t) : anyAnswer(t), day);
+    const next = reviewSource(user.studentId, 'ru', 'read.locate', await store.readLog(), localDay(day), 4)!;
+    expect(next.queue).toHaveLength(4);
+    expect(next.queue.map((t) => t.id)).not.toContain(first.queue[0]!.id);
+  });
+});
