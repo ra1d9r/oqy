@@ -8,8 +8,9 @@ import { useReducedMotion } from './motion';
 import { colors, fonts, routeColors, space } from './theme';
 
 const NATIVE = Platform.OS !== 'web';
-const DECK_H = 262;
-const VIS_H = 128;
+const DECK_H = 196;
+const VIS_H = 92;
+const COIN = 24;
 
 export type Coin = 'done' | 'current' | 'locked';
 
@@ -135,15 +136,16 @@ function Deck({ on, onPress, label, children }: { on: boolean; onPress: () => vo
 }
 
 const COIN_AT = [
-  { x: 14, y: 12 },
-  { x: 70, y: 46 },
-  { x: 18, y: 82 },
+  { x: 12, y: 8 },
+  { x: 58, y: 34 },
+  { x: 16, y: 60 },
 ];
 
 /** A bit of the route: the dotted path and three coins (done, current, locked) that hop one after another on hover. */
 function MapBit({ coins, lift }: { coins: Coin[]; lift: Animated.Value }) {
   const c = routeColors.read;
-  const path = `M${COIN_AT[0]!.x + 15} ${COIN_AT[0]!.y + 15} L${COIN_AT[1]!.x + 15} ${COIN_AT[1]!.y + 15} L${COIN_AT[2]!.x + 15} ${COIN_AT[2]!.y + 15}`;
+  const h = COIN / 2;
+  const path = `M${COIN_AT[0]!.x + h} ${COIN_AT[0]!.y + h} L${COIN_AT[1]!.x + h} ${COIN_AT[1]!.y + h} L${COIN_AT[2]!.x + h} ${COIN_AT[2]!.y + h}`;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <SvgXml xml={`<svg width="130" height="${VIS_H}" xmlns="http://www.w3.org/2000/svg"><path d="${path}" stroke="#252032" stroke-opacity="0.35" stroke-width="2.5" stroke-dasharray="1 8" stroke-linecap="round" fill="none"/></svg>`} width={130} height={VIS_H} />
@@ -156,10 +158,10 @@ function MapBit({ coins, lift }: { coins: Coin[]; lift: Animated.Value }) {
             style={[
               styles.coin,
               { left: p.x, top: p.y, transform: [{ translateY: hop }] },
-              state === 'done' ? { backgroundColor: c.done, boxShadow: `0px 4px 0px 0px ${c.doneRim}` } : state === 'current' ? { backgroundColor: c.coin, boxShadow: `0px 4px 0px 0px ${c.rim}` } : { backgroundColor: routeColors.lockCoin, boxShadow: `0px 4px 0px 0px ${routeColors.lockRim}` },
+              state === 'done' ? { backgroundColor: c.done, boxShadow: `0px 3px 0px 0px ${c.doneRim}` } : state === 'current' ? { backgroundColor: c.coin, boxShadow: `0px 3px 0px 0px ${c.rim}` } : { backgroundColor: routeColors.lockCoin, boxShadow: `0px 3px 0px 0px ${routeColors.lockRim}` },
             ]}
           >
-            {state === 'done' ? <Icon name="check" size={13} strokeWidth={3} color={c.check} /> : <Txt v="caption" color={colors.ink} style={{ fontFamily: fonts.black, fontSize: 12, lineHeight: 14 }}>{i + 1}</Txt>}
+            {state === 'done' ? <Icon name="check" size={11} strokeWidth={3} color={c.check} /> : <Txt v="caption" color={colors.ink} style={{ fontFamily: fonts.black, fontSize: 11, lineHeight: 13 }}>{i + 1}</Txt>}
           </Animated.View>
         );
       })}
@@ -175,7 +177,7 @@ function PageBit({ lift }: { lift: Animated.Value }) {
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <Animated.View style={[styles.page2, { transform: [{ rotate: rot2 }] }]} />
       <Animated.View style={[styles.page, { transform: [{ rotate: rot }] }]}>
-        <View style={[styles.line, { width: '60%', height: 7, backgroundColor: colors.ink, marginBottom: 9 }]} />
+        <View style={[styles.line, { width: '60%', height: 6, backgroundColor: colors.ink, marginBottom: 7 }]} />
         <View style={styles.line} />
         <View style={[styles.line, { width: '70%', backgroundColor: colors.sun }]} />
         <View style={[styles.line, { width: '80%' }]} />
@@ -186,20 +188,20 @@ function PageBit({ lift }: { lift: Animated.Value }) {
 }
 
 const styles = StyleSheet.create({
-  pair: { flexDirection: 'row', gap: 14, marginTop: space.md, paddingTop: 10 },
+  pair: { flexDirection: 'row', gap: 12, marginTop: space.sm, paddingTop: 8 },
   deck: { flex: 1, height: DECK_H },
-  card: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 2, borderColor: colors.ink, borderRadius: 20, backgroundColor: colors.surface },
+  card: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 2, borderColor: colors.ink, borderRadius: 16, backgroundColor: colors.surface },
   back: { backgroundColor: colors.line },
   top: { overflow: 'hidden', boxShadow: `0px 3px 0px 0px ${colors.ink}` },
   topOn: { outlineWidth: 3, outlineColor: colors.ink, outlineStyle: 'solid', outlineOffset: 3 },
-  check: { position: 'absolute', right: -6, top: -8, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  check: { position: 'absolute', right: -6, top: -7, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   vis: { height: VIS_H, borderBottomWidth: 2, borderBottomColor: colors.ink, overflow: 'hidden' },
-  body: { flex: 1, padding: 12 },
-  title: { marginTop: 2, fontSize: 18, lineHeight: 22 },
+  body: { flex: 1, paddingHorizontal: 10, paddingVertical: 8 },
+  title: { marginTop: 1, fontSize: 15, lineHeight: 19 },
   track: { marginTop: 'auto', height: 6, borderRadius: 3, backgroundColor: 'rgba(29,27,58,0.12)', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3 },
-  coin: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
-  page2: { position: 'absolute', left: 20, right: 10, top: 20, bottom: 10, backgroundColor: '#f4ebdc', borderWidth: 2, borderColor: colors.ink, borderRadius: 8 },
-  page: { position: 'absolute', left: 12, right: 14, top: 14, bottom: 14, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.ink, borderRadius: 8, padding: 10 },
-  line: { height: 5, borderRadius: 3, backgroundColor: colors.line2, marginBottom: 7 },
+  coin: { position: 'absolute', width: COIN, height: COIN, borderRadius: COIN / 2, borderWidth: 2, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  page2: { position: 'absolute', left: 18, right: 8, top: 16, bottom: 8, backgroundColor: '#f4ebdc', borderWidth: 2, borderColor: colors.ink, borderRadius: 8 },
+  page: { position: 'absolute', left: 10, right: 12, top: 10, bottom: 10, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.ink, borderRadius: 7, padding: 8 },
+  line: { height: 4, borderRadius: 2, backgroundColor: colors.line2, marginBottom: 5 },
 });

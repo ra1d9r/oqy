@@ -671,6 +671,6 @@
   "v2.choice.practice": "Практика",
   "v2.choice.theory": "Теория",
   "v2.choice.routeMeta": "шаг {n} из {total} · задачи",
-  "v2.choice.bookMeta": "уроков: {n} · всё открыто",
-  "v2.choice.bookHint": "правило, пример"
+  "v2.choice.bookMeta": "уроков: {n} · теория",
+  "v2.choice.bookHint": "всё открыто"
 }

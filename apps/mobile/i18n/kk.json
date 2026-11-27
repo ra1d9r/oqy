@@ -671,6 +671,6 @@
   "v2.choice.practice": "Тәжірибе",
   "v2.choice.theory": "Теория",
   "v2.choice.routeMeta": "{total} ішінен {n}-қадам · есептер",
-  "v2.choice.bookMeta": "сабақ: {n} · бәрі ашық",
-  "v2.choice.bookHint": "ереже, мысал"
+  "v2.choice.bookMeta": "сабақ: {n} · теория",
+  "v2.choice.bookHint": "бәрі ашық"
 }
