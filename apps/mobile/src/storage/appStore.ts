@@ -234,7 +234,7 @@ export class AppStore implements LocalStore {
     });
   }
 
-  /** Textbook lessons the student has opened (stage 10), as «module:stepId»: counted on the «Маршруты» fork. */
+  /** Textbook lessons the student has opened (stage 10), as «module:stepId»: counted on the «Обучение» fork. */
   async loadLessonsRead(): Promise<string[]> {
     return (await this.read(KEYS.lessonsRead, z.array(z.string()))) ?? [];
   }

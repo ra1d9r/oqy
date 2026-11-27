@@ -16,7 +16,7 @@ const NATIVE = Platform.OS !== 'web';
 type Choice = 'route' | 'book';
 
 /**
- * «Маршруты»: the fork between practice and theory (stage 10). Two decks —
+ * «Обучение»: the fork between practice and theory (stage 10). Two decks —
  * the route with tasks on the left, the textbook on the right. The first press
  * chooses a deck and shows its summary right below (the overall score and the
  * steps passed, or the topics read in each subject); a second press on the

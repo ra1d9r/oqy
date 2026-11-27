@@ -21,7 +21,7 @@ export default function Lesson() {
   const module: ModuleName = params.route === 'math' ? 'math' : 'reading';
   const { ready, user, lang, log, t, lessonsRead, markLessonRead } = useApp();
   const [shown, setShown] = useState<string | null>(null);
-  // Opening a lesson counts it as read (the fork on «Маршруты» shows how many per subject).
+  // Opening a lesson counts it as read (the fork on «Обучение» shows how many per subject).
   const readKey = params.step ? `${module}:${params.step}` : null;
   useEffect(() => {
     if (ready && user && readKey && !lessonsRead.includes(readKey)) void markLessonRead(readKey);

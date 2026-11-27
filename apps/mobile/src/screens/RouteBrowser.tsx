@@ -24,7 +24,7 @@ const DOODLES: Record<ModuleName, FigmaSvgName[]> = {
 };
 
 /**
- * The route or the textbook, opened from the fork on the «Маршруты» tab
+ * The route or the textbook, opened from the fork on the «Обучение» tab
  * (stage 10): the route — topics in order with their tasks — or the textbook
  * — the same topics as theory only, every one open. Routes: chapters of steps
  * on a dotted path. Steps open in order; a step is

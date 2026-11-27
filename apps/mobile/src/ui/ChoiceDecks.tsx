@@ -15,7 +15,7 @@ const COIN = 24;
 export type Coin = 'done' | 'current' | 'locked';
 
 /**
- * The fork of «Маршруты» (stage 10): two decks of cards side by side —
+ * The fork of «Обучение» (stage 10): two decks of cards side by side —
  * practice on the left (the route with tasks: a bit of the dotted path with
  * its coins), theory on the right (the textbook: a page with lines). The top
  * card lifts and the cards under it fan out on hover (web) and press; the
