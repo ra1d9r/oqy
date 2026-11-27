@@ -9,6 +9,7 @@ import { studentWeek } from '../../src/logic/plan';
 import { useApp } from '../../src/state/AppState';
 import { WeekCard } from '../../src/ui/WeekCard';
 import { Icon } from '../../src/ui/Icon';
+import { formatDate } from '../../src/ui/dates';
 import { Avatar, Box, Button, EmptyHint, Gap, IconButton, Panel, ProgressBar, Row, Screen, Txt, colors, space } from '../../src/ui/kit';
 import { pressShadow } from '../../src/ui/theme';
 
@@ -192,7 +193,7 @@ export default function Profile() {
       <Gap size={space.xxl} />
       <Row style={{ justifyContent: 'space-between' }}>
         <Txt v="d3" header>
-          {first.toLocaleDateString(lang === 'kk' ? 'kk-KZ' : 'ru-RU', shift === 0 ? { month: 'long' } : { month: 'long', year: 'numeric' })}
+          {formatDate(first, lang, shift === 0 ? { month: true } : { month: true, year: true })}
         </Txt>
         <Row gap={space.sm}>
           <IconButton icon="back" label={t('v2.day.prevMonth')} framed onPress={shift > oldest ? () => setShift(shift - 1) : undefined} />
