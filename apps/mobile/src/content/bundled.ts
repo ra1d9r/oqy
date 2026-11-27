@@ -4,6 +4,7 @@ import {
   Route,
   Skill,
   Task,
+  Textbook,
   isClosedTask,
   resolveFixedPack,
   type Lang,
@@ -36,6 +37,10 @@ import routeReadRu from '../../../../content/routes/read.ru.json';
 import routeMathRu from '../../../../content/routes/math.ru.json';
 import routeReadKk from '../../../../content/routes/read.kk.json';
 import routeMathKk from '../../../../content/routes/math.kk.json';
+import bookReadRu from '../../../../content/textbook/read.ru.json';
+import bookMathRu from '../../../../content/textbook/math.ru.json';
+import bookReadKk from '../../../../content/textbook/read.kk.json';
+import bookMathKk from '../../../../content/textbook/math.kk.json';
 
 /**
  * Content shipped inside the app: a new student registers, takes the level
@@ -83,6 +88,14 @@ const ROUTES: Record<ModuleName, Partial<Record<Lang, Route>>> = {
   math: { ru: Route.parse(routeMathRu), kk: Route.parse(routeMathKk) },
 };
 export const routeFor = (module: ModuleName, lang: Lang): Route => ROUTES[module][lang] ?? ROUTES[module].ru!;
+
+/** The textbook (stage 10): theory for each route step, by subject and language. */
+const BOOKS: Record<ModuleName, Record<Lang, Textbook>> = {
+  reading: { ru: Textbook.parse(bookReadRu), kk: Textbook.parse(bookReadKk) },
+  math: { ru: Textbook.parse(bookMathRu), kk: Textbook.parse(bookMathKk) },
+};
+export const textbookFor = (module: ModuleName, lang: Lang): Textbook => BOOKS[module][lang];
+export const lessonFor = (module: ModuleName, lang: Lang, stepId: string) => BOOKS[module][lang].lessons.find((l) => l.stepId === stepId);
 
 /** The second library: riddles, error hunts and investigations, one pack per language that has them. */
 const ZHUMBAKTAR_V2: Partial<Record<Lang, FixedPackDefinition>> = {
