@@ -8,8 +8,8 @@ import { useReducedMotion } from './motion';
 import { colors, fonts, routeColors, space } from './theme';
 
 const NATIVE = Platform.OS !== 'web';
-const DECK_H = 196;
-const VIS_H = 92;
+const DECK_H = 236;
+const VIS_H = 108;
 const COIN = 24;
 
 export type Coin = 'done' | 'current' | 'locked';
@@ -137,9 +137,9 @@ function Deck({ on, onPress, label, children }: { on: boolean; onPress: () => vo
 }
 
 const COIN_AT = [
-  { x: 12, y: 8 },
-  { x: 58, y: 34 },
-  { x: 16, y: 60 },
+  { x: 14, y: 12 },
+  { x: 62, y: 42 },
+  { x: 20, y: 72 },
 ];
 
 /** A bit of the route: the dotted path and three coins (done, current, locked) that hop one after another on hover. */
@@ -189,7 +189,9 @@ function PageBit({ lift }: { lift: Animated.Value }) {
 }
 
 const styles = StyleSheet.create({
-  pair: { flexDirection: 'row', gap: 12, marginTop: space.sm, paddingTop: 8 },
+  // The pair takes about three quarters of the width, centred: each deck is a
+  // quarter narrower than half the screen, so they read as cards, not panels.
+  pair: { flexDirection: 'row', gap: 12, width: '76%', alignSelf: 'center', marginTop: space.md, paddingTop: 8 },
   deck: { flex: 1, height: DECK_H },
   card: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 2, borderColor: colors.ink, borderRadius: 16, backgroundColor: colors.surface },
   back: { backgroundColor: colors.line },
@@ -202,7 +204,7 @@ const styles = StyleSheet.create({
   track: { marginTop: 'auto', height: 6, borderRadius: 3, backgroundColor: 'rgba(29,27,58,0.12)', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3 },
   coin: { position: 'absolute', width: COIN, height: COIN, borderRadius: COIN / 2, borderWidth: 2, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
-  page2: { position: 'absolute', left: 18, right: 8, top: 16, bottom: 8, backgroundColor: '#f4ebdc', borderWidth: 2, borderColor: colors.ink, borderRadius: 8 },
-  page: { position: 'absolute', left: 10, right: 12, top: 10, bottom: 10, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.ink, borderRadius: 7, padding: 8 },
+  page2: { position: 'absolute', left: 18, right: 8, top: 18, bottom: 8, backgroundColor: '#f4ebdc', borderWidth: 2, borderColor: colors.ink, borderRadius: 8 },
+  page: { position: 'absolute', left: 10, right: 12, top: 12, bottom: 12, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.ink, borderRadius: 7, padding: 8 },
   line: { height: 4, borderRadius: 2, backgroundColor: colors.line2, marginBottom: 5 },
 });
