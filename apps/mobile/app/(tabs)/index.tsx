@@ -147,7 +147,7 @@ export default function Home() {
               </Row>
             </Tile>
             <View style={styles.pencil}>
-              <IconButton framed icon="pencil" label={t('v2.home.editGoal')} onPress={() => router.push('/settings')} />
+              <IconButton framed icon="pencil" label={t('v2.home.editFlame')} onPress={() => router.push('/streak')} />
             </View>
           </View>
           <View style={{ flex: 1 }}>
