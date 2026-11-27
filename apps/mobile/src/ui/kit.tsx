@@ -276,11 +276,12 @@ export function Box({ children, tint = 'sun', style }: { children: ReactNode; ti
  * In place of an empty screen part: what will appear here and the next step,
  * with an optional button. Never a bare «мало данных».
  */
-export function EmptyHint({ icon, text, action, onAction }: { icon: IconName; text: string; action?: string; onAction?: () => void }) {
+export function EmptyHint({ icon, text, action, onAction, title }: { icon: IconName; text: string; action?: string; onAction?: () => void; title?: string }) {
   return (
     <Box tint="sky" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.md, padding: 14 }}>
       <Icon name={icon} size={22} strokeWidth={2} color={colors.ink} />
       <View style={{ flex: 1, gap: space.sm }}>
+        {title ? <Txt v="kicker">{title}</Txt> : null}
         <Txt v="small" color={colors.ink}>
           {text}
         </Txt>
