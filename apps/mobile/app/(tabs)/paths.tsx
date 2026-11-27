@@ -122,7 +122,8 @@ export default function Paths() {
                     style={StyleSheet.absoluteFill}
                   />
                   <View style={{ position: 'absolute', left: 4, top: (pts[dRow]?.y ?? 0) - 14 }} pointerEvents="none">
-                    <FigmaSvg name={doodle} width={module === 'math' ? 78 : ci === 2 ? 64 : 80} />
+                    {/* Sized to the column: on a narrow phone a full-size doodle runs into the coins. */}
+                    <FigmaSvg name={doodle} width={Math.round(Math.min(module === 'math' ? 78 : ci === 2 ? 64 : 80, width * 0.2))} />
                   </View>
                   {states.map((s, k) => {
                     const p = pts[k]!;
@@ -182,10 +183,14 @@ function Coin({
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${state.index + 1}. ${state.step.title}`} style={[styles.coin, { left: x - 30, top: y }]}>
       {s === 'current' && (
-        <View style={styles.here}>
-          <Txt v="kicker" color={colors.surface} style={{ fontSize: 10.5 }}>
-            {here}
-          </Txt>
+        // A wide invisible strip centred on the coin; the pill inside takes the width of its text.
+        <View style={styles.hereRow} pointerEvents="none">
+          <View style={styles.here}>
+            <Txt v="kicker" color={colors.surface} numberOfLines={1} style={{ fontSize: 10.5 }}>
+              {here}
+            </Txt>
+          </View>
+          <View style={styles.hereTip} />
         </View>
       )}
       <View style={[styles.rim, { backgroundColor: rim }]} />
@@ -281,7 +286,9 @@ const styles = StyleSheet.create({
   coin: { position: 'absolute', width: 60, height: 56 },
   rim: { position: 'absolute', left: 0, top: 0, width: 60, height: 56, borderRadius: 30 },
   face: { position: 'absolute', left: 1, top: 0, width: 58, height: 48, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
-  here: { position: 'absolute', top: -30, left: -10, right: -10, alignItems: 'center', backgroundColor: colors.ink, borderRadius: 8, paddingVertical: 4, paddingHorizontal: 6, alignSelf: 'center' },
+  hereRow: { position: 'absolute', top: -31, left: -70, right: -70, alignItems: 'center' },
+  here: { backgroundColor: colors.ink, borderRadius: 8, paddingVertical: 4, paddingHorizontal: 9 },
+  hereTip: { width: 8, height: 8, marginTop: -4, backgroundColor: colors.ink, transform: [{ rotate: '45deg' }] },
   label: { position: 'absolute', left: 66, top: 12 },
   sheetBg: { flex: 1, backgroundColor: 'rgba(29,27,58,0.45)' },
   sheet: { backgroundColor: colors.bg, borderTopLeftRadius: 26, borderTopRightRadius: 26, borderTopWidth: 1.5, borderColor: colors.ink, padding: space.xl, paddingTop: 10, paddingBottom: 28, width: '100%', maxWidth: 480, alignSelf: 'center' },

@@ -3,11 +3,12 @@ import { Unbounded_700Bold, Unbounded_800ExtraBold, Unbounded_900Black } from '@
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { registerOffline } from '../src/pwa/offlineReady';
-import { AppStateProvider } from '../src/state/AppState';
+import { AppStateProvider, useApp } from '../src/state/AppState';
+import { KazakhScript } from '../src/ui/script';
 import { deviceCourseFiles, deviceStore } from '../src/storage/device';
 import { Loading } from '../src/ui/kit';
 import { COLUMN_WIDTH, colors } from '../src/ui/theme';
@@ -40,15 +41,23 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AppStateProvider store={deviceStore} courseFiles={deviceCourseFiles}>
-        <StatusBar style="dark" />
-        {/* On a desktop browser the app keeps its phone column. */}
-        <View style={{ flex: 1, backgroundColor: '#efeae0' }}>
-          <View style={{ flex: 1, width: '100%', maxWidth: COLUMN_WIDTH, alignSelf: 'center', backgroundColor: colors.bg }}>
-            <Stack screenOptions={{ headerShown: false, animation: 'none', contentStyle: { backgroundColor: colors.bg } }} />
-            <Toast />
+        <ScriptOfLanguage>
+          <StatusBar style="dark" />
+          {/* On a desktop browser the app keeps its phone column. */}
+          <View style={{ flex: 1, backgroundColor: '#efeae0' }}>
+            <View style={{ flex: 1, width: '100%', maxWidth: COLUMN_WIDTH, alignSelf: 'center', backgroundColor: colors.bg }}>
+              <Stack screenOptions={{ headerShown: false, animation: 'none', contentStyle: { backgroundColor: colors.bg } }} />
+              <Toast />
+            </View>
           </View>
-        </View>
+        </ScriptOfLanguage>
       </AppStateProvider>
     </SafeAreaProvider>
   );
+}
+
+/** Kazakh text needs a display font that has its letters: see src/ui/script.ts. */
+function ScriptOfLanguage({ children }: { children: ReactNode }) {
+  const { lang } = useApp();
+  return <KazakhScript.Provider value={lang === 'kk'}>{children}</KazakhScript.Provider>;
 }
