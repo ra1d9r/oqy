@@ -69,6 +69,10 @@ export default function Home() {
       <Row gap={space.md} style={{ alignItems: 'stretch' }}>
         {/* The streak tile is always the classic yellow; it opens the streak screen with the record and the flame. */}
         <Tile tint="sun" style={{ flex: 1, padding: 14 }} onPress={() => router.push('/streak')} label={t('v2.streak.title')}>
+          {/* The flame is set up on the streak screen this tile opens. */}
+          <View style={styles.flameEdit} accessibilityElementsHidden importantForAccessibility="no">
+            <Icon name="pencil" size={11} strokeWidth={2.4} color={colors.ink} />
+          </View>
           <Txt v="kicker">{t('v2.home.streak')}</Txt>
           <Row gap={6} style={{ marginTop: space.sm }}>
             <Flame color={look.color} shape={look.shape} phase={flamePhase(streak.current)} width={30} />
@@ -175,6 +179,7 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
+  flameEdit: { position: 'absolute', right: 10, top: 10, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   offline: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: 10, borderRadius: 14, backgroundColor: colors.ink },
   dot: { width: 17, height: 17, borderRadius: 9, borderWidth: 2, borderColor: 'rgba(29,27,58,0.25)', alignItems: 'center', justifyContent: 'center' },
   dotOn: { backgroundColor: colors.ink, borderColor: colors.ink },

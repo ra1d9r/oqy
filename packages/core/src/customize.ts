@@ -9,7 +9,29 @@ import type { AchievementId } from './stats';
  * also grows with the current streak (its phase). No pets, no penalties.
  */
 
-export const AvatarStyle = z.strictObject({ color: z.string().regex(/^#[0-9a-f]{6}$/i), pattern: z.number().int().min(0).max(3) });
+/** Picture avatars drawn for the app (no photos of anyone, no outside art). */
+export const AVATAR_PICTURES = ['fox', 'cat', 'owl', 'bear', 'rabbit', 'leopard', 'eagle', 'penguin'] as const;
+export type AvatarPicture = (typeof AVATAR_PICTURES)[number];
+/** An own photo is cut on the device to a 128 px square JPEG: usually 6–12 KB, never more than this many characters. */
+export const AVATAR_IMAGE_MAX = 24_000;
+
+/**
+ * The avatar: a colour and, on top, one of three things — the first letter
+ * of the name with a pattern (default), a picture from AVATAR_PICTURES, or
+ * the student's own photo as a small data URL. `picture` and `image` are
+ * optional, so avatars saved before them stay valid; a photo wins over a
+ * picture, a picture over the letter.
+ */
+export const AvatarStyle = z.strictObject({
+  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  pattern: z.number().int().min(0).max(3),
+  picture: z.enum(AVATAR_PICTURES).optional(),
+  image: z
+    .string()
+    .max(AVATAR_IMAGE_MAX)
+    .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/)
+    .optional(),
+});
 export type AvatarStyle = z.infer<typeof AvatarStyle>;
 
 /** Ids, not colours: an unknown or still locked id falls back to the default when shown. */

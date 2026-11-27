@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import {
+  Image,
   ActivityIndicator,
   Pressable,
   ScrollView,
@@ -11,6 +12,9 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { SvgXml } from 'react-native-svg';
+import type { AvatarPicture } from '@orleu/core';
+import { AVATAR_PICTURE_SVG } from './avatarPictures';
 import { Icon } from './Icon';
 import type { IconName } from './icons';
 import { colors, fonts, pressShadow, radius, space, stroke, tints, type, type Tint, type TypeName } from './theme';
@@ -403,7 +407,39 @@ export const AVATAR_COLORS = ['#2f6fd0', '#e2552a', '#178a66', '#8b5cf6', '#c241
 export const AVATAR_PATTERNS = 4;
 
 /** A letter on a colour with a simple pattern. No photos, no generated portraits. Guests get an outline. */
-export function Avatar({ name, color = AVATAR_COLORS[0], pattern = 0, size = 56 }: { name: string | null; color?: string; pattern?: number; size?: number }) {
+/**
+ * The student's avatar on its colour: the own photo if there is one, else a
+ * picture of the set, else the first letter of the name with a pattern.
+ */
+export function Avatar({
+  name,
+  color = AVATAR_COLORS[0],
+  pattern = 0,
+  size = 56,
+  picture,
+  image,
+}: {
+  name: string | null;
+  color?: string;
+  pattern?: number;
+  size?: number;
+  picture?: AvatarPicture;
+  image?: string;
+}) {
+  if (image) {
+    return (
+      <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: color }]}>
+        <Image source={{ uri: image }} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />
+      </View>
+    );
+  }
+  if (picture && AVATAR_PICTURE_SVG[picture]) {
+    return (
+      <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: color }]}>
+        <SvgXml xml={AVATAR_PICTURE_SVG[picture]} width={size * 0.92} height={size * 0.92} />
+      </View>
+    );
+  }
   if (!name) {
     return (
       <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: '#ece8df', borderColor: colors.ink2 }]}>
