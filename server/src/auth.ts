@@ -156,7 +156,7 @@ export class AuthService {
   async register(req: RegisterRequest): Promise<AuthResult<AuthResponse>> {
     const { storage } = this.deps;
     const existing = await storage.getAccountByEmail(req.email);
-    if (existing) return (await this.sameRequest(existing, req)) ? ok(await this.issue(existing)) : fail(409, 'email_taken');
+    if (existing) return (await this.sameRequest(existing, req)) ? ok(await this.reissueWithCode(existing)) : fail(409, 'email_taken');
     if (await storage.getAccountByStudent(req.studentId)) return fail(409, 'student_taken');
     const recoveryCode = newRecoveryCode();
     const account: Account = {
@@ -173,7 +173,7 @@ export class AuthService {
     if (created === 'ok') return ok({ ...(await this.issue(account)), recoveryCode }, 201);
     // A parallel copy of this request was first.
     const winner = await storage.getAccountByEmail(req.email);
-    return created === 'email_taken' && (await this.sameRequest(winner, req)) ? ok(await this.issue(winner!)) : fail(409, created);
+    return created === 'email_taken' && (await this.sameRequest(winner, req)) ? ok(await this.reissueWithCode(winner!)) : fail(409, created);
   }
 
   async login(req: LoginRequest, ip: string): Promise<AuthResult<AuthResponse>> {
@@ -192,6 +192,17 @@ export class AuthService {
     const merged = req.guestStudentId && req.guestStudentId !== account.studentId ? await this.mergeGuest(req.guestStudentId, account) : 0;
     const body = await this.issue(account);
     return ok(merged > 0 ? { ...body, merged } : body);
+  }
+
+  /**
+   * A repeated sign-up (the reply to the first was lost, same email and
+   * password): the code of the first answer was never seen, so a new one
+   * replaces it and comes back with the login.
+   */
+  private async reissueWithCode(account: Account) {
+    const recoveryCode = newRecoveryCode();
+    await this.deps.storage.saveAccountSecrets(account.id, { recoveryHash: recoveryHashOf(recoveryCode) });
+    return { ...(await this.issue(account)), recoveryCode };
   }
 
   /**

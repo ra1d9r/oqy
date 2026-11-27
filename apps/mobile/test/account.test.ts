@@ -9,6 +9,7 @@ import { syncNow } from '../src/api/sync';
 import { refreshTokens } from '../src/api/http';
 import { SKILLS } from '../src/content/bundled';
 import { pushSettings, signIn, signOut, signUp } from '../src/logic/account';
+import { joinClass } from '../src/api/classroom';
 import { registerStudent, remainingTasks, submitAnswer, unsyncedCount } from '../src/logic/session';
 import { AppStore } from '../src/storage/appStore';
 import { KvCourseFileStore } from '../src/storage/courseFile';
@@ -154,6 +155,22 @@ describe('accounts on the device', () => {
     // Back in: everything is there.
     expect((await signIn(a.store, { email: 'erlan@mail.kz', password: 'secret-pass' }, s.opts)).status).toBe('ok');
     expect(await a.store.readLog()).toHaveLength(2);
+  });
+
+  it('a guest who logs out leaves the class; an account keeps its place for the next login', async () => {
+    const s = server();
+    const made = await s.storage.createClass({ id: 'c1', code: 'ABCDEF', name: '7А', keyHash: 'x'.repeat(64), createdAt: T0.toISOString(), members: [], assignments: [] });
+    expect(made).toBe('ok');
+    const guest = await device(1, s);
+    expect((await joinClass(guest.store, 'ABCDEF', s.opts)).status).toBe('ok');
+    await signOut(guest.store, guest.files, s.opts);
+    expect((await s.storage.getClassByCode('ABCDEF'))!.members).toEqual([]);
+
+    const owner = await device(1, s);
+    await signUp(owner.store, { email: 'erlan@mail.kz', password: 'secret-pass', name: 'Ерлан' }, s.opts);
+    expect((await joinClass(owner.store, 'ABCDEF', s.opts)).status).toBe('ok');
+    await signOut(owner.store, owner.files, s.opts);
+    expect((await s.storage.getClassByCode('ABCDEF'))!.members).toHaveLength(1);
   });
 
   it('explains the errors: taken email, wrong password, no network', async () => {

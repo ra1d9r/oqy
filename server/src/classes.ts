@@ -99,7 +99,9 @@ export class ClassService {
     if (!this.deps.skills.some((s) => s.id === input.skillId)) return fail(400, 'unknown_skill');
     if ((cls.assignments ?? []).length >= MAX_ASSIGNMENTS) return fail(400, 'too_many');
     const now = (this.deps.now ?? (() => new Date()))();
-    const due = input.dueDays !== null && (ASSIGN_DUE_DAYS as readonly number[]).includes(input.dueDays) ? new Date(now.getTime() + input.dueDays * 86_400_000).toISOString() : null;
+    // Due at the end of that day (the Kazakhstan day, as the rest of the server counts days), not at the hour it was set.
+    const endOfDay = (day: number) => new Date((day + 1) * 86_400_000 - DEFAULT_TZ_OFFSET_MINUTES * 60_000 - 1).toISOString();
+    const due = input.dueDays !== null && (ASSIGN_DUE_DAYS as readonly number[]).includes(input.dueDays) ? endOfDay(dayAtOffset(DEFAULT_TZ_OFFSET_MINUTES)(now) + input.dueDays) : null;
     const assignment: ClassAssignment = { id: randomUUID(), skillId: input.skillId, count: input.count, createdAt: now.toISOString(), dueAt: due };
     await this.deps.storage.addAssignment(cls.id, assignment);
     return { ok: true, body: assignment };

@@ -53,11 +53,14 @@ describe('recovery code', () => {
     expect(AuthResponse.parse((await login('aru@mail.kz', 'secret-pass')).json).recoveryCode).toBeUndefined();
   });
 
-  it('is not told again to a repeated sign-up request (a lost reply): that one logs in', async () => {
-    const { call, register } = setup();
-    await register();
+  it('gives a repeated sign-up request (a lost reply) a fresh code: the first was never seen, so it stops working', async () => {
+    const { call, register, reset } = setup();
+    const { code } = await register();
     const again = AuthResponse.parse((await call('/auth/register', { email: 'aru@mail.kz', password: 'secret-pass', studentId: GUEST, settings })).json);
-    expect(again.recoveryCode).toBeUndefined();
+    expect(again.recoveryCode).toBeDefined();
+    expect(again.recoveryCode).not.toBe(code);
+    expect((await reset('aru@mail.kz', code)).status).toBe(401);
+    expect((await reset('aru@mail.kz', again.recoveryCode!)).status).toBe(200);
   });
 
   it('is not a password: it is not accepted at login', async () => {

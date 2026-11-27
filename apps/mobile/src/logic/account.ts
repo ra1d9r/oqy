@@ -92,6 +92,10 @@ export async function signIn(store: AppStore, input: { email: string; password: 
 export async function signOut(store: AppStore, files: CourseFileStore, opts: ApiOptions = {}): Promise<void> {
   const account = await store.loadAccount();
   if (account && !account.expired) await callApi('/auth/logout', { method: 'POST', body: { refreshToken: account.tokens.refreshToken } }, opts);
+  // A guest's student id is gone with this device's data: leave the class (best effort), or the teacher keeps a student who never comes back.
+  // An account stays in its class: it comes back with the next login.
+  const user = await store.loadUser();
+  if (!account && user && (await store.loadClass())) await callApi('/class/leave', { method: 'POST', body: { studentId: user.studentId } }, opts);
   await store.clearAll();
   await files.clear();
 }
