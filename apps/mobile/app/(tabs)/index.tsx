@@ -17,7 +17,7 @@ import { CaseOfDayCard, useCaseOfDay } from '../../src/ui/CaseOfDay';
 import { GoalDialog } from '../../src/ui/GoalDialog';
 import { Icon } from '../../src/ui/Icon';
 import { WeekCard } from '../../src/ui/WeekCard';
-import { Avatar, Box, Button, EmptyHint, Gap, IconButton, ProgressBar, Row, Screen, Tile, Txt, colors, space } from '../../src/ui/kit';
+import { Avatar, Box, Button, EmptyHint, Gap, IconButton, ProgressBar, Row, Screen, Tile, Txt, TypeTag, colors, space } from '../../src/ui/kit';
 import { fonts, routeColors } from '../../src/ui/theme';
 
 const WEEK = 7;
@@ -156,7 +156,15 @@ export default function Home() {
       )}
 
       <Appear index={4} style={{ marginTop: space.md }}>
-        <EmptyHint icon="bolt" title={t('v2.home.tip')} text={t(`v2.tip.${tipIndex(today, TIPS)}` as MessageKey)} />
+        {/* Framed like the cards above, with the same tag as «Дело дня»; flat, because it is read, not pressed. */}
+        <Tile tint="white" flat style={{ padding: 16, borderColor: colors.ink }}>
+          <Row gap={6}>
+            <TypeTag label={t('v2.home.tip')} icon="bolt" tint="sun" />
+          </Row>
+          <Txt v="body" color={colors.ink} style={{ marginTop: space.sm }}>
+            {t(`v2.tip.${tipIndex(today, TIPS)}` as MessageKey)}
+          </Txt>
+        </Tile>
       </Appear>
     </Screen>
   );

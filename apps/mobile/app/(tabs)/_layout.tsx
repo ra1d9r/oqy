@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../src/state/AppState';
 import { Pulse } from '../../src/ui/anim';
 import { useCaseOfDay } from '../../src/ui/CaseOfDay';
+import { closeTopDialog, useDialogOpen } from '../../src/ui/dialogDim';
 import { Icon } from '../../src/ui/Icon';
 import type { IconName } from '../../src/ui/icons';
 import { Loading, Txt } from '../../src/ui/kit';
@@ -46,6 +47,12 @@ export default function TabsLayout() {
   const [centers, setCenters] = useState<number[]>([]);
   const x = useSharedValue(-1);
   const plateOpacity = useSharedValue(0);
+  const dialogOpen = useDialogOpen();
+  const barDim = useSharedValue(0);
+  useEffect(() => {
+    barDim.value = withTiming(dialogOpen ? 1 : 0, { duration: reduce ? duration.fast : duration.base });
+  }, [dialogOpen, reduce, barDim]);
+  const barDimStyle = useAnimatedStyle(() => ({ opacity: barDim.value }));
 
   useEffect(() => {
     const c = centers[active];
@@ -85,6 +92,10 @@ export default function TabsLayout() {
               <TabButton icon={tab.icon} label={t(tab.label)} center={i === CENTER} badge={i === CENTER && isNew} badgeLabel={t('v2.tab.caseNew')} onMeasure={onItemLayout(i)} />
             </TabTrigger>
           ))}
+          {/* Dims with an open dialog, like the screen above; a tap here closes it. */}
+          <Animated.View style={[styles.barDim, barDimStyle]} pointerEvents={dialogOpen ? 'auto' : 'none'}>
+            {dialogOpen && <Pressable style={StyleSheet.absoluteFill} onPress={closeTopDialog} accessibilityRole="button" accessibilityLabel={t('v2.dialog.close')} />}
+          </Animated.View>
         </View>
       </TabList>
     </Tabs>
@@ -122,7 +133,7 @@ function TabButton({
     >
       {center ? (
         <Animated.View style={[styles.round, isFocused && styles.roundOn, iconStyle]}>
-          <Icon name={icon} size={24} strokeWidth={2.2} color={colors.ink} />
+          <Icon name={icon} size={21} strokeWidth={2.2} color={colors.ink} />
           {badge ? (
             <Pulse style={styles.dot}>
               <View style={styles.dotInner} />
@@ -152,14 +163,16 @@ const styles = StyleSheet.create({
     borderTopColor: colors.ink,
     backgroundColor: colors.surface,
   },
+  // The same dim as CenterDialog's, up over the bar's top line.
+  barDim: { position: 'absolute', left: 0, right: 0, top: -2, bottom: 0, backgroundColor: 'rgba(29,27,58,0.45)' },
   plate: { position: 'absolute', left: 0, top: 6, width: PLATE_W, height: 30, borderRadius: 15, backgroundColor: lavender },
   item: { flex: 1, minHeight: 54, alignItems: 'center', justifyContent: 'flex-end', gap: 3 },
   iconBox: { width: PLATE_W, height: 30, alignItems: 'center', justifyContent: 'center' },
+  // Inside the bar, on the same line as the other tabs: raised over the top line it crossed the border.
   round: {
-    width: 48,
-    height: 48,
-    marginTop: -16,
-    borderRadius: 24,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 2,
     borderColor: colors.ink,
     backgroundColor: colors.button,
@@ -168,6 +181,7 @@ const styles = StyleSheet.create({
     boxShadow: `0px 2px 0px 0px ${colors.ink}`,
   },
   roundOn: { backgroundColor: lavender },
-  dot: { position: 'absolute', right: -2, top: -2, width: 14, height: 14, borderRadius: 7, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  dotInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.bad },
+  // Inside the circle's corner, ringed with its own colour: it no longer sticks out of the button.
+  dot: { position: 'absolute', right: 1, top: 1, width: 12, height: 12, borderRadius: 6, backgroundColor: colors.button, alignItems: 'center', justifyContent: 'center' },
+  dotInner: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.bad },
 });
