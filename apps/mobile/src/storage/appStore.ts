@@ -57,6 +57,7 @@ const KEYS = {
   account: 'account',
   settingsDirty: 'settingsDirty',
   examplesSeen: 'examplesSeen',
+  lessonsRead: 'lessonsRead',
 } as const;
 
 /**
@@ -230,6 +231,20 @@ export class AppStore implements LocalStore {
       const seen = new Set((await this.read(KEYS.examplesSeen, z.array(z.string()))) ?? []);
       seen.add(skillId);
       await this.write(KEYS.examplesSeen, [...seen]);
+    });
+  }
+
+  /** Textbook lessons the student has opened (stage 10), as «module:stepId»: counted on the «Маршруты» fork. */
+  async loadLessonsRead(): Promise<string[]> {
+    return (await this.read(KEYS.lessonsRead, z.array(z.string()))) ?? [];
+  }
+
+  markLessonRead(key: string) {
+    return this.serial(async () => {
+      const read = new Set((await this.read(KEYS.lessonsRead, z.array(z.string()))) ?? []);
+      if (read.has(key)) return;
+      read.add(key);
+      await this.write(KEYS.lessonsRead, [...read]);
     });
   }
 

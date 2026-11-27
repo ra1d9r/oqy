@@ -5,18 +5,21 @@ import { unsyncedCount } from '../src/logic/session';
 import { useApp } from '../src/state/AppState';
 import { Icon } from '../src/ui/Icon';
 import type { IconName } from '../src/ui/icons';
+import { GoalDialog } from '../src/ui/GoalDialog';
 import { Box, Button, Gap, Header, Loading, Panel, Screen, Seg, Txt, colors, space } from '../src/ui/kit';
+import { PLAN_SIZE } from '@orleu/core';
 
 /** Account, grade, language and the state of the offline queue. */
 export default function Settings() {
   const { ready, user, account, log, synced, lastSyncAt, connection, t, updateUser, sync, signOut } = useApp();
+  const [goalOpen, setGoalOpen] = useState(false);
   const [unsentOnLogout, setUnsentOnLogout] = useState<number | null>(null);
   if (!ready) return <Loading />;
   if (!user) return <Redirect href="/welcome" />;
   const unsent = unsyncedCount(log, synced);
 
   return (
-    <Screen header={<Header title={t('v2.settings.title')} onBack={() => router.back()} />}>
+    <Screen header={<Header title={t('v2.settings.title')} onBack={() => router.back()} />} overlay={<GoalDialog visible={goalOpen} onClose={() => setGoalOpen(false)} />}>
       <Txt v="kicker">{t('v2.settings.account')}</Txt>
       <Gap size={space.sm} />
       <Panel>
@@ -92,6 +95,18 @@ export default function Settings() {
           ]}
           value={user.lang}
           onChange={(lang) => void updateUser({ lang })}
+        />
+        {/* Minutes a day (12.10): the same dialog as the goal on Home and in Practice. */}
+        <Gap size={space.lg} />
+        <Txt v="label" style={{ fontSize: 14 }}>
+          {t('v2.setup.minutes')}
+        </Txt>
+        <Gap size={space.sm} />
+        <Button
+          kind="secondary"
+          icon="clock"
+          title={user.dailyMinutes ? t('v2.minutes.chip', { m: user.dailyMinutes }) : t('v2.goal.chip', { n: user.dailyGoal ?? PLAN_SIZE })}
+          onPress={() => setGoalOpen(true)}
         />
       </Panel>
 

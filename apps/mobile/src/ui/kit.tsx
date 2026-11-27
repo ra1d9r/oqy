@@ -36,6 +36,9 @@ export { colors, space };
 // Text
 // ---------------------------------------------------------------------------
 
+/** «10 %», «8 000 ₸», «5 мин»: the number and its unit never part at a line break (a no-break space). */
+export const keepUnits = (text: string) => text.replace(/(\d) (%|₸|(?:мин|км|м|с|ч)(?![а-яёА-ЯЁa-z]))/g, '$1\u00a0$2');
+
 export function Txt({
   v = 'body',
   color,
@@ -63,7 +66,7 @@ export function Txt({
       numberOfLines={numberOfLines}
       accessibilityRole={header ? 'header' : undefined}
     >
-      {children}
+      {typeof children === 'string' ? keepUnits(children) : Array.isArray(children) ? children.map((c) => (typeof c === 'string' ? keepUnits(c) : c)) : children}
     </Text>
   );
   // A switched heading: its nested parts switch too, the heading stays in one font.
@@ -587,7 +590,7 @@ const styles = StyleSheet.create({
   chip: { height: 44, flexDirection: 'row', gap: 6, paddingHorizontal: 16, borderRadius: 18, borderWidth: stroke, borderColor: colors.ink, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   chipOn: { backgroundColor: colors.ink },
   seg: { flexDirection: 'row', backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.ink, borderRadius: 14, padding: 3, gap: 3 },
-  segItem: { flex: 1, height: 38, borderRadius: 10, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
+  segItem: { flex: 1, height: 44, borderRadius: 10, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: colors.ink },
   typeTag: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 24, paddingHorizontal: 8, borderRadius: 8, borderWidth: 1.5, borderColor: colors.ink, alignSelf: 'flex-start' },
   tag: { height: 24, paddingHorizontal: 9, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

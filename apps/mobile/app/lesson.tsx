@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import type { ModuleName } from '@orleu/core';
@@ -19,8 +19,13 @@ import { fonts, routeColors } from '../src/ui/theme';
 export default function Lesson() {
   const params = useLocalSearchParams<{ route?: string; step?: string }>();
   const module: ModuleName = params.route === 'math' ? 'math' : 'reading';
-  const { ready, user, lang, log, t } = useApp();
+  const { ready, user, lang, log, t, lessonsRead, markLessonRead } = useApp();
   const [shown, setShown] = useState<string | null>(null);
+  // Opening a lesson counts it as read (the fork on «Маршруты» shows how many per subject).
+  const readKey = params.step ? `${module}:${params.step}` : null;
+  useEffect(() => {
+    if (ready && user && readKey && !lessonsRead.includes(readKey)) void markLessonRead(readKey);
+  }, [ready, user, readKey, lessonsRead, markLessonRead]);
   if (!ready) return <Loading />;
   if (!user) return <Redirect href="/welcome" />;
 
@@ -28,7 +33,7 @@ export default function Lesson() {
   const states = view.states;
   const state = states.find((s) => s.step.id === params.step);
   const lesson = state ? lessonFor(module, lang, state.step.id) : undefined;
-  if (!state || !lesson) return <Redirect href="/paths" />;
+  if (!state || !lesson) return <Redirect href="/routes?view=book" />;
   const next = states[state.index + 1];
   const c = routeColors[module === 'math' ? 'math' : 'read'];
   const open = shown === lesson.stepId;

@@ -21,6 +21,8 @@ const STEP_NAME: Record<Step, MessageKey> = { question: 'v2.example.step.questio
  * to the task.
  */
 export function ExampleSteps({ example, t, onClose, onDone }: { example: ClosedTask; t: T; onClose: () => void; onDone: () => void }) {
+  // Maths looks for the answer in a solution, not in a text.
+  const stepName = (s: Step): MessageKey => (s === 'find' && (example.module === 'math' || example.format === 'math_find_error') ? 'v2.example.step.findSolution' : STEP_NAME[s]);
   const canFind = !!splitEvidence(sourceOf(example.body).text, example.evidence);
   const steps: Step[] = canFind ? ['question', 'find', 'answer'] : ['question', 'answer'];
   const [at, setAt] = useState(0);
@@ -36,7 +38,7 @@ export function ExampleSteps({ example, t, onClose, onDone }: { example: ClosedT
       header={
         <View style={styles.top}>
           <IconButton icon="close" label={t('common.toToday')} onPress={onClose} />
-          <StepBar steps={steps} at={at} t={t} />
+          <StepBar steps={steps} at={at} t={t} stepName={stepName} />
         </View>
       }
       footer={<Button title={last ? t('v2.example.toTask') : t('v2.example.next')} onPress={() => (last ? onDone() : setAt(at + 1))} />}
@@ -100,9 +102,9 @@ export function ExampleSteps({ example, t, onClose, onDone }: { example: ClosedT
 }
 
 /** Which step this is: a segment per step, the names under them. */
-function StepBar({ steps, at, t }: { steps: Step[]; at: number; t: T }) {
+function StepBar({ steps, at, t, stepName }: { steps: Step[]; at: number; t: T; stepName: (s: Step) => MessageKey }) {
   return (
-    <View style={{ flex: 1 }} accessibilityRole="progressbar" accessibilityLabel={t('v2.example.stepOf', { n: at + 1, total: steps.length, name: t(STEP_NAME[steps[at]!]) })}>
+    <View style={{ flex: 1 }} accessibilityRole="progressbar" accessibilityLabel={t('v2.example.stepOf', { n: at + 1, total: steps.length, name: t(stepName(steps[at]!)) })}>
       <Row gap={6}>
         {steps.map((s, i) => (
           <View key={s} style={[styles.seg, i <= at && styles.segOn]} />
@@ -111,7 +113,7 @@ function StepBar({ steps, at, t }: { steps: Step[]; at: number; t: T }) {
       <Row gap={6} style={{ marginTop: 4 }}>
         {steps.map((s, i) => (
           <Txt key={s} v="caption" color={i === at ? colors.ink : colors.ink2} style={{ flex: 1, fontSize: 11, fontFamily: i === at ? fonts.extra : fonts.bold }} numberOfLines={1}>
-            {t(STEP_NAME[s])}
+            {t(stepName(s))}
           </Txt>
         ))}
       </Row>

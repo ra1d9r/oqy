@@ -28,13 +28,18 @@ export default function Level() {
             <Box tint={math ? 'sky' : 'sun'} style={{ padding: 18 }}>
               <Txt v="kicker">{t(math ? 'v2.subject.math' : 'v2.subject.read')}</Txt>
               <Gap size={space.sm} />
-              <Txt v="num" style={{ fontSize: 30, lineHeight: 34 }}>
-                {score}
-                <Txt v="label" color={colors.ink2}>
-                  {' '}
-                  / {max}
+              {/* Skipped check: no «0 / 0», just where the student starts. */}
+              {max > 0 ? (
+                <Txt v="num" style={{ fontSize: 30, lineHeight: 34 }}>
+                  {score}
+                  <Txt v="label" color={colors.ink2}>
+                    {' '}
+                    / {max}
+                  </Txt>
                 </Txt>
-              </Txt>
+              ) : (
+                <Txt v="label">{t('v2.level.skipped')}</Txt>
+              )}
               <Gap size={space.sm} />
               {SKILLS.filter((s) => s.module === module).map((s) => {
                 const state = profile?.skills.find((x) => x.skillId === s.id);

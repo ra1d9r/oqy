@@ -117,7 +117,8 @@ export default function Home() {
               <Txt v="caption" color={colors.ink2}>
                 {streak.current === 0 ? t('v2.home.streakStart') : streak.todayDone ? t('v2.home.dayCounted') : t('v2.home.daysInRow')}
               </Txt>
-              <Row gap={3} style={{ marginTop: space.sm, flexWrap: 'wrap' }}>
+              {/* Seven days in one row on any phone: the dots shrink with the card, never wrap. */}
+              <Row gap={3} style={{ marginTop: space.sm }}>
                 {weekDays.map((d) => {
                   const on = d <= today && (byDay.get(d) ?? 0) > 0;
                   const isToday = d === today;
@@ -180,7 +181,7 @@ function ContinueCard() {
   const views = (['reading', 'math'] as const).map((module) => ({ module, view: routeView(module, lang, log) }));
   const pick = views.find((v) => (v.view.current?.answered ?? 0) > 0) ?? views.find((v) => v.view.current);
   if (!pick || !pick.view.current) {
-    return <EmptyHint icon="route" text={t('v2.home.routesDone')} action={t('v2.home.toRoutes')} onAction={() => router.navigate('/paths')} />;
+    return <EmptyHint icon="route" text={t('v2.home.routesDone')} action={t('v2.home.toRoutes')} onAction={() => router.navigate('/routes')} />;
   }
   const { module, view } = pick;
   const cur = view.current!;
@@ -252,7 +253,7 @@ const styles = StyleSheet.create({
   sync: { minWidth: 32, height: 32, paddingHorizontal: 8, borderRadius: 16, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.surface, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' },
   continue: { borderWidth: 2, borderColor: colors.ink, borderRadius: 22, padding: 18 },
   pencil: { position: 'absolute', right: 8, top: 8 },
-  dot: { width: 17, height: 17, borderRadius: 9, borderWidth: 2, borderColor: 'rgba(29,27,58,0.25)', alignItems: 'center', justifyContent: 'center' },
+  dot: { flex: 1, maxWidth: 17, aspectRatio: 1, borderRadius: 9, borderWidth: 2, borderColor: 'rgba(29,27,58,0.25)', alignItems: 'center', justifyContent: 'center' },
   dotOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   dotFrozen: { backgroundColor: colors.sky, borderColor: colors.blue },
   dotToday: { borderStyle: 'dashed', borderColor: colors.ink },

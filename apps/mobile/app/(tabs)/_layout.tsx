@@ -23,6 +23,10 @@ const TABS = [
 ] as const;
 const CENTER = 2;
 const PLATE_W = 48;
+const PLATE_H = 30;
+/** Every tab's icon sits in a slot as tall as the round «Дело» button, so icons, labels and the plate line up. */
+const ICON_SLOT = 40;
+const BAR_PAD_TOP = 6;
 
 /** Which tab a path belongs to. */
 const tabOf = (path: string) => {
@@ -141,9 +145,11 @@ function TabButton({
           ) : null}
         </Animated.View>
       ) : (
-        <Animated.View style={[styles.iconBox, iconStyle]}>
-          <Icon name={icon} size={20} strokeWidth={isFocused ? 2.2 : 1.8} color={isFocused ? colors.ink : colors.ink2} />
-        </Animated.View>
+        <View style={styles.slot40}>
+          <Animated.View style={[styles.iconBox, iconStyle]}>
+            <Icon name={icon} size={20} strokeWidth={isFocused ? 2.2 : 1.8} color={isFocused ? colors.ink : colors.ink2} />
+          </Animated.View>
+        </View>
       )}
       <Txt v="caption" color={isFocused ? colors.ink : colors.ink2} style={{ fontFamily: isFocused ? fonts.black : fonts.extra, fontSize: 11.5 }} numberOfLines={1}>
         {label}
@@ -157,7 +163,7 @@ const styles = StyleSheet.create({
   slot: { flex: 1 },
   bar: {
     flexDirection: 'row',
-    paddingTop: 6,
+    paddingTop: BAR_PAD_TOP,
     paddingHorizontal: space.xs,
     borderTopWidth: 1.5,
     borderTopColor: colors.ink,
@@ -165,14 +171,15 @@ const styles = StyleSheet.create({
   },
   // The same dim as CenterDialog's, up over the bar's top line.
   barDim: { position: 'absolute', left: 0, right: 0, top: -2, bottom: 0, backgroundColor: 'rgba(29,27,58,0.45)' },
-  plate: { position: 'absolute', left: 0, top: 6, width: PLATE_W, height: 30, borderRadius: 15, backgroundColor: lavender },
+  plate: { position: 'absolute', left: 0, top: BAR_PAD_TOP + (ICON_SLOT - PLATE_H) / 2, width: PLATE_W, height: PLATE_H, borderRadius: PLATE_H / 2, backgroundColor: lavender },
   item: { flex: 1, minHeight: 54, alignItems: 'center', justifyContent: 'flex-end', gap: 3 },
-  iconBox: { width: PLATE_W, height: 30, alignItems: 'center', justifyContent: 'center' },
+  slot40: { height: ICON_SLOT, justifyContent: 'center' },
+  iconBox: { width: PLATE_W, height: PLATE_H, alignItems: 'center', justifyContent: 'center' },
   // Inside the bar, on the same line as the other tabs: raised over the top line it crossed the border.
   round: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: ICON_SLOT,
+    height: ICON_SLOT,
+    borderRadius: ICON_SLOT / 2,
     borderWidth: 2,
     borderColor: colors.ink,
     backgroundColor: colors.button,

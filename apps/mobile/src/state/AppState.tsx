@@ -40,6 +40,8 @@ interface Snapshot {
   account: StoredAccount | null;
   /** Topics whose worked example was read (methods M8). */
   examplesSeen: readonly string[];
+  /** Textbook lessons opened on this device, «module:stepId». */
+  lessonsRead: readonly string[];
 }
 
 interface AppState extends Snapshot {
@@ -72,6 +74,7 @@ interface AppState extends Snapshot {
   explain: (original: AnswerLogEntry, text: string) => Promise<void>;
   /** The worked example of a topic was read: it is not shown again (methods M8). */
   markExampleSeen: (skillId: string) => Promise<void>;
+  markLessonRead: (key: string) => Promise<void>;
   /** «Почему?» to an answer of the offline course: into the course file, handed in with it. */
   explainCourse: (original: AnswerLogEntry, text: string) => Promise<void>;
   /** The guest becomes an account; everything stays. */
@@ -92,7 +95,7 @@ export interface AppNotice {
   event: SyncEvent | { kind: 'achievement'; id: AchievementId } | { kind: 'dayCounted'; days: number };
 }
 
-const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null, plan: null, courseFile: null, courseFiles: [], account: null, examplesSeen: [] };
+const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null, plan: null, courseFile: null, courseFiles: [], account: null, examplesSeen: [], lessonsRead: [] };
 const Context = createContext<AppState | null>(null);
 
 export function AppStateProvider({ store, courseFiles, children }: { store: AppStore; courseFiles?: CourseFileStore; children: ReactNode }) {
@@ -113,7 +116,7 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
   const reloadSeq = useRef(0);
   const reload = useCallback(async () => {
     const seq = ++reloadSeq.current;
-    const [user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFiles, account, examplesSeen] = await Promise.all([
+    const [user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFiles, account, examplesSeen, lessonsRead] = await Promise.all([
       store.loadUser(),
       store.loadProfile(),
       store.loadPack(),
@@ -125,8 +128,9 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
       files.loadAll(),
       store.loadAccount(),
       store.loadExamplesSeen(),
+      store.loadLessonsRead(),
     ]);
-    if (seq === reloadSeq.current) setSnapshot({ user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFile: activeCourse(courseFiles), courseFiles, account, examplesSeen });
+    if (seq === reloadSeq.current) setSnapshot({ user, profile, pack, log, synced, reviews, lastSyncAt, plan, courseFile: activeCourse(courseFiles), courseFiles, account, examplesSeen, lessonsRead });
   }, [store, files]);
 
   useEffect(() => {
@@ -328,6 +332,13 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
     },
     [store, reload],
   );
+  const markLessonRead = useCallback<AppState['markLessonRead']>(
+    async (key) => {
+      await store.markLessonRead(key);
+      await reload();
+    },
+    [store, reload],
+  );
   const explainCourse = useCallback<AppState['explainCourse']>(
     async (original, text) => {
       await explainCourseAnswer(files, original, text);
@@ -395,8 +406,8 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
   );
 
   const value = useMemo<AppState>(
-    () => ({ ...snapshot, dayCountedAt, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, signUp, signIn, signOut }),
-    [snapshot, dayCountedAt, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, signUp, signIn, signOut],
+    () => ({ ...snapshot, dayCountedAt, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, markLessonRead, signUp, signIn, signOut }),
+    [snapshot, dayCountedAt, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, markLessonRead, signUp, signIn, signOut],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

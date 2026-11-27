@@ -36,11 +36,11 @@ export function Section({ title, icon, count, children, defaultOpen = true }: { 
             <Icon name={icon} size={16} strokeWidth={2.2} color={colors.ink} />
           </View>
         ) : null}
-        <Txt v="d3" header style={{ flex: 1, fontSize: 18 }}>
+        <Txt v="d3" header style={{ flex: 1, fontSize: 18 }} numberOfLines={1}>
           {title}
         </Txt>
         {count ? (
-          <Txt v="caption" color={colors.ink2}>
+          <Txt v="caption" color={colors.ink2} numberOfLines={1} style={{ flexShrink: 0 }}>
             {count}
           </Txt>
         ) : null}
