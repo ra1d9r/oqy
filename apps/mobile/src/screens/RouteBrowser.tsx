@@ -15,7 +15,7 @@ import type { FigmaSvgName } from '../ui/figmaSvgs';
 import { Icon } from '../ui/Icon';
 import { Button, Gap, Header, Notice, Panel, ProgressBar, Row, Seg, Txt, colors, space } from '../ui/kit';
 import { goBack } from '../ui/nav';
-import { fonts, routeColors } from '../ui/theme';
+import { fonts, routeColors, stroke } from '../ui/theme';
 
 const GAP_Y = 84;
 const DOODLES: Record<ModuleName, FigmaSvgName[]> = {
@@ -352,8 +352,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   scroll: { paddingHorizontal: space.xl, paddingTop: space.xs, paddingBottom: space.xxl },
   tag: { height: 24, paddingHorizontal: 9, borderRadius: 12, justifyContent: 'center' },
-  unitHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
-  unitNo: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  unitHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.surface, borderWidth: stroke, borderColor: colors.ink },
+  unitNo: { width: 34, height: 34, borderRadius: 10, borderWidth: stroke, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   coin: { position: 'absolute', width: 60, height: 56 },
   rim: { position: 'absolute', left: 0, top: 0, width: 60, height: 56, borderRadius: 30 },
   face: { position: 'absolute', left: 1, top: 0, width: 58, height: 48, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },

@@ -8,8 +8,8 @@ import { useReducedMotion } from './motion';
 import { colors, fonts, routeColors, space } from './theme';
 
 const NATIVE = Platform.OS !== 'web';
-const DECK_H = 236;
-const VIS_H = 108;
+const DECK_H = 214;
+const VIS_H = 96;
 const COIN = 24;
 
 export type Coin = 'done' | 'current' | 'locked';
@@ -101,10 +101,10 @@ function Deck({ on, onPress, label, children }: { on: boolean; onPress: () => vo
   const topY = Animated.add(lift.interpolate({ inputRange: [0, 1], outputRange: [0, -9] }), press.interpolate({ inputRange: [0, 1], outputRange: [0, 3] }));
   const topRot = lift.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-1.5deg'] });
   const topScale = press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.98] });
-  const b1Rot = lift.interpolate({ inputRange: [0, 1], outputRange: ['3deg', '7deg'] });
-  const b1X = lift.interpolate({ inputRange: [0, 1], outputRange: [3, 8] });
-  const b2Rot = lift.interpolate({ inputRange: [0, 1], outputRange: ['-5deg', '-9deg'] });
-  const b2X = lift.interpolate({ inputRange: [0, 1], outputRange: [-4, -8] });
+  const b1Rot = lift.interpolate({ inputRange: [0, 1], outputRange: ['2deg', '4deg'] });
+  const b1X = lift.interpolate({ inputRange: [0, 1], outputRange: [2, 5] });
+  const b2Rot = lift.interpolate({ inputRange: [0, 1], outputRange: ['-3deg', '-6deg'] });
+  const b2X = lift.interpolate({ inputRange: [0, 1], outputRange: [-3, -5] });
 
   return (
     <Pressable
@@ -137,9 +137,9 @@ function Deck({ on, onPress, label, children }: { on: boolean; onPress: () => vo
 }
 
 const COIN_AT = [
-  { x: 14, y: 12 },
-  { x: 62, y: 42 },
-  { x: 20, y: 72 },
+  { x: 10, y: 10 },
+  { x: 58, y: 36 },
+  { x: 14, y: 62 },
 ];
 
 /** A bit of the route: the dotted path and three coins (done, current, locked) that hop one after another on hover. */
@@ -191,7 +191,7 @@ function PageBit({ lift }: { lift: Animated.Value }) {
 const styles = StyleSheet.create({
   // The pair takes about three quarters of the width, centred: each deck is a
   // quarter narrower than half the screen, so they read as cards, not panels.
-  pair: { flexDirection: 'row', gap: 12, width: '76%', alignSelf: 'center', marginTop: space.md, paddingTop: 8 },
+  pair: { flexDirection: 'row', gap: 22, width: '70%', alignSelf: 'center', marginTop: space.md, paddingTop: 8 },
   deck: { flex: 1, height: DECK_H },
   card: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 2, borderColor: colors.ink, borderRadius: 16, backgroundColor: colors.surface },
   back: { backgroundColor: colors.line },
