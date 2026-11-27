@@ -1,7 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { DAILY_GOALS, PLAN_SIZE, type DailyGoal } from '@orleu/core';
-import type { MessageKey } from '../i18n';
+import { DAILY_MINUTES, PLAN_SIZE, goalForMinutes, type DailyMinutes } from '@orleu/core';
 import { useApp } from '../state/AppState';
 import { usePressMotion } from './anim';
 import { CenterDialog } from './CenterDialog';
@@ -13,16 +12,19 @@ import { colors, fonts, pressShadow, pressedShadow, space, stroke } from './them
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /**
- * «Сколько заданий в день?»: the daily goal, opened from Practice (the goal
- * chip) and from Home (the pencil on the streak card). One source of truth:
- * the student's `dailyGoal`; items done today stay when it changes.
+ * «Сколько времени в день?»: the minutes a day, opened from Practice (the
+ * goal chip) and from Home (the pencil on the streak card). The goal — items
+ * in the plan of the day — follows from them (goalForMinutes) and stays the
+ * one source for the plan; items done today stay when it changes.
  */
 export function GoalDialog({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { user, t, updateUser } = useApp();
   const goal = user?.dailyGoal ?? PLAN_SIZE;
-  const pick = async (g: DailyGoal) => {
+  // Before minutes existed the goal was 2, 4 or 6 items: shown as the nearest minutes.
+  const minutes = user?.dailyMinutes ?? DAILY_MINUTES.reduce((best, m) => (Math.abs(goalForMinutes(m) - goal) < Math.abs(goalForMinutes(best) - goal) ? m : best));
+  const pick = async (m: DailyMinutes) => {
     onClose();
-    if (g !== goal) await updateUser({ dailyGoal: g });
+    if (m !== user?.dailyMinutes) await updateUser({ dailyMinutes: m, dailyGoal: goalForMinutes(m) });
   };
   return (
     <CenterDialog visible={visible} onClose={onClose} label={t('v2.goal.title')} closeLabel={t('v2.dialog.close')}>
@@ -30,8 +32,8 @@ export function GoalDialog({ visible, onClose }: { visible: boolean; onClose: ()
         {t('v2.goal.title')}
       </Txt>
       <View style={{ marginTop: space.lg, gap: 10 }} accessibilityRole="radiogroup">
-        {DAILY_GOALS.map((g) => (
-          <GoalOption key={g} text={t(`v2.goal.${g}` as MessageKey)} on={g === goal} onPress={() => void pick(g)} />
+        {DAILY_MINUTES.map((m) => (
+          <GoalOption key={m} text={`${m} · ${t('v2.minutes.option', { n: goalForMinutes(m) })}`} on={m === minutes} onPress={() => void pick(m)} />
         ))}
       </View>
       <Txt v="caption" style={{ marginTop: space.md }}>

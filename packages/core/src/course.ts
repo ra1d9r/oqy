@@ -45,7 +45,15 @@ export const CourseRequest = z.strictObject({
   studentId: Id,
   lang: Lang.optional(),
   tzOffsetMinutes: z.number().int().min(-840).max(840).optional(),
+  /** How many blocks, from the student's minutes a day (12.10); COURSE_BLOCKS when not sent. */
+  blocks: z.number().int().min(1).max(COURSE_BLOCKS).optional(),
 });
+
+/** Blocks of the course for a time budget: a block is up to 4 tasks, about 5 minutes; 2 to COURSE_BLOCKS. */
+export function courseBlocksForMinutes(minutes: number | undefined): number {
+  if (minutes === undefined) return COURSE_BLOCKS;
+  return Math.max(2, Math.min(COURSE_BLOCKS, Math.round(minutes / 5)));
+}
 export type CourseRequest = z.infer<typeof CourseRequest>;
 
 /** The file of answers, sent once. The server keys it by the course id. */
@@ -80,7 +88,7 @@ export function blockPack(course: Course, block: CourseBlock): Pack {
  * COURSE_BLOCKS blocks of up to COURSE_TASKS_PER_BLOCK tasks. Unseen tasks
  * first in a topic; a step brings the tasks it still lacks.
  */
-export function buildCourse(input: PlanInput, args: { id: string; studentId: string; createdAt: Date; libraryPackId: string }): Course | null {
+export function buildCourse(input: PlanInput, args: { id: string; studentId: string; createdAt: Date; libraryPackId: string; blocks?: number }): Course | null {
   const { lang, log, pool, routes, today } = input;
   const state = planState(input);
   const byCandidate = new Map(state.candidates.map((c) => [c.id, c]));
@@ -90,7 +98,7 @@ export function buildCourse(input: PlanInput, args: { id: string; studentId: str
     return !!t && !isClosedTask(t);
   };
   const blocks: CourseBlock[] = [];
-  for (const item of codePlan(state.candidates, [], COURSE_BLOCKS)) {
+  for (const item of codePlan(state.candidates, [], Math.min(COURSE_BLOCKS, args.blocks ?? COURSE_BLOCKS))) {
     const title = byCandidate.get(item.id)?.title ?? item.id;
     if ((item.kind === 'review' || item.kind === 'topic') && item.skillId) {
       const pack = reviewPack(pool, args.studentId, lang, item.skillId, today);

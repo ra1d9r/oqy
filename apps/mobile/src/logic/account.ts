@@ -77,6 +77,7 @@ export async function signIn(store: AppStore, input: { email: string; password: 
     ...(account.settings.avatar ?? local?.avatar ? { avatar: account.settings.avatar ?? local?.avatar } : {}),
     ...(account.settings.look ?? local?.look ? { look: account.settings.look ?? local?.look } : {}),
     ...(account.settings.dailyGoal ?? local?.dailyGoal ? { dailyGoal: account.settings.dailyGoal ?? local?.dailyGoal } : {}),
+    ...(account.settings.dailyMinutes ?? local?.dailyMinutes ? { dailyMinutes: account.settings.dailyMinutes ?? local?.dailyMinutes } : {}),
   };
   await store.adoptAccount({ user, account: { email: account.email, tokens, expired: false }, log: data.data.log, reviews: data.data.reviews, keep });
   return { status: 'ok', merged: auth.data.merged ?? 0 };
@@ -95,7 +96,7 @@ export async function signOut(store: AppStore, files: CourseFileStore, opts: Api
 }
 
 /** What the account remembers of the student. */
-export function settingsOf(user: Pick<StudentUser, 'name' | 'grade' | 'lang' | 'avatar' | 'look' | 'dailyGoal'>): AccountSettings {
+export function settingsOf(user: Pick<StudentUser, 'name' | 'grade' | 'lang' | 'avatar' | 'look' | 'dailyGoal' | 'dailyMinutes'>): AccountSettings {
   return {
     name: user.name,
     grade: user.grade,
@@ -103,6 +104,7 @@ export function settingsOf(user: Pick<StudentUser, 'name' | 'grade' | 'lang' | '
     ...(user.avatar ? { avatar: user.avatar } : {}),
     ...(user.look ? { look: user.look } : {}),
     ...(user.dailyGoal ? { dailyGoal: user.dailyGoal } : {}),
+    ...(user.dailyMinutes ? { dailyMinutes: user.dailyMinutes } : {}),
   };
 }
 

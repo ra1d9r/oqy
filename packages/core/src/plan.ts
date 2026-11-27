@@ -1,4 +1,4 @@
-import { isClosedTask, type AnswerLogEntry, type DailyPlan, type Lang, type ModuleName, type PlanItem, type Review, type Skill, type Task } from './contracts';
+import { isClosedTask, type AnswerLogEntry, type DailyPlan, type Lang, type ModuleName, type PlanItem, type Review, type Skill, type Task, MAX_PLAN_SIZE } from './contracts';
 import { KNOWLEDGE, MODULES, knowledgeOf, type Knowledge } from './knowledge';
 import { maxOfPool, routeProgress, type Route } from './routes';
 import { reviewPack, reviewPackId, reviewTasks, spacedReviewOf, type SpacedReview } from './spaced';
@@ -26,9 +26,21 @@ import { bktOf, type TopicBkt } from './methods';
  * review half done does not vanish because its first answer moved its date.
  */
 export const PLAN_SIZE = 4;
-/** Daily goals the student chooses from: a light day, the usual one, an intense one. */
+/** Daily goals of the first version (items in the plan): still valid in saved settings. */
 export const DAILY_GOALS = [2, 4, 6] as const;
-export type DailyGoal = (typeof DAILY_GOALS)[number];
+/** Items in the plan of the day: 1 to MAX_PLAN_SIZE (see contracts). */
+export type DailyGoal = number;
+
+/** Minutes a day the student chooses at the first start (12.10); the plan and the course are cut to them. */
+export const DAILY_MINUTES = [5, 10, 15, 30, 45, 60] as const;
+export type DailyMinutes = (typeof DAILY_MINUTES)[number];
+/** About how long one item of the plan takes: a step or a topic of 3–4 tasks. */
+export const MINUTES_PER_ITEM = 5;
+
+/** Items in the plan of the day for a time budget: one per 5 minutes, at most MAX_PLAN_SIZE. */
+export function goalForMinutes(minutes: number): DailyGoal {
+  return Math.max(1, Math.min(MAX_PLAN_SIZE, Math.round(minutes / MINUTES_PER_ITEM)));
+}
 /** The size a plan was built for: plans made before the goal had PLAN_SIZE. */
 export const planSizeOf = (plan: Pick<DailyPlan, 'size'>) => plan.size ?? PLAN_SIZE;
 export const MAX_ZHUMBAK_IN_PLAN = 1;

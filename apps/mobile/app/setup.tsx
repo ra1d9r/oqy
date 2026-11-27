@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Redirect, router } from 'expo-router';
 import { View } from 'react-native';
-import type { Lang } from '@orleu/core';
+import { DAILY_MINUTES, goalForMinutes, type DailyMinutes, type Lang } from '@orleu/core';
 import { translate } from '../src/i18n';
 import { useApp } from '../src/state/AppState';
 import { Icon } from '../src/ui/Icon';
@@ -11,7 +11,8 @@ const GRADES = [7, 8, 9] as const;
 type Grade = (typeof GRADES)[number];
 
 /**
- * Language and grade, the two settings content depends on. «Дальше»
+ * Language, grade and minutes a day (12.10: the plan of the day and the
+ * offline course are cut to them; 15 by default). «Дальше»
  * registers the student on the device (no network needed): the level check
  * on the next screen already writes answers to the log.
  */
@@ -19,13 +20,14 @@ export default function Setup() {
   const { ready, user, register } = useApp();
   const [lang, setLang] = useState<Lang>('ru');
   const [grade, setGrade] = useState<Grade | null>(null);
+  const [minutes, setMinutes] = useState<DailyMinutes>(15);
   if (!ready) return <Loading />;
   if (user) return <Redirect href="/" />;
   const t = (key: Parameters<typeof translate>[1]) => translate(lang, key);
 
   const next = async () => {
     if (!grade) return;
-    await register({ name: null, grade, lang });
+    await register({ name: null, grade, lang, dailyMinutes: minutes, dailyGoal: goalForMinutes(minutes) });
     router.replace('/diagnostic');
   };
 
@@ -74,6 +76,25 @@ export default function Setup() {
           </Tile>
         ))}
       </Row>
+
+      <Gap size={space.xxl} />
+      <Txt v="kicker">{t('v2.setup.minutes')}</Txt>
+      <Gap size={space.sm} />
+      <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
+        {DAILY_MINUTES.map((m) => (
+          <Tile key={m} tint={minutes === m ? 'sun' : 'white'} style={{ flexBasis: '30%', flexGrow: 1, paddingVertical: 12, alignItems: 'center' }} onPress={() => setMinutes(m)} label={translate(lang, 'v2.minutes.label', { n: m })}>
+            <Txt v="num" style={{ fontSize: 24, lineHeight: 28 }}>
+              {m}
+            </Txt>
+            <Txt v="caption" color={colors.ink2}>
+              {t('v2.minutes.unit')}
+            </Txt>
+          </Tile>
+        ))}
+      </Row>
+      <Txt v="caption" style={{ marginTop: space.sm }}>
+        {translate(lang, 'v2.minutes.note', { n: goalForMinutes(minutes) })}
+      </Txt>
       <Gap size={space.lg} />
       <Txt v="caption">{t('v2.setup.later')}</Txt>
     </Screen>

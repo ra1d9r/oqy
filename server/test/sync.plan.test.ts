@@ -95,6 +95,15 @@ describe('/sync returns the plan of the day', () => {
     expect(two.plan!.items).toHaveLength(2);
     const def = await sync({ planSize: undefined });
     expect(def.plan!.items).toHaveLength(PLAN_SIZE);
+    // Minutes a day (12.10): 5 minutes and 45 minutes give 1 and 9 items, as many as there are candidates.
+    const one = await sync({ planSize: 1 });
+    expect(one.plan).toMatchObject({ size: 1 });
+    expect(one.plan!.items).toHaveLength(1);
+    const nine = await sync({ planSize: 9 });
+    expect(nine.plan).toMatchObject({ size: 9 });
+    expect(nine.plan!.items.length).toBeGreaterThan(6);
+    expect(nine.plan!.items.length).toBeLessThanOrEqual(9);
+    expect(nine.plan!.items.filter((i) => i.kind === 'zhumbak').length).toBeLessThanOrEqual(1);
   });
 
   it('counts the day by the device clock', async () => {
