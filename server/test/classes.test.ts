@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ClassCreated, ClassJoined, ClassOverview, correctAnswerOf, isClosedTask, resolveFixedPack, type AnswerLogEntry, type Task } from '@orleu/core';
+import { ClassAssignment, ClassCreated, ClassJoined, ClassOverview, ClassTasks, correctAnswerOf, isClosedTask, resolveFixedPack, type AnswerLogEntry, type Task } from '@orleu/core';
 import { createApp } from '../src/app';
 import { loadContent } from '../src/content';
 import { RateLimiter } from '../src/limit';
@@ -172,5 +172,84 @@ describe('class: the teacher key', () => {
     await storage.mergeStudent({ from: A, to: B, dropEntryIds: [], profile: { studentId: B, skills: [], version: 1, updatedAt: new Date('2026-11-26T10:00:00Z').toISOString() } });
     const o = ClassOverview.parse((await call('/class/overview', undefined, made.teacherKey)).json);
     expect(o.students.map((s) => s.name)).toEqual(['Аружан']);
+  });
+});
+
+describe('class: assignments', () => {
+  /** The topic of the first closed task of the diagnostic: answering that task counts for it. */
+  const firstTask = resolveFixedPack(diagnostic, pool, A).tasks.filter(isClosedTask)[0]!;
+  const skillId = firstTask.skillIds[0]!;
+
+  it('needs the teacher key, a real topic and a count the app offers', async () => {
+    const { call, create } = setup();
+    const made = await create();
+    const ok = { skillId, count: 5, dueDays: null };
+    expect((await call('/class/assign', ok)).status).toBe(401);
+    expect((await call('/class/assign', ok, 'tk_' + '0'.repeat(30))).status).toBe(401);
+    expect((await call('/class/assign', { ...ok, skillId: 'no.such.skill' }, made.teacherKey)).status).toBe(400);
+    expect((await call('/class/assign', { ...ok, count: 7 }, made.teacherKey)).status).toBe(400);
+    expect((await call('/class/assign', { ...ok, dueDays: 30 }, made.teacherKey)).status).toBe(400);
+    const res = await call('/class/assign', ok, made.teacherKey);
+    expect(res.status).toBe(201);
+    expect(ClassAssignment.parse(res.json)).toMatchObject({ skillId, count: 5, dueAt: null });
+  });
+
+  it('sets a deadline in days from now', async () => {
+    const { call, create } = setup();
+    const made = await create();
+    const a = ClassAssignment.parse((await call('/class/assign', { skillId, count: 10, dueDays: 3 }, made.teacherKey)).json);
+    expect(a.dueAt).toBe('2026-11-29T10:00:00.000Z');
+  });
+
+  it('shows the teacher how many students did it, counting only answers after it was set', async () => {
+    const { call, sync, create } = setup();
+    const made = await create();
+    await call('/class/join', { code: made.code, studentId: A, name: 'А' });
+    await call('/class/join', { code: made.code, studentId: B, name: 'Б' });
+    // The answers are dated 9:00 on 26 Nov; the assignment is set at 10:00: nothing counts yet.
+    await sync(A, answers(A, 6));
+    await call('/class/assign', { skillId, count: 5, dueDays: null }, made.teacherKey);
+    const o = ClassOverview.parse((await call('/class/overview', undefined, made.teacherKey)).json);
+    expect(o.assignments).toHaveLength(1);
+    expect(o.assignments[0]).toMatchObject({ skillId, count: 5, completed: 0, of: 2 });
+  });
+
+  it('lists the open ones for a student in the class, and drops those past their deadline', async () => {
+    const { call, create, storage } = setup();
+    const made = await create();
+    await call('/class/join', { code: made.code, studentId: A, name: 'А' });
+    await call('/class/assign', { skillId, count: 5, dueDays: 3 }, made.teacherKey);
+    await call('/class/assign', { skillId, count: 10, dueDays: null }, made.teacherKey);
+    const res = await call('/class/tasks', { studentId: A });
+    expect(res.status).toBe(200);
+    expect(ClassTasks.parse(res.json).assignments.map((x) => x.count)).toEqual([5, 10]);
+    // Move the first deadline into the past: it is no longer shown.
+    const cls = (await storage.getClassByCode(made.code))!;
+    cls.assignments[0]!.dueAt = '2026-11-25T00:00:00.000Z';
+    (storage as unknown as { data: { classes: Record<string, unknown> } }).data.classes[cls.id] = cls;
+    expect(ClassTasks.parse((await call('/class/tasks', { studentId: A })).json).assignments.map((x) => x.count)).toEqual([10]);
+  });
+
+  it('says 404 to a student who is in no class', async () => {
+    const { call } = setup();
+    expect((await call('/class/tasks', { studentId: B })).status).toBe(404);
+  });
+
+  it('takes an assignment back; not another class\'s one', async () => {
+    const { call, create } = setup();
+    const one = await create('one');
+    const two = await create('two');
+    const a = ClassAssignment.parse((await call('/class/assign', { skillId, count: 5, dueDays: null }, one.teacherKey)).json);
+    expect((await call('/class/unassign', { id: a.id }, two.teacherKey)).json).toEqual({ removed: false });
+    expect((await call('/class/unassign', { id: a.id }, one.teacherKey)).json).toEqual({ removed: true });
+    expect(ClassOverview.parse((await call('/class/overview', undefined, one.teacherKey)).json).assignments).toEqual([]);
+    expect((await call('/class/unassign', { id: a.id })).status).toBe(401);
+  });
+
+  it('holds at most ten at once', async () => {
+    const { call, create } = setup();
+    const made = await create();
+    for (let i = 0; i < 10; i++) expect((await call('/class/assign', { skillId, count: 5, dueDays: null }, made.teacherKey)).status).toBe(201);
+    expect((await call('/class/assign', { skillId, count: 5, dueDays: null }, made.teacherKey)).status).toBe(400);
   });
 });

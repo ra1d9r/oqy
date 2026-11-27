@@ -71,9 +71,47 @@ export type ClassStudentRow = z.infer<typeof ClassStudentRow>;
 export const ClassWeakTopic = z.strictObject({ skillId: z.string(), avgRate: z.number(), below: z.number().int(), of: z.number().int() });
 export type ClassWeakTopic = z.infer<typeof ClassWeakTopic>;
 
+/** A topic the teacher set for the whole class: «сделай N заданий по теме». */
+export const ASSIGN_COUNTS = [5, 10, 15] as const;
+export const ASSIGN_DUE_DAYS = [3, 7] as const;
+/** More open assignments than this are not a plan, they are noise. */
+export const MAX_ASSIGNMENTS = 10;
+
+export const ClassAssignment = z.strictObject({
+  id: z.string(),
+  skillId: z.string().min(1).max(100),
+  /** How many different tasks of the topic count as done. */
+  count: z.number().int().min(1).max(30),
+  createdAt: z.string(),
+  /** End of the day by which it is due; null: no deadline. */
+  dueAt: z.string().nullable(),
+});
+export type ClassAssignment = z.infer<typeof ClassAssignment>;
+
+export const ClassAssignRequest = z.strictObject({
+  skillId: z.string().min(1).max(100),
+  count: z.union([z.literal(5), z.literal(10), z.literal(15)]),
+  dueDays: z.union([z.literal(3), z.literal(7)]).nullable(),
+});
+export type ClassAssignRequest = z.infer<typeof ClassAssignRequest>;
+
+export const ClassUnassignRequest = z.strictObject({ id: z.string().min(1).max(64) });
+export type ClassUnassignRequest = z.infer<typeof ClassUnassignRequest>;
+
+/** What the teacher sees of an assignment: how many students have done it. */
+export const ClassAssignmentRow = ClassAssignment.extend({ completed: z.number().int().nonnegative(), of: z.number().int().nonnegative() });
+export type ClassAssignmentRow = z.infer<typeof ClassAssignmentRow>;
+
+/** What a student asks: the open assignments of their class. */
+export const ClassTasksRequest = z.strictObject({ studentId: z.string().min(1).max(64) });
+export type ClassTasksRequest = z.infer<typeof ClassTasksRequest>;
+export const ClassTasks = z.strictObject({ name: z.string(), assignments: z.array(ClassAssignment) });
+export type ClassTasks = z.infer<typeof ClassTasks>;
+
 export const ClassOverview = z.strictObject({
   name: z.string(),
   code: z.string(),
+  assignments: z.array(ClassAssignmentRow).default([]),
   students: z.array(ClassStudentRow),
   summary: z.strictObject({
     students: z.number().int(),
@@ -171,4 +209,18 @@ export function classOverview(input: ClassInput): Pick<ClassOverview, 'students'
       weakTopics,
     },
   };
+}
+
+/**
+ * How many different tasks of the assignment's topic the student has answered
+ * since it was set (a «почему?» is not a task), up to what it asks for.
+ */
+export function assignmentProgress(log: readonly AnswerLogEntry[], assignment: Pick<ClassAssignment, 'skillId' | 'count' | 'createdAt'>, taskOf: (taskId: string) => Task | undefined): number {
+  const since = Date.parse(assignment.createdAt);
+  const done = new Set<string>();
+  for (const e of log) {
+    if (e.answer.type === 'explanation' || Date.parse(e.answeredAt) < since) continue;
+    if (taskOf(e.taskId)?.skillIds.includes(assignment.skillId)) done.add(e.taskId);
+  }
+  return Math.min(done.size, assignment.count);
 }

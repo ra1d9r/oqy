@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLASS_CODE_ALPHABET, CLASS_CODE_LENGTH, ClassOverview, classOverview, isClassCode, normalizeClassCode, type AnswerLogEntry, type DayOf, type Skill, type Task } from '../src';
+import { assignmentProgress, CLASS_CODE_ALPHABET, CLASS_CODE_LENGTH, ClassOverview, classOverview, isClassCode, normalizeClassCode, type AnswerLogEntry, type DayOf, type Skill, type Task } from '../src';
 import { validTasks } from './fixtures';
 
 const astana: DayOf = (at) => Math.floor((at.getTime() + 5 * 3_600_000) / 86_400_000);
@@ -82,6 +82,7 @@ describe('classOverview', () => {
   it('gives a result the client accepts (the response contract)', () => {
     const o = run([{ studentId: 's1', name: 'А', log: [entry('a1', 0, 1), entry('m1', 0, 1)], reviews: [] }]);
     expect(ClassOverview.safeParse({ name: '7А', code: 'ABC234', ...o }).success).toBe(true);
+    expect(ClassOverview.parse({ name: '7А', code: 'ABC234', ...o }).assignments).toEqual([]);
   });
 });
 
@@ -93,5 +94,29 @@ describe('class code', () => {
     expect(isClassCode('abc 234')).toBe(true);
     expect(isClassCode('ABC23')).toBe(false);
     expect(isClassCode('ABC23O')).toBe(false);
+  });
+});
+
+describe('assignmentProgress', () => {
+  const a = { skillId: 'read.a', count: 3, createdAt: at(2) };
+  const progress = (log: AnswerLogEntry[], x = a) => assignmentProgress(log, x, (id) => POOL.get(id));
+
+  it('counts different tasks of the topic answered since the assignment was set', () => {
+    expect(progress([])).toBe(0);
+    expect(progress([entry('a1', 1, 1), entry('a2', 0, 0)])).toBe(2);
+  });
+
+  it('does not count answers from before it, other topics, or the same task twice', () => {
+    expect(progress([entry('a1', 5, 1), entry('b1', 0, 1), entry('m1', 0, 1)])).toBe(0);
+    expect(progress([entry('a1', 1, 1), entry('a1', 0, 1)])).toBe(1);
+  });
+
+  it('stops at what the assignment asks for', () => {
+    expect(progress([entry('a1', 1, 1), entry('a2', 1, 1), entry('a3', 0, 1)], { ...a, count: 2 })).toBe(2);
+  });
+
+  it('does not count a «почему?» as a task', () => {
+    const why = { ...entry('a1', 0, 1), answer: { type: 'explanation' as const, text: 'потому что' } } as AnswerLogEntry;
+    expect(progress([why])).toBe(0);
   });
 });

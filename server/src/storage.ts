@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { z } from 'zod';
-import { AccountSettings, AnswerLogEntry, Course, DailyPlan, IsoDateTime, Pack, Profile, Review } from '@orleu/core';
+import { AccountSettings, AnswerLogEntry, ClassAssignment, Course, DailyPlan, IsoDateTime, Pack, Profile, Review } from '@orleu/core';
 
 /**
  * A log entry the server has already handled. Stored under the entry UUID:
@@ -50,6 +50,8 @@ export const ClassRecord = z.strictObject({
   keyHash: z.string(),
   createdAt: IsoDateTime,
   members: z.array(z.strictObject({ studentId: z.string(), name: z.string().nullable(), joinedAt: IsoDateTime })),
+  /** Topics the teacher set for the whole class; a class saved before them has none. */
+  assignments: z.array(ClassAssignment).default([]),
 });
 export type ClassRecord = z.infer<typeof ClassRecord>;
 
@@ -141,6 +143,11 @@ export interface Storage {
   joinClass(classId: string, member: ClassRecord['members'][number]): Promise<void>;
   /** The student leaves their class; false when they were in none. */
   leaveClass(studentId: string): Promise<boolean>;
+  /** The class a student is in, if any. */
+  getClassOfStudent(studentId: string): Promise<ClassRecord | null>;
+  addAssignment(classId: string, assignment: ClassAssignment): Promise<void>;
+  /** Removes an assignment; false when the class had no such one. */
+  removeAssignment(classId: string, assignmentId: string): Promise<boolean>;
 }
 
 export const Snapshot = z.strictObject({
@@ -382,6 +389,28 @@ export class MemoryStorage implements Storage {
     for (const c of Object.values(this.data.classes)) c.members = c.members.filter((m) => m.studentId !== member.studentId);
     target.members.push(clone(member));
     this.persist();
+  }
+
+  async getClassOfStudent(studentId: string) {
+    const c = Object.values(this.data.classes).find((x) => x.members.some((m) => m.studentId === studentId));
+    return c ? clone(c) : null;
+  }
+
+  async addAssignment(classId: string, assignment: ClassAssignment) {
+    const cls = this.data.classes[classId];
+    if (!cls) return;
+    cls.assignments = [...(cls.assignments ?? []), clone(assignment)];
+    this.persist();
+  }
+
+  async removeAssignment(classId: string, assignmentId: string) {
+    const cls = this.data.classes[classId];
+    if (!cls) return false;
+    const before = (cls.assignments ?? []).length;
+    cls.assignments = (cls.assignments ?? []).filter((a) => a.id !== assignmentId);
+    if (cls.assignments.length === before) return false;
+    this.persist();
+    return true;
   }
 
   async leaveClass(studentId: string) {
