@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import type { MessageKey } from '../i18n';
 import { Icon } from './Icon';
@@ -37,6 +37,11 @@ export function ChoiceDecks({
   route: { done: number; total: number; coins: Coin[]; color: string };
   lessons: number;
 }) {
+  // A deck is (screen − 2×20 side padding − 18 gap) / 2 wide, minus 2×14 inner padding: on a narrow phone
+  // «Маршрут» at 18 px would break in the middle of the word, so the title steps down to 15.
+  const { width } = useWindowDimensions();
+  const inner = (Math.min(width, 480) - 40 - 18) / 2 - 28;
+  const title = [styles.title, inner < 118 && { fontSize: 15, lineHeight: 19 }];
   return (
     <View style={styles.pair} accessibilityRole="radiogroup">
       <Deck on={value === 'route'} tint={colors.sunSoft} onPress={() => onChange('route')} label={`${t('v2.choice.practice')}: ${t('v2.book.routes')}`}>
@@ -45,7 +50,7 @@ export function ChoiceDecks({
             <Txt v="kicker" color={routeColors.read.text}>
               {t('v2.choice.practice')}
             </Txt>
-            <Txt v="d3" style={styles.title}>
+            <Txt v="d3" style={title}>
               {t('v2.book.routes')}
             </Txt>
             <Txt v="caption" color={colors.ink2}>
@@ -66,7 +71,7 @@ export function ChoiceDecks({
             <Txt v="kicker" color={colors.blue}>
               {t('v2.choice.theory')}
             </Txt>
-            <Txt v="d3" style={styles.title}>
+            <Txt v="d3" style={title}>
               {t('v2.book.title')}
             </Txt>
             <Txt v="caption" color={colors.ink2}>

@@ -681,5 +681,6 @@
   "v2.choice.stepsNote": "чтение {r}, мат. {m}",
   "v2.choice.topicsRead": "тем прочитано",
   "v2.choice.openRoute": "Открыть маршрут",
-  "v2.choice.openBook": "Открыть учебник"
+  "v2.choice.openBook": "Открыть учебник",
+  "v2.choice.continue": "Продолжить: {step}"
 }

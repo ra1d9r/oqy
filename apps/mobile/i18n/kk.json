@@ -681,5 +681,6 @@
   "v2.choice.stepsNote": "оқу {r}, мат. {m}",
   "v2.choice.topicsRead": "тақырып оқылды",
   "v2.choice.openRoute": "Бағдарды ашу",
-  "v2.choice.openBook": "Оқулықты ашу"
+  "v2.choice.openBook": "Оқулықты ашу",
+  "v2.choice.continue": "Жалғастыру: {step}"
 }
