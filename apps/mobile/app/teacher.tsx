@@ -348,7 +348,8 @@ function Cabinet({ teacherKey, code, cards, onClearCards, t, lang, onSeen, onAdd
     `${t('v2.subject.read')}: ${summary.avgReading ?? '—'} %, ${t('v2.subject.math')}: ${summary.avgMath ?? '—'} %.`,
     ...summary.weakTopics.map((w) => t('v2.teacher.weakRow', { topic: topic(w.skillId), rate: w.avgRate, below: w.below, of: w.of })),
     ...data.assignments.map((a) => `${topic(a.skillId)}: ${t('v2.teacher.taskProgress', { count: a.count, done: a.completed, of: a.of })}`),
-    ...students.filter((s) => s.attention === 'low' || s.attention === 'idle').map((s, i) => `${nameOf(s, i)}: ${t(`v2.teacher.att.${s.attention}`)}`),
+    // The number of an unnamed student is their place in the whole list, as on the screen and in print.
+    ...students.flatMap((s, i) => (s.attention === 'low' || s.attention === 'idle' ? [`${nameOf(s, i)}: ${t(`v2.teacher.att.${s.attention}`)}`] : [])),
   ].join('\n');
 
   return (

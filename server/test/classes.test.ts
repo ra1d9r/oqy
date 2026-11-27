@@ -231,7 +231,8 @@ describe('class: assignments', () => {
     const { call, create } = setup();
     const made = await create();
     const a = ClassAssignment.parse((await call('/class/assign', { skillId, count: 10, dueDays: 3 }, made.teacherKey)).json);
-    expect(a.dueAt).toBe('2026-11-29T10:00:00.000Z');
+    // Set on 26 Nov at 15:00 in Astana: due at the end of 29 Nov there (18:59:59.999 UTC).
+    expect(a.dueAt).toBe('2026-11-29T18:59:59.999Z');
   });
 
   it('shows the teacher how many students did it, counting only answers after it was set', async () => {
