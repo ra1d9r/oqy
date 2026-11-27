@@ -4,7 +4,8 @@ import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type S
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import { isClosedTask, type ModuleName, type StepState, MASTERY_PCT } from '@orleu/core';
-import { SKILLS, lessonFor, taskById } from '../../src/content/bundled';
+import { SKILLS, lessonFor, taskById, textbookFor } from '../../src/content/bundled';
+import { ChoiceDecks } from '../../src/ui/ChoiceDecks';
 import { subjectLevels } from '../../src/logic/plan';
 import { routeView } from '../../src/logic/routes';
 import { useApp } from '../../src/state/AppState';
@@ -67,15 +68,23 @@ export default function Paths() {
           {t('v2.tab.paths')}
         </Txt>
         <Gap size={space.lg} />
-        <Seg
-          items={[
-            { key: 'route', label: t('v2.book.routes'), icon: 'route' },
-            { key: 'book', label: t('v2.book.title'), icon: 'doc' },
-          ]}
+        <Txt v="caption" style={{ marginTop: 2 }}>
+          {t('v2.choice.lead')}
+        </Txt>
+        {/* The fork: practice (the route with tasks) on the left, theory (the textbook) on the right. */}
+        <ChoiceDecks
           value={mode}
           onChange={setMode}
+          t={t}
+          route={{
+            step: Math.min(view.states.length, view.done + 1),
+            total: view.states.length,
+            color: c.color,
+            coins: (view.current ? view.states.filter((s) => s.chapterIndex === view.current!.chapterIndex) : view.states.slice(-3)).map((s) => (s.status === 'done' ? 'done' : s.status === 'current' ? 'current' : 'locked')),
+          }}
+          lessons={textbookFor(module, lang).lessons.length}
         />
-        <Txt v="caption" style={{ marginTop: space.sm }}>
+        <Txt v="caption" style={{ marginTop: space.md }}>
           {t(mode === 'book' ? 'v2.book.note' : 'v2.book.routesNote')}
         </Txt>
         <Gap size={space.md} />
