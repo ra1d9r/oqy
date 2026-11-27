@@ -95,6 +95,11 @@ const taskBaseShape = {
   body: z.string().min(1),
   question: z.string().min(1),
   explanation: z.string().min(1),
+  /**
+   * The phrase of `body` where the answer lies, word for word. Optional: the
+   * worked example marks it in yellow, and skips that step without it.
+   */
+  evidence: z.string().min(1).max(300).optional(),
   version: z.number().int().positive(),
 };
 
