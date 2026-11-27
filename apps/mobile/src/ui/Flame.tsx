@@ -22,17 +22,22 @@ const SHAPES: Record<string, [string, string]> = {
   ],
 };
 const GREY = { outer: '#cfc9bd', inner: '#ece8df' };
+/** A streak of 0 is asleep, not broken: warm but muted, with a small «z». */
+const ASLEEP = { outer: '#f3c7a0', inner: '#fbe5cc' };
+const ZZ = '<text x="33" y="15" font-family="Nunito_900Black, Nunito, sans-serif" font-weight="900" font-size="11" fill="#8a7f9a">z</text><text x="40" y="8" font-family="Nunito_900Black, Nunito, sans-serif" font-weight="900" font-size="8" fill="#8a7f9a" fill-opacity="0.7">z</text>';
 
 /**
  * The streak flame: colour and shape from the student's presets, size by
- * phase (flamePhase); phase 0 — no streak — is grey. Decorative.
+ * phase (flamePhase). Phase 0 — no streak yet — is a sleeping flame when it
+ * is the student's own (`asleep`), grey on a locked preset. Decorative.
  */
-export function Flame({ color, shape, phase, width = 32 }: { color: FlameColor; shape: FlameShape; phase: 0 | 1 | 2 | 3 | 4; width?: number }) {
+export function Flame({ color, shape, phase, width = 32, asleep }: { color: FlameColor; shape: FlameShape; phase: 0 | 1 | 2 | 3 | 4; width?: number; asleep?: boolean }) {
   const [outer, inner] = SHAPES[shape.id] ?? SHAPES.classic!;
-  const fill = phase === 0 ? GREY : color;
+  const sleeping = phase === 0 && !!asleep;
+  const fill = phase === 0 ? (sleeping ? ASLEEP : GREY) : color;
   const w = width * FLAME_SCALE[phase];
   const h = (52 / 46) * w;
-  const xml = `<svg width="46" height="52" viewBox="0 0 46 52" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="${outer}" fill="${fill.outer}" stroke="#252032" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="${inner}" fill="${fill.inner}" stroke="#252032" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const xml = `<svg width="46" height="52" viewBox="0 0 46 52" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="${outer}" fill="${fill.outer}" stroke="#252032" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="${inner}" fill="${fill.inner}" stroke="#252032" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>${sleeping ? ZZ : ''}</svg>`;
   return (
     // The box keeps the largest size, so the text next to the flame does not jump between phases.
     <View style={{ width: width * FLAME_SCALE[4], height: (52 / 46) * width * FLAME_SCALE[4], alignItems: 'center', justifyContent: 'flex-end' }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
