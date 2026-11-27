@@ -515,5 +515,7 @@
   "v2.match.pickLeft": "Все пары выбраны",
   "v2.match.right": "Верная пара: {text}",
   "v2.cloze.blank": "Пропуск {n}",
-  "v2.parts.score": "Верно частей: {n} из {total}"
+  "v2.parts.score": "Верно частей: {n} из {total}",
+  "v2.hint.n": "Подсказка {n}",
+  "v2.hint.open": "Подсказка · осталось {left}"
 }

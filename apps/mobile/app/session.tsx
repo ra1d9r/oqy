@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { MASTERY_PCT, blockPack, hintsAllowed, isClosedTask, localDay, nextTaskInPack, shouldAskWhy, workedExample, type AnswerLogEntry, type Confidence, packScoreOf, type ModuleName, type Pack, type Task } from '@orleu/core';
+import { MASTERY_PCT, blockPack, hintBudget, hintsAllowed, isClosedTask, localDay, nextTaskInPack, shouldAskWhy, workedExample, type AnswerLogEntry, type Confidence, packScoreOf, type ModuleName, type Pack, type Task } from '@orleu/core';
 import { answerFor, checkPractice, remainingTasks, type Selection } from '../src/logic/session';
 import { currentPackSource, drillSource, reviewSource, routeView, stepSource, zhumbakSource, type SessionSource } from '../src/logic/routes';
 import type { MessageKey } from '../src/i18n';
@@ -34,7 +34,7 @@ const asModule = (m?: string): ModuleName => (m === 'math' ? 'math' : 'reading')
 export default function Session() {
   const params = useLocalSearchParams<{ mode?: string; route?: string; step?: string; id?: string; chapter?: string; skill?: string; block?: string }>();
   const mode: Mode = MODES.includes(params.mode as Mode) ? (params.mode as Mode) : 'lesson';
-  const { ready, user, pack, profile, log, synced, reviews, t, lang, submit, updateUser, setActivity, courseFile, answerCourse, explain, explainCourse } = useApp();
+  const { ready, user, pack, profile, log, synced, reviews, t, lang, submit, updateUser, setActivity, courseFile, answerCourse, explain, explainCourse, examplesSeen, markExampleSeen } = useApp();
   const courseBlock = mode === 'course' ? courseFile?.course.blocks.find((b) => b.id === params.block) : undefined;
 
   useEffect(() => {
@@ -55,8 +55,6 @@ export default function Session() {
   const [sessionScore, setSessionScore] = useState({ score: 0, max: 0 });
   // Self-explanation of the last right answer, when the app asks «почему?».
   const [why, setWhy] = useState<{ entry: AnswerLogEntry; status: 'ask' | 'sent' | 'skipped' } | null>(null);
-  // Topics whose worked example was read in this session.
-  const [examplesSeen, setExamplesSeen] = useState<string[]>([]);
   const knowledge = useMemo(() => studentKnowledge(log, reviews, pack), [log, reviews, pack]);
   // BKT per topic: the lesson trains unsure topics first and asks «почему?» more often there (methods M3).
   const bktMap = useMemo(() => new Map(studentBkt(log, reviews, pack).map((b) => [b.skillId, b.pKnown])), [log, reviews, pack]);
@@ -181,7 +179,7 @@ export default function Session() {
             <IconButton icon="close" label={t('common.toToday')} onPress={() => (router.canGoBack() ? router.back() : goHome())} />
           </View>
         }
-        footer={<Button title={t('v2.example.go')} onPress={() => setExamplesSeen((s) => [...s, skill])} />}
+        footer={<Button title={t('v2.example.go')} onPress={() => markExampleSeen(skill)} />}
       >
         <ExampleView example={example} t={t} />
       </Screen>
@@ -190,6 +188,8 @@ export default function Session() {
   // Scaffolding and fading: fewer riddle hints as the topic rate grows.
   const rate = knowledge.topics.find((x) => x.skillId === skill)?.rate ?? null;
   const maxHints = task.format === 'riddle' ? hintsAllowed(task.hints.length, rate) : undefined;
+  // Maths and find-the-error: a few strategy hints only where the topic is weak (methods M7).
+  const hintsHere = logged && mode !== 'diagnostic' ? hintBudget(rate, bktMap.get(skill)) : 0;
   // Retrieval practice: in reviews and harder tasks, recall first, then choose.
   // Retrieval practice: own words first where the answer is a pick among phrasings (not where the options are the material).
   const recallFirst = logged && mode !== 'diagnostic' && ['mcq_text', 'who_said_what', 'riddle'].includes(task.format) && (mode === 'review' || task.difficulty >= 0.5);
@@ -225,6 +225,7 @@ export default function Session() {
         onSelect={setSelection}
         revealed={!!shown}
         maxHints={maxHints}
+        hintBudget={hintsHere}
         recallFirst={recallFirst}
         onRecall={(text) => setExtras({ ...ex, recall: text })}
       />

@@ -515,5 +515,7 @@
   "v2.match.pickLeft": "Барлық жұп таңдалды",
   "v2.match.right": "Дұрыс жұп: {text}",
   "v2.cloze.blank": "{n}-бос орын",
-  "v2.parts.score": "Дұрыс бөлік: {total}-ден {n}"
+  "v2.parts.score": "Дұрыс бөлік: {total}-ден {n}",
+  "v2.hint.n": "{n}-кеңес",
+  "v2.hint.open": "Кеңес · қалды {left}"
 }

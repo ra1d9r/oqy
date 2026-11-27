@@ -3,8 +3,8 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
-import { AccountSettings, CourseRequest, CourseSubmission, LoginRequest, RefreshRequest, RegisterRequest, SyncRequest } from '@orleu/core';
-import { AuthService, authBody, type AuthFailure, type AuthResult } from './auth';
+import { AccountSettings, DEFAULT_TZ_OFFSET_MINUTES, methodsMetrics, recallVerdict, CourseRequest, CourseSubmission, LoginRequest, RefreshRequest, RegisterRequest, SyncRequest } from '@orleu/core';
+import { AuthService, authBody, bearerToken, type AuthFailure, type AuthResult } from './auth';
 import { issueCourse, submitCourse } from './course';
 import { LoginGuard, quotaClient, type DailyQuota, type RateLimiter } from './limit';
 import { processSync, type SyncDeps } from './sync';
@@ -23,6 +23,8 @@ export interface AppOptions {
   loginGuard?: LoginGuard;
   /** Tests pass one to control the clock and look inside. */
   auth?: AuthService;
+  /** Bearer token for GET /stats/methods; without one the route does not exist. */
+  statsToken?: string;
 }
 
 type Schema<T> = { safeParse: (x: unknown) => { success: true; data: T } | { success: false; error: z.ZodError } };
@@ -133,6 +135,24 @@ export function createApp(deps: SyncDeps, opts: AppOptions = {}) {
     if (!('data' in parsed)) return c.json({ error: 'invalid_request', details: parsed.details }, 400);
     const out = await auth.updateSettings(c.req.header('authorization'), parsed.data);
     return out.ok ? c.json(out.body) : failure(c, out);
+  });
+
+  // Anonymous metrics of the learning methods (M8), for the team only.
+  app.get('/stats/methods', async (c) => {
+    if (!opts.statsToken || bearerToken(c.req.header('authorization')) !== opts.statsToken) return c.json({ error: 'not found' }, 404);
+    const now = (deps.now ?? (() => new Date()))();
+    const byId = new Map(deps.pool.map((t) => [t.id, t]));
+    const students = await Promise.all(
+      (await deps.storage.listStudents()).map(async (id) => {
+        const entries = await deps.storage.getLog(id);
+        return {
+          log: entries.map((p) => ({ ...p.entry, localScore: p.kind === 'closed' ? p.score : null })),
+          reviews: entries.flatMap((p) => (p.review ? [p.review] : [])),
+        };
+      }),
+    );
+    const today = Math.floor((now.getTime() + DEFAULT_TZ_OFFSET_MINUTES * 60_000) / 86_400_000);
+    return c.json(methodsMetrics(students, deps.skills, (id) => byId.get(id), today, (task, text) => recallVerdict(task, text) === 'match'));
   });
 
   // A device that logs in rebuilds the student's log from here.

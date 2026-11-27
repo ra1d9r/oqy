@@ -138,6 +138,8 @@ const findErrorTask = <F extends 'find_error' | 'math_find_error'>(format: F) =>
       format: z.literal(format),
       options: Options,
       errorLocation: Id,
+      /** Strategy hints of this task (methods M7); without them the topic's own are used. */
+      hints: z.array(z.string().min(1).max(200)).max(3).optional(),
     })
     .refine((t) => t.options.some((o) => o.id === t.errorLocation), {
       message: 'errorLocation must reference an option id',
@@ -166,6 +168,8 @@ export const NumericTask = z.strictObject({
   answer: z.number().finite(),
   tolerance: z.number().min(0).default(0),
   unit: z.string().min(1).max(12).optional(),
+  /** Strategy hints of this task (methods M7); without them the topic's own are used. */
+  hints: z.array(z.string().min(1).max(200)).max(3).optional(),
 });
 
 export const ErrorKind = z.enum(['fact', 'logic']);
@@ -354,8 +358,8 @@ export const Answer = z.discriminatedUnion('type', [
    * logged as its own entry and never counts as a second answer to the task.
    */
   z.strictObject({ type: z.literal('explanation'), entryId: z.uuid(), text: z.string().min(1).max(MAX_FREE_TEXT) }),
-  z.strictObject({ type: z.literal('error_ref'), location: Id, recall, confidence }),
-  z.strictObject({ type: z.literal('number'), value: z.number().finite(), confidence }),
+  z.strictObject({ type: z.literal('error_ref'), location: Id, recall, confidence, hintsUsed: z.number().int().min(1).max(3).optional() }),
+  z.strictObject({ type: z.literal('number'), value: z.number().finite(), confidence, hintsUsed: z.number().int().min(1).max(3).optional() }),
   z.strictObject({
     type: z.literal('error_set'),
     locations: z

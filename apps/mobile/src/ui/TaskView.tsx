@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
-import { MAX_FREE_TEXT, errorsFound, isClosedTask, recallVerdict, rightAnswerText, type Answer, type ClosedTask, type Task } from '@orleu/core';
+import { MAX_FREE_TEXT, errorsFound, hintsOf, isClosedTask, recallVerdict, rightAnswerText, type Answer, type ClosedTask, type Task } from '@orleu/core';
 import type { MessageKey, Params } from '../i18n';
 import { parseTyped, type Selection } from '../logic/session';
 import { ErrorHuntView, InvestigationView, NumericInput, RiddleView } from './formats';
@@ -100,6 +100,32 @@ function RecallGate({ task, t, active, revealed, wrong, onRecall, children }: { 
 }
 
 /**
+ * Strategy hints (methods M7): opened one by one, only as many as the topic
+ * allows; nothing is shown when it allows none. An opened hint is sent with
+ * the answer and makes a right answer count as helped.
+ */
+function HintBox({ hints, opened, revealed, onOpen, t }: { hints: readonly string[]; opened: number; revealed: boolean; onOpen: () => void; t: T }) {
+  if (hints.length === 0) return null;
+  return (
+    <View style={{ marginBottom: space.md }}>
+      {hints.slice(0, opened).map((h, i) => (
+        <Box key={i} tint="sun" style={{ marginBottom: 6, padding: 12 }}>
+          <Txt v="caption" color={colors.ink2}>
+            {t('v2.hint.n', { n: i + 1 })}
+          </Txt>
+          <Txt v="small" color={colors.ink}>
+            {h}
+          </Txt>
+        </Box>
+      ))}
+      {!revealed && opened < hints.length && (
+        <Button small kind="ghost" title={t('v2.hint.open', { left: hints.length - opened })} onPress={onOpen} />
+      )}
+    </View>
+  );
+}
+
+/**
  * One task, rendered by format. Never shows the difficulty. After the answer
  * (`revealed`) the inputs lock and the right answer is highlighted.
  */
@@ -112,6 +138,7 @@ export function TaskView({
   maxHints,
   recallFirst,
   onRecall,
+  hintBudget = 0,
 }: {
   task: Task;
   t: T;
@@ -124,6 +151,8 @@ export function TaskView({
   recallFirst?: boolean;
   /** The words written before the options (maybe empty), once the options are opened. */
   onRecall?: (text: string) => void;
+  /** Maths and find-the-error: how many strategy hints this topic allows (methods M7); none when 0 or absent. */
+  hintBudget?: number;
 }) {
   const [hints, setHints] = useState(0);
   const [read, setRead] = useState<ReadonlySet<string>>(new Set());
@@ -235,13 +264,29 @@ export function TaskView({
         </RecallGate>
       )}
 
+      {(task.format === 'find_error' || task.format === 'math_find_error' || task.format === 'numeric') && (
+        <HintBox
+          hints={hintsOf(task).slice(0, hintBudget)}
+          opened={hints}
+          revealed={revealed}
+          t={t}
+          onOpen={() => {
+            const opened = hints + 1;
+            setHints(opened);
+            // A hint opened after the answer was typed or picked still counts: the answer is sent with it.
+            if (selection?.kind === 'number') onSelect({ ...selection, hints: opened });
+            if (selection?.kind === 'option') onSelect({ ...selection, hints: opened });
+          }}
+        />
+      )}
+
       {/* No recall gate here: the sentences or solution lines are the material the error is found in. */}
       {(task.format === 'find_error' || task.format === 'math_find_error') && (
         <>
           <Txt v="small">{t('task.findErrorHint')}</Txt>
           <Gap size={space.sm} />
           {task.options.map((o, i) => (
-            <Choice key={o.id} marker={String(i + 1)} text={o.text} selected={selectedId === o.id} tone={tone(o.id)} disabled={revealed} onPress={() => onSelect({ kind: 'option', id: o.id })} />
+            <Choice key={o.id} marker={String(i + 1)} text={o.text} selected={selectedId === o.id} tone={tone(o.id)} disabled={revealed} onPress={() => onSelect(hints ? { kind: 'option', id: o.id, hints } : { kind: 'option', id: o.id })} />
           ))}
         </>
       )}
@@ -250,7 +295,7 @@ export function TaskView({
         <NumericInput
           task={task}
           raw={selection?.kind === 'number' ? selection.raw : ''}
-          onChange={(raw) => onSelect({ kind: 'number', raw })}
+          onChange={(raw) => onSelect(hints ? { kind: 'number', raw, hints } : { kind: 'number', raw })}
           revealed={revealed}
           right={revealed && selection?.kind === 'number' ? Math.abs((parseTyped(selection.raw) ?? NaN) - task.answer) <= task.tolerance + 1e-9 : undefined}
         />

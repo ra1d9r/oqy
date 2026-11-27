@@ -56,6 +56,7 @@ const app = createApp(
     syncLimiter: new RateLimiter(SYNCS_PER_MINUTE),
     authLimiter: new RateLimiter(AUTH_CALLS_PER_MINUTE),
     aiQuota: new DailyQuota(AI_CALLS_PER_STUDENT_PER_DAY),
+    ...(process.env.STATS_TOKEN?.trim() ? { statsToken: process.env.STATS_TOKEN.trim() } : {}),
   },
 );
 
