@@ -4,13 +4,14 @@ import { answersByDay, flamePhase, localDay, resolveLook, streakRow, resolveAvat
 import { zhumbaktar } from '../../src/logic/library';
 import { routeView } from '../../src/logic/routes';
 import { unsyncedCount } from '../../src/logic/session';
-import { todayPlan } from '../../src/logic/plan';
+import { studentWeek, todayPlan } from '../../src/logic/plan';
 import { lookProgress, studentStats } from '../../src/logic/stats';
 import type { MessageKey } from '../../src/i18n';
 import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
 import { AnimatedFlame } from '../../src/ui/AnimatedFlame';
 import { Icon } from '../../src/ui/Icon';
+import { WeekCard } from '../../src/ui/WeekCard';
 import { Avatar, Box, Button, Gap, ProgressBar, Row, Screen, Tile, Txt, TypeTag, colors, space } from '../../src/ui/kit';
 import { fonts } from '../../src/ui/theme';
 
@@ -28,6 +29,7 @@ export default function Home() {
   // The plan of the day: the server's (AI) plan for today, or the device's own offline.
   const { done: doneToday, total: DAILY_GOAL } = todayPlan(log, reviews, plan, lang, now, user?.dailyGoal);
   const unsent = unsyncedCount(log, synced);
+  const week = studentWeek(log, reviews, lang, now);
   const routes = (['reading', 'math'] as const).map((module) => ({ module, view: routeView(module, lang, log) }));
   const cases = user ? zhumbaktar(user.studentId, lang, 'reading', log, reviews).filter((i) => i.type === 'case') : [];
   const nextCase = cases.find((c) => c.status === 'new' || c.status === 'pending');
@@ -72,6 +74,15 @@ export default function Home() {
       )}
       <Gap size={space.lg} />
 
+      {/* At the start of the week, last week in short; the whole of it is in the profile. */}
+      {week && (now.getDay() === 1 || now.getDay() === 2) && (
+        <>
+          <Pressable onPress={() => router.navigate('/profile')} accessibilityRole="button" accessibilityLabel={t('v2.week.title')}>
+            <WeekCard week={week} t={t} lang={lang} short />
+          </Pressable>
+          <Gap size={space.md} />
+        </>
+      )}
       <Row gap={space.md} style={{ alignItems: 'stretch' }}>
         {/* The streak tile is always the classic yellow; it opens the streak screen with the record and the flame. */}
         <Tile tint="sun" style={{ flex: 1, padding: 14 }} onPress={() => router.push('/streak')} label={t('v2.streak.title')}>

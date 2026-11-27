@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PLAN_SIZE, isClosedTask, localDay, type DailyPlan } from '@orleu/core';
 import { deviceTzOffset } from '../src/api/sync';
 import { SKILLS, zhumbaktarPack } from '../src/content/bundled';
-import { planItemHref, subjectLevels, todayPlan } from '../src/logic/plan';
+import { planItemHref, studentWeek, subjectLevels, todayPlan } from '../src/logic/plan';
 import { registerStudent, submitAnswer } from '../src/logic/session';
 import { AppStore } from '../src/storage/appStore';
 import { MemoryKeyValueStore } from '../src/storage/kv';
@@ -66,5 +66,15 @@ describe('the plan of the day on the device', () => {
   it('sends the device offset in minutes east of UTC', () => {
     expect(deviceTzOffset({ getTimezoneOffset: () => -300 } as Date)).toBe(300);
     expect(deviceTzOffset({ getTimezoneOffset: () => 60 } as Date)).toBe(-60);
+  });
+});
+
+describe('the week in short', () => {
+  it('sums up the last seven days on the device, and is empty before the first answer', async () => {
+    expect(studentWeek([], [], 'ru', day2)).toBeNull();
+    const { store } = await afterLevelCheck();
+    const week = studentWeek(await store.readLog(), [], 'ru', day2)!;
+    expect(week).toMatchObject({ activeDays: 1, to: localDay(day2) });
+    expect(week.answers).toBeGreaterThan(0);
   });
 });
