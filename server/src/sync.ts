@@ -5,6 +5,7 @@ import {
   DEFAULT_TZ_OFFSET_MINUTES,
   MODULES,
   PLAN_SIZE,
+  planSizeOf,
   SyncResponse,
   bktOf,
   codePlan,
@@ -296,6 +297,7 @@ async function processSyncUnlocked(request: SyncRequest, deps: SyncDeps): Promis
     lang,
     now,
     tzOffsetMinutes: request.tzOffsetMinutes ?? DEFAULT_TZ_OFFSET_MINUTES,
+    size: request.planSize ?? PLAN_SIZE,
     fresh: [...newlyProcessed, ...regraded],
   }).catch((err: unknown) => {
     deps.onPlanError?.(err);
@@ -475,6 +477,8 @@ async function dailyPlanStep(args: {
   lang: Lang;
   now: Date;
   tzOffsetMinutes: number;
+  /** Items in the plan: the student's daily goal. */
+  size: number;
   fresh: readonly ProcessedEntry[];
 }): Promise<{ plan: DailyPlan; save: { stored: StoredPlan; analyzed: string[] } | null }> {
   const { deps, studentId, lang, now } = args;
@@ -483,7 +487,8 @@ async function dailyPlanStep(args: {
   const unanalyzed = entries.filter((p) => known(p) && !p.analyzedAt).map((p) => p.entry.id).sort();
 
   const previous = await deps.storage.getPlan(studentId);
-  const sameDay = previous?.plan.day === today && previous.plan.lang === lang;
+  // Same day, language and goal: a new goal rebuilds the plan (what is done today stays).
+  const sameDay = previous?.plan.day === today && previous.plan.lang === lang && planSizeOf(previous.plan) === args.size;
   if (previous && sameDay && unanalyzed.length === 0) return { plan: previous.plan, save: null };
   const key = `${today}:${lang}:${createHash('sha256').update(unanalyzed.join(',')).digest('hex').slice(0, 16)}`;
   if (previous && sameDay && previous.key === key && previous.plan.selectedBy === 'ai') {
@@ -492,10 +497,10 @@ async function dailyPlanStep(args: {
 
   const state = planState(input);
   const kept = keptItems(previous?.plan, today, lang, { log, pool: deps.pool, routes });
-  const fallback = codePlan(state.candidates, kept);
-  const byCode: DailyPlan = { day: today, lang, items: fallback, selectedBy: 'code' };
+  const fallback = codePlan(state.candidates, kept, args.size);
+  const byCode: DailyPlan = { day: today, lang, items: fallback, selectedBy: 'code', size: args.size };
   const ai = deps.ai;
-  const slots = PLAN_SIZE - kept.length;
+  const slots = args.size - kept.length;
   if (!ai || ai.planDay === false || slots <= 0 || state.candidates.length === 0) {
     return { plan: byCode, save: { stored: { plan: byCode, key }, analyzed: unanalyzed } };
   }
@@ -510,9 +515,9 @@ async function dailyPlanStep(args: {
     return { plan: byCode, save: { stored: { plan: byCode, key }, analyzed: [] } };
   };
   if (!outcome.ok) return failed(outcome.reason);
-  const merged = mergePlanChoice({ candidates: state.candidates, chosenIds: outcome.choice.itemIds, fallback, kept });
+  const merged = mergePlanChoice({ candidates: state.candidates, chosenIds: outcome.choice.itemIds, fallback, kept, n: args.size });
   if (merged.accepted === 0) return failed('no valid ids');
   const rationale = safeRationale(outcome.choice.rationale);
-  const plan: DailyPlan = { day: today, lang, items: merged.items, selectedBy: 'ai', ...(rationale ? { rationale } : {}) };
+  const plan: DailyPlan = { day: today, lang, items: merged.items, selectedBy: 'ai', size: args.size, ...(rationale ? { rationale } : {}) };
   return { plan, save: { stored: { plan, key }, analyzed: unanalyzed } };
 }

@@ -242,6 +242,23 @@ describe('plan progress', () => {
   });
 });
 
+describe('daily goal', () => {
+  it('the code plan has as many items as the goal, and the server plan of another goal is not used', () => {
+    const log = [entry('ra2', at(3), 0)];
+    for (const n of [2, 4, 6]) {
+      const p = devicePlan(input(log), null, n);
+      expect(p.size).toBe(n);
+      expect(p.items.length).toBeLessThanOrEqual(n);
+    }
+    expect(devicePlan(input(log), null, 2).items).toHaveLength(2);
+    const server: DailyPlan = { day: TODAY, lang: 'ru', selectedBy: 'ai', items: [{ id: 'topic:read.b', kind: 'topic', module: 'reading', skillId: 'read.b' }] };
+    // A plan without size was built for 4.
+    expect(devicePlan(input(log), server, 4)).toBe(server);
+    expect(devicePlan(input(log), server, 2)).not.toBe(server);
+    expect(devicePlan(input(log), { ...server, size: 2 }, 2).selectedBy).toBe('ai');
+  });
+});
+
 describe('devicePlan', () => {
   it('uses the server plan for today, else a code plan from the answers before today that does not move during the day', () => {
     const server: DailyPlan = { day: TODAY, lang: 'ru', selectedBy: 'ai', rationale: 'Начнём с повторения.', items: [{ id: 'topic:read.b', kind: 'topic', module: 'reading', skillId: 'read.b' }] };

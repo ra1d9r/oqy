@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AchievementId, Answer, AnswerLogEntry, CheckResult, CourseBlock, DailyPlan, Lang, OfflineAnswerResult, Pack, Profile, Review, Task } from '@orleu/core';
+import { localDay } from '@orleu/core';
 import { syncNow, type SyncOutcome } from '../api/sync';
 import { answerCourse as answerCourseFile, downloadCourse as downloadCourseFile, explainCourseAnswer, handInCourse as handInCourseFile, sendCourse, type CourseOutcome } from '../logic/course';
 import { KvCourseFileStore, type CourseFile, type CourseFileStore } from '../storage/courseFile';
@@ -9,7 +10,7 @@ import { translate, type MessageKey, type Params } from '../i18n';
 import { uuidv4 } from '../ids';
 import { pushSettings, signIn as signInAccount, signOut as signOutAccount, signUp as signUpAccount, type AccountOutcome } from '../logic/account';
 import { awaitingAiCount, explainAnswer, pendingWork, registerStudent, submitAnswer, switchLanguage, unsyncedCount } from '../logic/session';
-import { studentStats } from '../logic/stats';
+import { dayJustCounted, studentStats } from '../logic/stats';
 import type { AppStore, StoredAccount, StudentUser } from '../storage/appStore';
 import { AutoSync } from '../sync/autoSync';
 import { probe, type Connection } from '../sync/connectivity';
@@ -46,7 +47,7 @@ interface AppState extends Snapshot {
   syncing: boolean;
   lastSync: SyncOutcome['status'] | null;
   register: (input: Pick<StudentUser, 'name' | 'grade' | 'lang'>) => Promise<void>;
-  updateUser: (patch: Partial<Pick<StudentUser, 'lang' | 'diagnostic' | 'name' | 'grade' | 'avatar' | 'look'>>) => Promise<void>;
+  updateUser: (patch: Partial<Pick<StudentUser, 'lang' | 'diagnostic' | 'name' | 'grade' | 'avatar' | 'look' | 'dailyGoal'>>) => Promise<void>;
   submit: (pack: Pack, task: Task, answer: Answer) => Promise<OfflineAnswerResult>;
   /** Manual sync, the fallback for the automatic one. */
   sync: () => Promise<SyncOutcome>;
@@ -57,6 +58,8 @@ interface AppState extends Snapshot {
   /** What the student is doing right now; null outside a session. */
   setActivity: (activity: Activity) => void;
   inSession: boolean;
+  /** When today was just counted (ms), for the flame's one-time flash; null otherwise. */
+  dayCountedAt: number | null;
   /** Downloads today's course (needs the network). */
   downloadCourse: () => Promise<CourseOutcome>;
   /** Answers a course task into the course file. */
@@ -84,7 +87,7 @@ interface AppState extends Snapshot {
 export type Activity = 'lesson' | 'diagnostic' | 'practice' | 'case' | null;
 export interface AppNotice {
   id: string;
-  event: SyncEvent | { kind: 'achievement'; id: AchievementId };
+  event: SyncEvent | { kind: 'achievement'; id: AchievementId } | { kind: 'dayCounted'; days: number };
 }
 
 const empty: Snapshot = { user: null, profile: null, pack: null, log: [], synced: new Set(), reviews: [], lastSyncAt: null, plan: null, courseFile: null, account: null, examplesSeen: [] };
@@ -99,6 +102,8 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
   // The AI grades a few answers per sync: while grades keep coming, the rest is asked for at once.
   const moreGrades = useRef(false);
   const langChanged = useRef(false);
+  // A new daily goal: the server rebuilds the plan of the day at the next sync, asked for at once.
+  const goalChanged = useRef(false);
   const autoRef = useRef<AutoSync | null>(null);
   const runSyncRef = useRef<() => Promise<SyncOutcome>>(async () => ({ status: 'offline' }));
 
@@ -142,12 +147,16 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
       if (!user) return;
       if (Object.keys(rest).length) await store.saveUser({ ...user, ...rest });
       // With an account the change goes to the server too, now or when there is a network.
-      const shared = ['name', 'grade', 'avatar', 'look'].some((k) => k in rest) || !!lang;
+      const shared = ['name', 'grade', 'avatar', 'look', 'dailyGoal'].some((k) => k in rest) || !!lang;
       if (shared && (await store.loadAccount())) {
         await store.setSettingsDirty(true);
         void autoRef.current?.poke();
       }
       await reload();
+      if ('dailyGoal' in rest) {
+        goalChanged.current = true;
+        void autoRef.current?.poke();
+      }
       if (lang) {
         // Tasks in the new language come at once, or as soon as there is a network.
         langChanged.current = true;
@@ -177,6 +186,7 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
         await reload();
         if (out.status === 'ok') {
           langChanged.current = false;
+          goalChanged.current = false;
           const reviews = await store.loadReviews();
           const events = syncEvents(before, { pack: out.pack, reviews });
           moreGrades.current = events.some((e) => e.kind === 'graded') && awaitingAiCount(await store.readLog(), reviews) > 0;
@@ -203,6 +213,7 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
         probe: () => probe(),
         work: async () => {
           if ((await files.load())?.status === 'queued') return 'now';
+          if (goalChanged.current) return 'now';
           if ((await store.loadSettingsDirty()) && (await store.loadAccount())) return 'now';
           const work = await pendingWork(store);
           if (langChanged.current && (await store.loadUser())?.diagnostic !== 'pending') return 'now';
@@ -234,9 +245,19 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
 
   // Achievements are counted, not stored: a new one is the difference with the last look.
   const earnedRef = useRef<ReadonlySet<AchievementId> | null>(null);
+  // Same for «day counted»: the moment today turned done, for the flame's flash and a notice.
+  const dayRef = useRef<{ day: number; todayDone: boolean } | null>(null);
+  const [dayCountedAt, setDayCountedAt] = useState<number | null>(null);
   useEffect(() => {
     if (!ready) return;
-    const earned = new Set(studentStats(snapshot.log, snapshot.reviews, snapshot.pack).achievements.filter((a) => a.done).map((a) => a.id));
+    const stats = studentStats(snapshot.log, snapshot.reviews, snapshot.pack);
+    const now = { day: localDay(new Date()), todayDone: stats.streak.todayDone };
+    if (dayJustCounted(dayRef.current, now)) {
+      setDayCountedAt(Date.now());
+      setNotices((old) => [...old, { id: uuidv4(), event: { kind: 'dayCounted' as const, days: stats.streak.current } }]);
+    }
+    dayRef.current = now;
+    const earned = new Set(stats.achievements.filter((a) => a.done).map((a) => a.id));
     const before = earnedRef.current;
     earnedRef.current = earned;
     const fresh = before ? [...earned].filter((id) => !before.has(id)) : [];
@@ -372,8 +393,8 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
   );
 
   const value = useMemo<AppState>(
-    () => ({ ...snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, signUp, signIn, signOut }),
-    [snapshot, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, signUp, signIn, signOut],
+    () => ({ ...snapshot, dayCountedAt, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, signUp, signIn, signOut }),
+    [snapshot, dayCountedAt, ready, lang, t, syncing, lastSync, register, updateUser, submit, sync, connection, notices, dismissNotice, setActivity, inSession, downloadCourse, answerCourse, handInCourse, explain, explainCourse, markExampleSeen, signUp, signIn, signOut],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

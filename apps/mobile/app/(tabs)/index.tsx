@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
-import { answersByDay, flamePhase, localDay, resolveLook, streakRow } from '@orleu/core';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { answersByDay, flamePhase, localDay, resolveLook, streakRow, resolveAvatar } from '@orleu/core';
 import { zhumbaktar } from '../../src/logic/library';
 import { routeView } from '../../src/logic/routes';
 import { unsyncedCount } from '../../src/logic/session';
@@ -9,16 +9,16 @@ import { lookProgress, studentStats } from '../../src/logic/stats';
 import type { MessageKey } from '../../src/i18n';
 import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
-import { Flame } from '../../src/ui/Flame';
+import { AnimatedFlame } from '../../src/ui/AnimatedFlame';
 import { Icon } from '../../src/ui/Icon';
-import { Box, Button, Gap, ProgressBar, Row, Screen, Tile, Txt, TypeTag, colors, space } from '../../src/ui/kit';
+import { Avatar, Box, Button, Gap, ProgressBar, Row, Screen, Tile, Txt, TypeTag, colors, space } from '../../src/ui/kit';
 import { fonts } from '../../src/ui/theme';
 
 const WEEK = 7;
 
 /** Home: the day at a glance. Every tile leads to its own place. */
 export default function Home() {
-  const { user, account, pack, log, synced, reviews, plan, connection, syncing, t, lang } = useApp();
+  const { user, account, pack, log, synced, reviews, plan, connection, syncing, t, lang, dayCountedAt } = useApp();
   const now = new Date();
   const today = localDay(now);
   const byDay = answersByDay(log, today);
@@ -26,7 +26,7 @@ export default function Home() {
   const { streak } = stats;
   const look = resolveLook(user?.look, lookProgress(stats));
   // The plan of the day: the server's (AI) plan for today, or the device's own offline.
-  const { done: doneToday, total: DAILY_GOAL } = todayPlan(log, reviews, plan, lang, now);
+  const { done: doneToday, total: DAILY_GOAL } = todayPlan(log, reviews, plan, lang, now, user?.dailyGoal);
   const unsent = unsyncedCount(log, synced);
   const routes = (['reading', 'math'] as const).map((module) => ({ module, view: routeView(module, lang, log) }));
   const cases = user ? zhumbaktar(user.studentId, lang, 'reading', log, reviews).filter((i) => i.type === 'case') : [];
@@ -50,9 +50,15 @@ export default function Home() {
         )}
       </Row>
       <Gap size={space.lg} />
-      <Txt v="d1" header>
-        {user?.name ? t('v2.home.hello', { name: user.name }) : t('v2.home.helloGuest')}
-      </Txt>
+      {/* The avatar next to the greeting: who is learning, one tap to the profile. */}
+      <Pressable onPress={() => router.navigate('/profile')} accessibilityRole="button" accessibilityLabel={t('v2.tab.profile')}>
+        <Row gap={space.md}>
+          <Avatar name={user?.name ?? null} color={user?.avatar?.color} pattern={user?.avatar?.pattern} picture={resolveAvatar(user?.avatar, lookProgress(studentStats(log, reviews, pack)))?.picture} image={user?.avatar?.image} size={52} />
+          <Txt v="d1" header style={{ flex: 1 }} numberOfLines={2}>
+            {user?.name ? t('v2.home.hello', { name: user.name }) : t('v2.home.helloGuest')}
+          </Txt>
+        </Row>
+      </Pressable>
       {account?.expired && (
         <>
           <Gap size={space.md} />
@@ -75,7 +81,7 @@ export default function Home() {
           </View>
           <Txt v="kicker">{t('v2.home.streak')}</Txt>
           <Row gap={6} style={{ marginTop: space.sm }}>
-            <Flame color={look.color} shape={look.shape} phase={flamePhase(streak.current)} width={30} />
+            <AnimatedFlame color={look.color} shape={look.shape} phase={flamePhase(streak.current)} width={30} flash={dayCountedAt} />
             <Txt v="num" style={{ fontSize: 40, lineHeight: 44 }}>
               {streak.current}
             </Txt>
@@ -87,9 +93,10 @@ export default function Home() {
             {weekDays.map((d) => {
               const on = d <= today && (byDay.get(d) ?? 0) > 0;
               const isToday = d === today;
+              const frozen = !on && streak.frozenDays.includes(d);
               return (
-                <View key={d} style={[styles.dot, on && styles.dotOn, isToday && !on && styles.dotToday, d > today && styles.dotAhead]}>
-                  {on ? <Icon name="check" size={10} strokeWidth={3} color={colors.surface} /> : null}
+                <View key={d} style={[styles.dot, on && styles.dotOn, frozen && styles.dotFrozen, isToday && !on && !frozen && styles.dotToday, d > today && styles.dotAhead]}>
+                  {on ? <Icon name="check" size={10} strokeWidth={3} color={colors.surface} /> : frozen ? <Txt v="caption" color={colors.ink} style={{ fontSize: 9, lineHeight: 11 }}>❄</Txt> : null}
                 </View>
               );
             })}
@@ -183,6 +190,7 @@ const styles = StyleSheet.create({
   offline: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: 10, borderRadius: 14, backgroundColor: colors.ink },
   dot: { width: 17, height: 17, borderRadius: 9, borderWidth: 2, borderColor: 'rgba(29,27,58,0.25)', alignItems: 'center', justifyContent: 'center' },
   dotOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  dotFrozen: { backgroundColor: colors.sky, borderColor: colors.blue },
   dotToday: { borderStyle: 'dashed', borderColor: colors.ink },
   dotAhead: { borderColor: 'rgba(29,27,58,0.15)' },
 });

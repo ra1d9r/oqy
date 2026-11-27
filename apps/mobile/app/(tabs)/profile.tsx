@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { answersByDay, localDay } from '@orleu/core';
+import { answersByDay, localDay, resolveAvatar } from '@orleu/core';
 import { SKILLS } from '../../src/content/bundled';
 import { skillTitle, type MessageKey } from '../../src/i18n';
-import { hasLittleEvidence, studentBkt, studentKnowledge, studentReview, studentStats } from '../../src/logic/stats';
+import { hasLittleEvidence, lookProgress, studentBkt, studentKnowledge, studentReview, studentStats } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { Icon } from '../../src/ui/Icon';
-import { Avatar, Box, Button, Gap, IconButton, Panel, ProgressBar, Row, Screen, Txt, colors, space } from '../../src/ui/kit';
+import { Avatar, Box, Button, EmptyHint, Gap, IconButton, Panel, ProgressBar, Row, Screen, Txt, colors, space } from '../../src/ui/kit';
 import { pressShadow } from '../../src/ui/theme';
 
 const SHAPES = ['sq', 'ci', 'di', 'sq', 'ci', 'di', 'sq', 'ci'] as const;
@@ -48,7 +48,7 @@ export default function Profile() {
       <Gap size={space.lg} />
       <Row gap={space.lg}>
         <Pressable onPress={() => router.push('/avatar')} accessibilityRole="button" accessibilityLabel={t('v2.avatar.title')}>
-          <Avatar name={user?.name ?? null} color={user?.avatar?.color} pattern={user?.avatar?.pattern} picture={user?.avatar?.picture} image={user?.avatar?.image} size={84} />
+          <Avatar name={user?.name ?? null} color={user?.avatar?.color} pattern={user?.avatar?.pattern} picture={resolveAvatar(user?.avatar, lookProgress(studentStats(log, reviews, pack)))?.picture} image={user?.avatar?.image} size={84} />
           <View style={styles.pencil}>
             <Icon name="pencil" size={13} strokeWidth={2.2} color={colors.ink} />
           </View>
@@ -99,6 +99,16 @@ export default function Profile() {
         {t('v2.profile.literacy')}
       </Txt>
       <Gap size={space.md} />
+      {knowledge.overall.rate === null ? (
+        // A new student: one clear next step instead of three «мало данных».
+        <EmptyHint
+          icon="bolt"
+          text={t(user?.diagnostic === 'pending' ? 'v2.empty.literacyCheck' : 'v2.empty.literacyTasks')}
+          action={t(user?.diagnostic === 'pending' ? 'v2.empty.checkStart' : 'v2.empty.toTasks')}
+          onAction={() => router.push(user?.diagnostic === 'pending' ? '/diagnostic' : '/practice')}
+        />
+      ) : (
+      <>
       <Row gap={10} style={{ alignItems: 'stretch' }}>
         {rates.map(({ key, label, tint, k }) => (
           <Box key={key} tint={tint} style={styles.stat}>
@@ -118,13 +128,16 @@ export default function Profile() {
       <Txt v="caption" style={{ marginTop: space.sm }}>
         {t('v2.profile.knowledgeNote')}
       </Txt>
+      </>
+      )}
 
       <Gap size={space.xxl} />
       <Txt v="d3" header>
         {t('v2.profile.skills')}
       </Txt>
       <Gap size={space.md} />
-      {(['reading', 'math'] as const).map((module) => {
+      {knowledge.topics.every((x) => hasLittleEvidence(x)) && <EmptyHint icon="book" text={t('v2.empty.skills')} />}
+      {!knowledge.topics.every((x) => hasLittleEvidence(x)) && (['reading', 'math'] as const).map((module) => {
         const math = module === 'math';
         return (
           <Panel key={module} style={{ paddingVertical: 14, marginBottom: space.md }}>
@@ -187,7 +200,8 @@ export default function Profile() {
           {Array.from({ length: daysInMonth }, (_, i) => {
             const day = monthStart + i;
             const n = byDay.get(day) ?? 0;
-            const bg = n === 0 ? colors.line : n < 3 ? '#ffe7a6' : n < 6 ? colors.sun : '#e0a300';
+            // A day a streak freeze covered is blue.
+            const bg = n === 0 ? (streak.frozenDays.includes(day) ? colors.sky : colors.line) : n < 3 ? '#ffe7a6' : n < 6 ? colors.sun : '#e0a300';
             const future = day > today;
             return (
               <View key={day} style={styles.dayCell}>
@@ -207,7 +221,7 @@ export default function Profile() {
           })}
         </View>
         <Txt v="caption" style={{ marginTop: space.md }}>
-          {t('v2.profile.calendarNote')}
+          {t(log.length === 0 ? 'v2.empty.calendar' : 'v2.profile.calendarNote')}
         </Txt>
       </Panel>
 
@@ -216,6 +230,12 @@ export default function Profile() {
         {t('v2.profile.achievements', { done: achievements.filter((a) => a.done).length, total: achievements.length })}
       </Txt>
       <Gap size={space.md} />
+      {achievements.every((a) => !a.done) && (
+        <>
+          <EmptyHint icon="highlight" text={t('v2.empty.achievements')} action={t('v2.empty.toZhumbak')} onAction={() => router.push({ pathname: '/zhumbak', params: { subject: 'reading' } })} />
+          <Gap size={space.md} />
+        </>
+      )}
       <View style={styles.achGrid}>
         {achievements.map((a, i) => {
           const shape = SHAPES[i];

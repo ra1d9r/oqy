@@ -29,6 +29,8 @@ export const StudentUser = z.strictObject({
   avatar: AvatarStyle.optional(),
   /** The flame and its tile (stage 8). */
   look: Look.optional(),
+  /** Daily goal: items in the plan of the day (2, 4 or 6); 4 without it. Synced with the account. */
+  dailyGoal: z.union([z.literal(2), z.literal(4), z.literal(6)]).optional(),
 });
 export type StudentUser = z.infer<typeof StudentUser>;
 

@@ -29,24 +29,69 @@ export function answersByDay(log: readonly AnswerLogEntry[], today: DayNumber, d
 }
 
 export interface Streak {
-  /** Days in a row up to today, or up to yesterday while today has no answer yet. */
+  /** Active days in a row up to today, or up to yesterday while today has no answer yet; frozen days keep it, they do not add. */
   current: number;
   best: number;
   todayDone: boolean;
+  /** Freezes in store now (0..FREEZE.MAX). */
+  freezes: number;
+  /** Missed days a freeze covered, oldest first (yesterday too, when today is still open). */
+  frozenDays: DayNumber[];
+  /** First calendar day of the current streak (frozen days inside it count), null without one. */
+  startDay: DayNumber | null;
 }
+
+/**
+ * Streak freeze: every FREEZE.EARN_EVERY active days in a row earn one,
+ * FREEZE.MAX at most in store. One missed day between two active days uses
+ * one by itself, at most once in FREEZE.COOLDOWN days; two missed days in a
+ * row end the streak. Nothing is ever taken away: a freeze kept stays when a
+ * streak ends. Counted from the log, the same on every device.
+ */
+export const FREEZE = { EARN_EVERY: 7, MAX: 2, COOLDOWN: 7 } as const;
 
 export function streakOf(days: ReadonlyMap<DayNumber, number>, today: DayNumber): Streak {
   const active = [...days].filter(([, n]) => n >= ANSWERS_PER_DAY).map(([day]) => day).sort((a, b) => a - b);
   let best = 0;
   let run = 0;
   let previous = NaN;
+  let freezes = 0;
+  let sinceEarn = 0;
+  let lastFrozen = -Infinity;
+  let start: DayNumber | null = null;
+  let frozen: DayNumber[] = [];
+  const canFreeze = (day: DayNumber) => freezes > 0 && day - lastFrozen >= FREEZE.COOLDOWN;
   for (const day of active) {
-    run = day === previous + 1 ? run + 1 : 1;
+    const gap = day - previous - 1;
+    if (gap === 0) run += 1;
+    else if (gap === 1 && canFreeze(day - 1)) {
+      freezes -= 1;
+      lastFrozen = day - 1;
+      frozen.push(day - 1);
+      run += 1;
+    } else {
+      run = 1;
+      sinceEarn = 0;
+      start = day;
+      frozen = [];
+    }
+    sinceEarn += 1;
+    if (sinceEarn >= FREEZE.EARN_EVERY) {
+      sinceEarn = 0;
+      freezes = Math.min(FREEZE.MAX, freezes + 1);
+    }
     best = Math.max(best, run);
     previous = day;
   }
   const todayDone = previous === today;
-  return { current: todayDone || previous === today - 1 ? run : 0, best, todayDone };
+  let alive = todayDone || previous === today - 1;
+  // Yesterday missed and today still open: a freeze covers yesterday now, so the streak shows unbroken.
+  if (!alive && previous === today - 2 && canFreeze(today - 1)) {
+    freezes -= 1;
+    frozen.push(today - 1);
+    alive = true;
+  }
+  return { current: alive ? run : 0, best, todayDone, freezes, frozenDays: alive ? frozen : [], startDay: alive ? start : null };
 }
 
 export const PERIOD_DAYS = 30;
@@ -208,8 +253,8 @@ export function dayStats(
  * row shows its last days, today last.
  */
 export function streakRow(streak: Streak, today: DayNumber, length = 7): DayNumber[] {
-  const lastDone = streak.todayDone ? today : today - 1;
-  const start = streak.current > 0 ? lastDone - streak.current + 1 : today;
+  // Calendar days of the streak, frozen ones included.
+  const start = streak.current > 0 && streak.startDay !== null ? streak.startDay : today;
   const from = Math.max(start, today - length + 1);
   return Array.from({ length }, (_, i) => from + i);
 }
@@ -233,13 +278,12 @@ export function streakSummary(log: readonly AnswerLogEntry[], today: DayNumber, 
   const streak = streakOf(byDay, today);
   const active = [...byDay].filter(([, n]) => n >= ANSWERS_PER_DAY);
   const answers = active.reduce((s, [, n]) => s + n, 0);
-  const lastDone = streak.todayDone ? today : today - 1;
   return {
     ...streak,
     activeDays30: active.filter(([d]) => d > today - 30).length,
     activeDaysTotal: active.length,
     answersPerDay: active.length ? Math.round((10 * answers) / active.length) / 10 : 0,
-    startedDay: streak.current > 0 ? lastDone - streak.current + 1 : null,
+    startedDay: streak.startDay,
     answersToday: byDay.get(today) ?? 0,
   };
 }

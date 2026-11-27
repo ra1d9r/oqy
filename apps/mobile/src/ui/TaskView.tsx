@@ -475,7 +475,12 @@ export function ExampleView({ example, t }: { example: ClosedTask; t: T }) {
       )}
       <Gap size={space.md} />
       <Box tint="sky" style={{ padding: 14 }}>
-        <Txt v="label">{t('v2.example.answer', { answer: rightAnswerText(example) })}</Txt>
+        <Txt v="label">
+          {/* In «find the error» the answer is the line with the error, not its text (which is wrong). */}
+          {example.format === 'math_find_error' || example.format === 'find_error'
+            ? t('v2.example.errorLine', { n: example.options.findIndex((o) => o.id === example.errorLocation) + 1 })
+            : t('v2.example.answer', { answer: rightAnswerText(example) })}
+        </Txt>
         <Txt v="small" style={{ marginTop: 6 }}>
           {example.explanation}
         </Txt>

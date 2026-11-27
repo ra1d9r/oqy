@@ -24,6 +24,8 @@ export const AccountSettings = z.strictObject({
   /** Stage 8: the avatar and the flame, so they look the same on every device. */
   avatar: AvatarStyle.optional(),
   look: Look.optional(),
+  /** The daily goal (items in the plan of the day), the same on every device. */
+  dailyGoal: z.union([z.literal(2), z.literal(4), z.literal(6)]).optional(),
 });
 export type AccountSettings = z.infer<typeof AccountSettings>;
 

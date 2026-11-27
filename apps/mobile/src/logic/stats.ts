@@ -94,3 +94,12 @@ export function studentBkt(log: readonly AnswerLogEntry[], reviews: readonly Rev
   const tasks = new Map([...BUNDLED_TASKS, ...(pack?.tasks ?? [])].map((t) => [t.id, t]));
   return bktOf({ log, reviews, skills: SKILLS, taskOf: (id) => tasks.get(id), today: localDay(now), isDiagnostic: (id) => DIAGNOSTIC_PACK_IDS.has(id) });
 }
+
+/**
+ * The day has just been counted: the same local day, and today turned from
+ * «no answer yet» to «done». The first look after starting the app never
+ * counts (`before` is null), so reopening the app does not celebrate again.
+ */
+export function dayJustCounted(before: { day: number; todayDone: boolean } | null, after: { day: number; todayDone: boolean }): boolean {
+  return !!before && before.day === after.day && !before.todayDone && after.todayDone;
+}
