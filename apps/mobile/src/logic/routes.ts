@@ -76,8 +76,10 @@ export function drillSource(studentId: string, module: ModuleName, lang: Lang, c
 export function reviewSource(studentId: string, lang: Lang, skillId: string, log: readonly AnswerLogEntry[], day: number, n?: number): SessionSource | null {
   const pack = reviewPack(BUNDLED_TASKS, studentId, lang, skillId, day);
   if (!pack) return null;
-  // A teacher's assignment asks for more than the usual three tasks of a review.
-  const queue = n ? reviewTasks(pack, log, n) : reviewTasks(pack, log);
+  // A teacher's assignment: `n` more tasks now. reviewTasks counts its n for the whole day's pack
+  // (it takes off what was answered in it today), so those are added back: n is what is left to do.
+  const answeredToday = n ? pack.tasks.filter((t) => log.some((e) => e.packId === pack.id && e.taskId === t.id)).length : 0;
+  const queue = n ? reviewTasks(pack, log, n + answeredToday) : reviewTasks(pack, log);
   return queue.length ? { pack, queue, logged: true } : null;
 }
 

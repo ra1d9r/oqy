@@ -385,6 +385,12 @@ export class MemoryStorage implements Storage {
       for (const m of cls.members) if (m.studentId === from) m.studentId = to;
       cls.members = cls.members.filter((m, i, all) => all.findIndex((x) => x.studentId === m.studentId) === i);
     }
+    // One class at a time, as joinClass keeps it: if the guest and the account were in different classes, the latest join stays.
+    const memberships = Object.values(this.data.classes).flatMap((cls) => cls.members.filter((m) => m.studentId === to).map((m) => ({ cls, m })));
+    if (memberships.length > 1) {
+      const keep = memberships.reduce((a, b) => (Date.parse(b.m.joinedAt) > Date.parse(a.m.joinedAt) ? b : a));
+      for (const { cls } of memberships) if (cls !== keep.cls) cls.members = cls.members.filter((m) => m.studentId !== to);
+    }
     this.persist();
   }
 

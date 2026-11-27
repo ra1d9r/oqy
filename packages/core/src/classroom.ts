@@ -105,7 +105,8 @@ export type ClassAssignmentRow = z.infer<typeof ClassAssignmentRow>;
 /** What a student asks: the open assignments of their class. */
 export const ClassTasksRequest = z.strictObject({ studentId: z.string().min(1).max(64) });
 export type ClassTasksRequest = z.infer<typeof ClassTasksRequest>;
-export const ClassTasks = z.strictObject({ name: z.string(), assignments: z.array(ClassAssignment) });
+/** `code`: the class this student is in, so a device that did not join it (another phone, after a new login) shows it too. */
+export const ClassTasks = z.strictObject({ name: z.string(), code: z.string().optional(), assignments: z.array(ClassAssignment) });
 export type ClassTasks = z.infer<typeof ClassTasks>;
 
 export const ClassOverview = z.strictObject({

@@ -26,10 +26,15 @@ export function ClassTasks({ compact = false }: { compact?: boolean }) {
   useEffect(() => {
     let live = true;
     void (async () => {
-      if (!user || !(await deviceStore.loadClass())) return;
+      if (!user) return;
+      // Asked even when this device never joined: the class is the student's, not the phone's (another device, a new login).
       const out = await loadClassTasks(deviceStore);
       if (!live) return;
-      if (out.status === 'ok') setList(out.value.assignments);
+      if (out.status === 'ok') {
+        setList(out.value.assignments);
+        const mine = await deviceStore.loadClass();
+        if (out.value.code && (mine?.code !== out.value.code || mine?.name !== out.value.name)) await deviceStore.saveClass({ code: out.value.code, name: out.value.name });
+      }
       // The class is gone on the server: forget it here too.
       else if (out.status === 'not_found') await deviceStore.clearClass();
     })();
@@ -54,7 +59,7 @@ export function ClassTasks({ compact = false }: { compact?: boolean }) {
           <Txt v="label">{done >= a.count ? t('v2.class.taskDone', { topic: topic(a.skillId) }) : t('v2.class.taskProgress', { topic: topic(a.skillId), done, count: a.count })}</Txt>
           <ProgressBar value={(100 * done) / a.count} color={colors.blue} track="rgba(29,27,58,0.12)" />
           {done < a.count && (
-            <Button small title={t('v2.class.taskStart')} onPress={() => router.push({ pathname: '/session', params: { mode: 'review', skill: a.skillId, n: String(a.count) } })} />
+            <Button small title={t('v2.class.taskStart')} onPress={() => router.push({ pathname: '/session', params: { mode: 'review', skill: a.skillId, n: String(a.count - done) } })} />
           )}
         </View>
       ))}

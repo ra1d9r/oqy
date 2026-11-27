@@ -301,11 +301,16 @@ export class AppStore implements LocalStore {
     return (await this.read(RECEIVED_CARDS, z.array(ReceivedCard))) ?? [];
   }
 
-  /** Keeps a card; a newer card of the same student (same class and name) replaces the older one. */
+  /**
+   * Keeps a card; a newer card of the same student (same class and name) replaces the older one.
+   * A card with no name cannot be told apart from another student's, so it is never merged:
+   * only the very same card scanned twice is kept once.
+   */
   saveReceivedCard(entry: ReceivedCard) {
     return this.serial(async () => {
       const list = (await this.read(RECEIVED_CARDS, z.array(ReceivedCard))) ?? [];
-      const same = (c: ReceivedCard) => c.card.k === entry.card.k && (c.card.n ?? '') === (entry.card.n ?? '');
+      const same = (c: ReceivedCard) =>
+        c.card.k === entry.card.k && (entry.card.n !== null ? c.card.n === entry.card.n : JSON.stringify(c.card) === JSON.stringify(entry.card));
       const older = list.find(same);
       // An older card than the one already here changes nothing.
       if (older && older.card.t > entry.card.t) return;

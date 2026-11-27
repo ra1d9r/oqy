@@ -219,10 +219,24 @@ export class AuthService {
     return ok({ recoveryCode });
   }
 
-  /** A signed-in account asks for a new recovery code (the first one, or after losing it); the old one stops working. */
-  async newRecovery(authorization: string | undefined): Promise<AuthResult<RecoveryResponse>> {
+  /**
+   * A signed-in account asks for a new recovery code (the first one, or after
+   * losing it); the old one stops working. The password is checked like a
+   * login (same pauses), so a stolen login token cannot take the account over.
+   */
+  async newRecovery(authorization: string | undefined, password: string, ip: string): Promise<AuthResult<RecoveryResponse>> {
     const who = await this.accountOf(authorization);
     if (!who.ok) return who;
+    const { guard } = this.deps;
+    const emailKey = `recovery-email:${who.account.email}`;
+    const ipKey = `recovery-ip:${ip}`;
+    const started = guard.begin([
+      [emailKey, EMAIL_PAUSE],
+      [ipKey, IP_PAUSE],
+    ]);
+    if (!started.ok) return fail(429, 'too_many_attempts', Math.ceil(started.waitMs / 1000));
+    if (!(await verifyPassword(password, who.account.passwordHash))) return fail(403, 'wrong_credentials', Math.ceil(guard.waitMs(emailKey, EMAIL_PAUSE) / 1000));
+    guard.succeeded(emailKey, ipKey);
     const recoveryCode = newRecoveryCode();
     await this.deps.storage.saveAccountSecrets(who.account.id, { recoveryHash: recoveryHashOf(recoveryCode) });
     return ok({ recoveryCode });

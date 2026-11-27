@@ -3,7 +3,7 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
-import { AccountSettings, ResetPasswordRequest, ClassAssignRequest, ClassTasksRequest, ClassUnassignRequest, ClassCreateRequest, ClassJoinRequest, ClassLeaveRequest, DEFAULT_TZ_OFFSET_MINUTES, methodsMetrics, recallVerdict, CourseRequest, CourseSubmission, LoginRequest, RefreshRequest, RegisterRequest, SyncRequest } from '@orleu/core';
+import { AccountSettings, NewRecoveryRequest, ResetPasswordRequest, ClassAssignRequest, ClassTasksRequest, ClassUnassignRequest, ClassCreateRequest, ClassJoinRequest, ClassLeaveRequest, DEFAULT_TZ_OFFSET_MINUTES, methodsMetrics, recallVerdict, CourseRequest, CourseSubmission, LoginRequest, RefreshRequest, RegisterRequest, SyncRequest } from '@orleu/core';
 import { AuthService, authBody, bearerToken, type AuthFailure, type AuthResult } from './auth';
 import { ClassService } from './classes';
 import { issueCourse, submitCourse } from './course';
@@ -133,10 +133,12 @@ export function createApp(deps: SyncDeps, opts: AppOptions = {}) {
   authRoute('/auth/logout', RefreshRequest, (data) => auth.logout(data));
   // Forgotten password: the recovery code given at sign-up sets a new one. No email is involved.
   authRoute('/auth/reset', ResetPasswordRequest, (data, c) => auth.resetPassword(data, clientIp(c)));
-  // A signed-in account gets a new recovery code (its first, or a replacement).
+  // A signed-in account gets a new recovery code (its first, or a replacement), with its password.
   app.post('/auth/recovery', limit(MAX_AUTH_BODY_BYTES), async (c) => {
     if (opts.authLimiter && !opts.authLimiter.allow(clientIp(c))) return c.json({ error: 'too many requests' }, 429, { 'Retry-After': '30' });
-    const out = await auth.newRecovery(c.req.header('authorization'));
+    const parsed = await parseBody(c, NewRecoveryRequest);
+    if (!('data' in parsed)) return c.json({ error: 'invalid_request', details: parsed.details }, 400);
+    const out = await auth.newRecovery(c.req.header('authorization'), parsed.data.password, clientIp(c));
     return out.ok ? c.json(out.body, 200, { 'Cache-Control': 'no-store' }) : failure(c, out);
   });
 

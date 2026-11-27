@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Redirect, router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { newRecoveryCode } from '../src/logic/account';
 import { unsyncedCount } from '../src/logic/session';
 import { useApp } from '../src/state/AppState';
@@ -18,7 +18,10 @@ export default function Settings() {
   const [goalOpen, setGoalOpen] = useState(false);
   const [unsentOnLogout, setUnsentOnLogout] = useState<number | null>(null);
   const [recovery, setRecovery] = useState<string | null>(null);
-  const [recoveryFailed, setRecoveryFailed] = useState(false);
+  // A new code replaces the written-down one: first ask (with the password), then show it until «я сохранил».
+  const [asking, setAsking] = useState(false);
+  const [password, setPassword] = useState('');
+  const [recoveryFailed, setRecoveryFailed] = useState<'wrong' | 'other' | null>(null);
   if (!ready) return <Loading />;
   if (!user) return <Redirect href="/welcome" />;
   const unsent = unsyncedCount(log, synced);
@@ -45,20 +48,45 @@ export default function Settings() {
             </Txt>
             <Gap size={space.sm} />
             {recovery ? (
-              <RecoveryCode code={recovery} t={t} />
-            ) : (
+              <RecoveryCode code={recovery} t={t} onDone={() => setRecovery(null)} />
+            ) : asking ? (
               <>
+                <Txt v="small" color={colors.ink}>
+                  {t('v2.recovery.confirm')}
+                </Txt>
+                <Gap size={space.sm} />
+                <TextInput
+                  style={styles.input}
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoComplete="current-password"
+                  maxLength={128}
+                  placeholder={t('v2.recovery.password')}
+                  placeholderTextColor={colors.ink3}
+                  accessibilityLabel={t('v2.recovery.password')}
+                />
+                <Gap size={space.sm} />
                 <Button
                   small
-                  kind="secondary"
-                  title={t('v2.recovery.make')}
+                  title={t('v2.recovery.makeSure')}
+                  disabled={!password}
                   onPress={async () => {
-                    setRecoveryFailed(false);
-                    const out = await newRecoveryCode(deviceStore);
-                    if (out.status === 'ok') setRecovery(out.recoveryCode);
-                    else setRecoveryFailed(true);
+                    setRecoveryFailed(null);
+                    const out = await newRecoveryCode(deviceStore, password);
+                    if (out.status === 'ok') {
+                      setRecovery(out.recoveryCode);
+                      setAsking(false);
+                      setPassword('');
+                    } else setRecoveryFailed(out.status === 'wrong' ? 'wrong' : 'other');
                   }}
                 />
+                <Button small kind="ghost" title={t('v2.common.cancel')} onPress={() => { setAsking(false); setPassword(''); setRecoveryFailed(null); }} />
+              </>
+            ) : (
+              <>
+                <Button small kind="secondary" title={t('v2.recovery.make')} onPress={() => setAsking(true)} />
                 <Txt v="caption" style={{ marginTop: 4 }}>
                   {t('v2.recovery.makeNote')}
                 </Txt>
@@ -66,7 +94,7 @@ export default function Settings() {
             )}
             {recoveryFailed && (
               <Txt v="caption" color={colors.ink} style={{ marginTop: 4 }}>
-                {t('v2.recovery.err')}
+                {t(recoveryFailed === 'wrong' ? 'v2.recovery.errWrong' : 'v2.recovery.err')}
               </Txt>
             )}
           </Panel>
@@ -193,6 +221,7 @@ function SettingRow({ icon, title, sub, action, onPress }: { icon: IconName; tit
 }
 
 const styles = StyleSheet.create({
+  input: { height: 48, borderRadius: 12, borderWidth: 2, borderColor: colors.ink, backgroundColor: colors.surface, paddingHorizontal: 12, fontSize: 16, color: colors.ink },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
   ico: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.locked, alignItems: 'center', justifyContent: 'center' },
 });

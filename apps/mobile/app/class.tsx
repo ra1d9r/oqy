@@ -3,7 +3,7 @@ import { Redirect } from 'expo-router';
 import { Platform, StyleSheet, TextInput } from 'react-native';
 import { encodeResultCard, isClassCode, localDay, resultCardOf } from '@orleu/core';
 import { apiBaseUrl } from '../src/api/http';
-import { joinClass, leaveClass, type ClassOutcome } from '../src/api/classroom';
+import { joinClass, leaveClass, loadClassTasks, type ClassOutcome } from '../src/api/classroom';
 import { studentClassRow } from '../src/logic/stats';
 import { useApp } from '../src/state/AppState';
 import { deviceStore } from '../src/storage/device';
@@ -39,7 +39,18 @@ export default function SchoolClass() {
   const [left, setLeft] = useState(false);
 
   useEffect(() => {
-    void deviceStore.loadClass().then(setMine);
+    void (async () => {
+      const local = await deviceStore.loadClass();
+      setMine(local);
+      if (local) return;
+      // This device never joined, but the student may be in a class (another phone, a new login): ask the server.
+      const out = await loadClassTasks(deviceStore);
+      if (out.status === 'ok' && out.value.code) {
+        const found = { code: out.value.code, name: out.value.name };
+        await deviceStore.saveClass(found);
+        setMine(found);
+      }
+    })();
   }, []);
 
   if (!ready || mine === undefined) return <Loading />;

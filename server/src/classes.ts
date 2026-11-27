@@ -80,7 +80,9 @@ export class ClassService {
     );
     const dayOf = dayAtOffset(DEFAULT_TZ_OFFSET_MINUTES);
     const today = dayOf(now);
-    const out = classOverview({ students, skills: this.deps.skills, taskOf: (id) => byId.get(id), today, dayOf });
+    // The level check counts as it does everywhere else (the student's profile, their QR card): the same numbers for the teacher.
+    const isDiagnostic = (packId: string) => this.deps.fixedPacks?.some((d) => d.id === packId && (d.kind ?? 'closed') === 'closed') ?? false;
+    const out = classOverview({ students, skills: this.deps.skills, taskOf: (id) => byId.get(id), isDiagnostic, today, dayOf });
     const assignments = (cls.assignments ?? []).map((a) => ({
       ...a,
       completed: students.filter((s) => assignmentProgress(s.log, a, (id) => byId.get(id)) >= a.count).length,
@@ -114,7 +116,7 @@ export class ClassService {
     const cls = await this.deps.storage.getClassOfStudent(studentId);
     if (!cls) return fail(404, 'not_in_class');
     const now = (this.deps.now ?? (() => new Date()))().getTime();
-    return { ok: true, body: { name: cls.name, assignments: (cls.assignments ?? []).filter((a) => a.dueAt === null || Date.parse(a.dueAt) >= now) } };
+    return { ok: true, body: { name: cls.name, code: cls.code, assignments: (cls.assignments ?? []).filter((a) => a.dueAt === null || Date.parse(a.dueAt) >= now) } };
   }
 
   private async classOfKey(teacherKey: string | undefined) {
