@@ -70,6 +70,14 @@ export const radius = { sm: 12, md: 16, lg: 20 } as const;
 /** Outline and hard shadow of everything that can be pressed. */
 export const stroke = 2;
 export const pressShadow = { boxShadow: `0px 3px 0px 0px ${colors.ink}` } as const;
+/** The same shadow pushed in: a pressed button sits 2 px lower on it. */
+export const pressedShadow = { boxShadow: `0px 1px 0px 0px ${colors.ink}` } as const;
+
+/** Dialogs: a thicker outline and a short hard shadow. */
+export const strokeThick = 2.5;
+export const hardShadow = { boxShadow: `0px 2px 0px 0px ${colors.ink}` } as const;
+/** The plate under the active tab. */
+export const lavender = '#e4dcff';
 
 /** Content never gets wider than a phone column on a desktop browser. */
 export const COLUMN_WIDTH = 480;
