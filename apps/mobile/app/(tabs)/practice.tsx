@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router, type Href } from 'expo-router';
 import { View } from 'react-native';
-import { zhumbakLevel, type ModuleName, type PlanItem, DAILY_GOALS, PLAN_SIZE } from '@orleu/core';
+import { zhumbakLevel, type ModuleName, type PlanItem, PLAN_SIZE } from '@orleu/core';
 import { SKILLS, taskById } from '../../src/content/bundled';
 import { skillTitle, type MessageKey } from '../../src/i18n';
 import { planItemHref, todayPlan, type TodayPlan } from '../../src/logic/plan';
@@ -10,12 +10,12 @@ import { aiReviews, remainingTasks } from '../../src/logic/session';
 import { Review } from '../../src/ui/Review';
 import { studentReview } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
+import { Appear } from '../../src/ui/anim';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
+import { GoalDialog } from '../../src/ui/GoalDialog';
 import { Icon } from '../../src/ui/Icon';
-import { Gap, Row, Screen, Seg, Tile, Txt, TypeTag, colors, space, EmptyHint, Chip } from '../../src/ui/kit';
+import { Gap, Row, Screen, Tile, Txt, TypeTag, colors, space, EmptyHint, Chip } from '../../src/ui/kit';
 import type { Tint } from '../../src/ui/theme';
-
-type Section = 'today' | ModuleName;
 
 interface TodayItem {
   key: string;
@@ -28,12 +28,14 @@ interface TodayItem {
 }
 
 /**
- * Practice: today's tasks (reading and maths mixed), or free training in a
- * subject, where the student first picks the format: жұмбақтар or tests.
+ * Practice: today's tasks, reading and maths mixed; the subject is on the tag
+ * of each card. The routes are on their own tab and the жұмбақтар library on
+ * «Дело», so there is no subject switch here; free tests by chapter stay at
+ * the bottom.
  */
 export default function Practice() {
-  const { user, pack, log, synced, reviews, plan, courseFile, t, lang, updateUser } = useApp();
-  const [section, setSection] = useState<Section>('today');
+  const { user, pack, log, synced, reviews, plan, courseFile, t, lang } = useApp();
+  const [goalOpen, setGoalOpen] = useState(false);
   const left = pack ? remainingTasks(pack, log, synced).length : 0;
   // AI reviews of the latest «почему?» answers (methods): the student sees what the AI thought of the reasoning.
   const whys = aiReviews(log, reviews, 2, ['explanation']);
@@ -61,76 +63,60 @@ export default function Practice() {
     });
   }
 
+  const goal = user?.dailyGoal ?? PLAN_SIZE;
   return (
-    <Screen padTop={space.md}>
+    <Screen padTop={space.md} overlay={<GoalDialog visible={goalOpen} onClose={() => setGoalOpen(false)} />}>
       <Txt v="d1" header>
         {t('v2.tab.practice')}
       </Txt>
-      <Gap size={space.lg} />
-      <Seg
-        items={[
-          { key: 'today', label: t('v2.practice.today') },
-          { key: 'reading', label: t('v2.subject.read') },
-          { key: 'math', label: t('v2.subject.math') },
-        ]}
-        value={section}
-        onChange={setSection}
-      />
-
-      {section === 'today' ? (
+      <Gap size={space.xl} />
+      <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <View style={{ flex: 1 }}>
+          <Txt v="d3" header>
+            {t('v2.practice.todayTitle')}
+          </Txt>
+          <Txt v="caption" color={colors.ink2} style={{ marginTop: 2 }}>
+            {t('v2.practice.doneOf', { n: progress.done, total: progress.total })}
+          </Txt>
+        </View>
+        {/* The daily goal: how many items the plan of the day has. Done items stay when it changes. */}
+        {user && <Chip role="button" label={t('v2.goal.chip', { n: goal })} icon="pencil" a11yLabel={t('v2.goal.edit', { n: goal })} onPress={() => setGoalOpen(true)} />}
+      </Row>
+      <Txt v="small" style={{ marginTop: space.sm }}>
+        {progress.plan.rationale ?? t('v2.practice.todayBody')}
+      </Txt>
+      <Gap size={space.md} />
+      {progress.total > 0 && progress.done === progress.total && (
+        <>
+          <EmptyHint icon="check" text={t('v2.empty.allDone')} />
+          <Gap size={space.md} />
+        </>
+      )}
+      {today.map((x, i) => (
+        <Appear key={x.key} index={i}>
+          <TaskTile item={x} t={t} />
+        </Appear>
+      ))}
+      {whys.length > 0 && (
         <>
           <Gap size={space.xl} />
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Txt v="d3" header>
-              {t('v2.practice.todayTitle')}
-            </Txt>
-            <Txt v="caption">{t('v2.practice.doneOf', { n: progress.done, total: progress.total })}</Txt>
-          </Row>
-          <Txt v="small" style={{ marginTop: 4 }}>
-            {progress.plan.rationale ?? t('v2.practice.todayBody')}
+          <Txt v="d3" header>
+            {t('v2.why.recent')}
           </Txt>
-          {/* Daily goal: how many items the plan of the day has. Done items stay when it changes. */}
-          {user && (
-            <Row gap={space.sm} style={{ marginTop: space.md, alignItems: 'center', flexWrap: 'wrap' }}>
-              <Txt v="caption">{t('v2.goal.label')}</Txt>
-              {DAILY_GOALS.map((g) => (
-                <Chip key={g} label={t(`v2.goal.${g}` as MessageKey)} on={(user.dailyGoal ?? PLAN_SIZE) === g} onPress={() => void updateUser({ dailyGoal: g })} />
-              ))}
-            </Row>
-          )}
-          <Gap size={space.md} />
-          {progress.total > 0 && progress.done === progress.total && (
-            <>
-              <EmptyHint icon="check" text={t('v2.empty.allDone')} />
-              <Gap size={space.md} />
-            </>
-          )}
-          {today.map((x) => (
-            <TaskTile key={x.key} item={x} t={t} />
-          ))}
-          {whys.length > 0 && (
-            <>
-              <Gap size={space.xl} />
-              <Txt v="d3" header>
-                {t('v2.why.recent')}
-              </Txt>
-              <Txt v="small" style={{ marginTop: 4 }}>
-                {t('v2.why.recentBody')}
-              </Txt>
-              {whys.map((r) => {
-                const task = taskById(r.taskId);
-                return (
-                  <View key={r.entryId} style={{ marginTop: space.lg }}>
-                    <Review review={r} t={t} task={task ? (task.format === 'investigation' ? task.title : task.question) : undefined} />
-                  </View>
-                );
-              })}
-            </>
-          )}
+          <Txt v="small" style={{ marginTop: 4 }}>
+            {t('v2.why.recentBody')}
+          </Txt>
+          {whys.map((r) => {
+            const task = taskById(r.taskId);
+            return (
+              <View key={r.entryId} style={{ marginTop: space.lg }}>
+                <Review review={r} t={t} task={task ? (task.format === 'investigation' ? task.title : task.question) : undefined} />
+              </View>
+            );
+          })}
         </>
-      ) : (
-        <Formats module={section} />
       )}
+      <FreeTests />
     </Screen>
   );
 }
@@ -235,40 +221,45 @@ function TaskTile({ item, t }: { item: TodayItem; t: (k: MessageKey) => string }
   );
 }
 
-/** A subject: pick the format first. */
-function Formats({ module }: { module: ModuleName }) {
+/**
+ * Free training: tests by route chapter, checked on the device, never moving
+ * the route. Moved here from the old subject switch, so it stays one tap away.
+ */
+function FreeTests() {
   const { t } = useApp();
-  const math = module === 'math';
   return (
     <>
-      <Gap size={space.lg} />
-      <Txt v="small">{t('v2.practice.freeNote')}</Txt>
+      <Gap size={space.xl} />
+      <Txt v="d3" header>
+        {t('v2.practice.free')}
+      </Txt>
+      <Txt v="small" style={{ marginTop: 4 }}>
+        {t('v2.practice.freeBody')}
+      </Txt>
       <Gap size={space.md} />
-      <Tile tint="sun" style={{ minHeight: 150 }} onPress={() => router.push({ pathname: '/zhumbak', params: { subject: module } })} label={t('v2.zh.title')}>
-        <FigmaSvg name="lensQ" width={62} style={{ position: 'absolute', right: 12, top: 12 }} />
-        <View style={{ marginTop: 56 }}>
-          <TypeTag label={t('v2.zh.title')} icon="lens" />
-        </View>
-        <Txt v="d3" style={{ marginTop: space.sm }}>
-          {t(math ? 'v2.practice.zhTitleMath' : 'v2.practice.zhTitle')}
-        </Txt>
-        <Txt v="small" color={colors.ink} style={{ marginTop: 4 }}>
-          {t(math ? 'v2.practice.zhMath' : 'v2.practice.zhRead')}
-        </Txt>
-      </Tile>
-      <Gap size={space.md} />
-      <Tile tint="sky" style={{ minHeight: 150 }} onPress={() => router.push({ pathname: '/tests', params: { subject: module } })} label={t('v2.practice.testsTitle')}>
-        <FigmaSvg name={math ? 'mathGraph' : 'rmReading'} width={math ? 74 : 82} style={{ position: 'absolute', right: 12, top: 12 }} />
-        <View style={{ marginTop: 56 }}>
-          <TypeTag label={t('v2.practice.tests')} icon="practice" />
-        </View>
-        <Txt v="d3" style={{ marginTop: space.sm }}>
-          {t('v2.practice.testsTitle')}
-        </Txt>
-        <Txt v="small" color={colors.ink} style={{ marginTop: 4 }}>
-          {t(math ? 'v2.practice.testsMath' : 'v2.practice.testsRead')}
-        </Txt>
-      </Tile>
+      <Row gap={space.md} style={{ alignItems: 'stretch' }}>
+        {(['reading', 'math'] as const).map((module) => {
+          const math = module === 'math';
+          const subject = t(math ? 'v2.subject.math' : 'v2.subject.read');
+          return (
+            <Tile
+              key={module}
+              tint={math ? 'sky' : 'sun'}
+              style={{ flex: 1, padding: 14, minHeight: 132 }}
+              onPress={() => router.push({ pathname: '/tests', params: { subject: module } })}
+              label={`${t('v2.practice.tests')} · ${subject}`}
+            >
+              <FigmaSvg name={math ? 'mathGraph' : 'rmReading'} width={math ? 50 : 56} style={{ position: 'absolute', right: 8, top: 8 }} />
+              <View style={{ marginTop: 44 }}>
+                <TypeTag label={t('v2.practice.tests')} icon="practice" />
+              </View>
+              <Txt v="label" style={{ marginTop: space.sm }}>
+                {subject}
+              </Txt>
+            </Tile>
+          );
+        })}
+      </Row>
     </>
   );
 }
