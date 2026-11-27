@@ -6,6 +6,7 @@ import type { MessageKey } from '../src/i18n';
 import { HARD_UNLOCK, zhumbaktar, type ZhItem, type ZhType } from '../src/logic/library';
 import { taskTitle } from '../src/logic/session';
 import { useApp } from '../src/state/AppState';
+import { Appear } from '../src/ui/anim';
 import { FigmaSvg } from '../src/ui/FigmaSvg';
 import { Icon } from '../src/ui/Icon';
 import type { IconName } from '../src/ui/icons';
@@ -40,10 +41,10 @@ export default function Zhumbaktar() {
         ))}
       </ScrollView>
       <Gap size={space.lg} />
-      {shown.map((item) => (
-        <View key={item.task.id} style={{ marginBottom: space.md }}>
+      {shown.map((item, i) => (
+        <Appear key={item.task.id} index={i} style={{ marginBottom: space.md }}>
           <ItemTile item={item} />
-        </View>
+        </Appear>
       ))}
       <Gap size={space.sm} />
       <Notice text={t('v2.zh.levels', { n: HARD_UNLOCK })} />

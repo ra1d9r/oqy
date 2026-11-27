@@ -7,6 +7,7 @@ import { currentPackSource, drillSource, reviewSource, routeView, stepSource, zh
 import type { MessageKey } from '../src/i18n';
 import { useApp } from '../src/state/AppState';
 import { Box, Button, Gap, IconButton, Loading, Notice, ProgressBar, Screen, Seg, Txt, colors, space } from '../src/ui/kit';
+import { useCountUp } from '../src/ui/anim';
 import { goHome } from '../src/ui/nav';
 import { markCaseSeen } from '../src/ui/CaseOfDay';
 import { ExampleSteps } from '../src/ui/ExampleSteps';
@@ -266,6 +267,7 @@ const toScore = (s: { score: number; maxScore: number }) => ({ score: s.score, m
 /** The end of a session: the score, and for a route step whether it is passed and what opens next. */
 function Finish({ mode, source, score }: { mode: Mode; source: SessionSource | null; score: { score: number; max: number } }) {
   const { t, lang, log } = useApp();
+  const shownScore = useCountUp(score.score);
   const step = source?.step;
   const view = step ? routeView(step.module, lang, log) : null;
   const state = step && view ? view.states.find((s) => s.step.id === step.stepId) : undefined;
@@ -318,7 +320,7 @@ function Finish({ mode, source, score }: { mode: Mode; source: SessionSource | n
           {title}
         </Txt>
         <Gap size={space.sm} />
-        {score.max > 0 && <Txt v="num">{t('session.finishedScore', { score: score.score, max: score.max })}</Txt>}
+        {score.max > 0 && <Txt v="num">{t('session.finishedScore', { score: shownScore, max: score.max })}</Txt>}
         <Txt v="small" color={colors.ink} style={{ marginTop: space.sm }}>
           {passed ? (next ? t('v2.session.opened', { n: next.index + 1, title: next.step.title }) : t('v2.session.routeDone')) : source && !source.logged ? t('v2.session.notCounted') : ''}
         </Txt>

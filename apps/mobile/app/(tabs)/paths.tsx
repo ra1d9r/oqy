@@ -8,6 +8,7 @@ import { SKILLS, taskById } from '../../src/content/bundled';
 import { subjectLevels } from '../../src/logic/plan';
 import { routeView } from '../../src/logic/routes';
 import { useApp } from '../../src/state/AppState';
+import { Appear } from '../../src/ui/anim';
 import { CenterDialog } from '../../src/ui/CenterDialog';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
 import type { FigmaSvgName } from '../../src/ui/figmaSvgs';
@@ -71,22 +72,24 @@ export default function Paths() {
           onChange={setModule}
         />
         <Gap size={space.md} />
-        <Panel style={{ paddingVertical: 14 }}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Txt v="label">{t('v2.paths.progress', { n: view.done, total: view.states.length })}</Txt>
-            <View style={[styles.tag, { backgroundColor: c.soft }]}>
-              <Txt v="caption" color={colors.ink} style={{ fontFamily: fonts.extra }}>
-                {t(`v2.paths.level.${level}`)}
-              </Txt>
+        <Appear index={0}>
+          <Panel style={{ paddingVertical: 14 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Txt v="label">{t('v2.paths.progress', { n: view.done, total: view.states.length })}</Txt>
+              <View style={[styles.tag, { backgroundColor: c.soft }]}>
+                <Txt v="caption" color={colors.ink} style={{ fontFamily: fonts.extra }}>
+                  {t(`v2.paths.level.${level}`)}
+                </Txt>
+              </View>
+            </Row>
+            <View style={{ marginTop: space.sm }}>
+              <ProgressBar value={(view.done / view.states.length) * 100} color={c.color} />
             </View>
-          </Row>
-          <View style={{ marginTop: space.sm }}>
-            <ProgressBar value={(view.done / view.states.length) * 100} color={c.color} />
-          </View>
-          <Txt v="caption" style={{ marginTop: space.sm }}>
-            {t(`v2.paths.levelNote.${module === 'math' ? 'math' : 'read'}.${level}`)}
-          </Txt>
-        </Panel>
+            <Txt v="caption" style={{ marginTop: space.sm }}>
+              {t(`v2.paths.levelNote.${module === 'math' ? 'math' : 'read'}.${level}`)}
+            </Txt>
+          </Panel>
+        </Appear>
         {lang === 'kk' && view.route.lang !== 'kk' && (
           <>
             <Gap size={space.md} />
@@ -108,7 +111,7 @@ export default function Paths() {
             const top = blockTop;
             blockTop += 70 + H;
             return (
-              <View key={chapter.id} style={{ marginTop: 10 }}>
+              <Appear key={chapter.id} index={ci + 1} style={{ marginTop: 10 }}>
                 <View style={styles.unitHead}>
                   <View style={[styles.unitNo, { backgroundColor: done === states.length ? c.done : isCurrentChapter ? c.soft : colors.locked }]}>
                     {done === states.length ? <Icon name="check" size={16} strokeWidth={2.4} color={colors.ink} /> : <Txt v="d3">{ci + 1}</Txt>}
@@ -149,7 +152,7 @@ export default function Paths() {
                     );
                   })}
                 </View>
-              </View>
+              </Appear>
             );
           })}
         </View>
