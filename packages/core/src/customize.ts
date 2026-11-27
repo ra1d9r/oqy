@@ -3,7 +3,7 @@ import type { AchievementId } from './stats';
 
 /**
  * Customisation (stage 8): the avatar and the streak flame with the
- * background of its tile on the home screen. Presets only, no free colours.
+ * background and the pattern of its tile on the home screen. Presets only, no free colours.
  * Some presets open with the best streak or an achievement; both are counted
  * from the log, so every device of the student opens the same ones. The flame
  * also grows with the current streak (its phase). No pets, no penalties.
@@ -39,6 +39,8 @@ export const Look = z.strictObject({
   flameColor: z.string().min(1).max(32),
   flameShape: z.string().min(1).max(32),
   tile: z.string().min(1).max(32),
+  /** Optional, so looks saved before patterns stay valid. */
+  tilePattern: z.string().min(1).max(32).optional(),
 });
 export type Look = z.infer<typeof Look>;
 
@@ -57,6 +59,11 @@ export interface FlameShape {
 export interface TileBg {
   id: string;
   color: string;
+  unlock: Unlock;
+}
+
+export interface TilePatternPreset {
+  id: string;
   unlock: Unlock;
 }
 
@@ -88,7 +95,18 @@ export const TILE_BGS: readonly TileBg[] = [
   { id: 'lilac', color: '#ece3ff', unlock: { kind: 'achievement', id: 'offlineHero' } },
 ];
 
-export const DEFAULT_LOOK: Look = { flameColor: 'fire', flameShape: 'classic', tile: 'sun' };
+/** A pattern over the tile's colour, drawn by the app (see TilePattern on the phone). */
+export const TILE_PATTERNS: readonly TilePatternPreset[] = [
+  { id: 'none', unlock: free },
+  { id: 'dots', unlock: free },
+  { id: 'stripes', unlock: free },
+  { id: 'waves', unlock: { kind: 'streak', days: 3 } },
+  { id: 'stars', unlock: { kind: 'streak', days: 7 } },
+  { id: 'zigzag', unlock: { kind: 'achievement', id: 'allFormats' } },
+  { id: 'ornament', unlock: { kind: 'streak', days: 14 } },
+];
+
+export const DEFAULT_LOOK: Look = { flameColor: 'fire', flameShape: 'classic', tile: 'sun', tilePattern: 'none' };
 
 export interface Progress {
   /** Best streak ever, in days: an opened preset stays open when the streak breaks. */
@@ -103,13 +121,14 @@ export function isUnlocked(unlock: Unlock, p: Progress): boolean {
 }
 
 /** The look as shown: a saved id that is unknown or not open yet gives way to the default. */
-export function resolveLook(look: Partial<Look> | undefined, p: Progress): { color: FlameColor; shape: FlameShape; tile: TileBg } {
+export function resolveLook(look: Partial<Look> | undefined, p: Progress): { color: FlameColor; shape: FlameShape; tile: TileBg; pattern: TilePatternPreset } {
   const pick = <T extends { id: string; unlock: Unlock }>(list: readonly T[], id: string | undefined, fallback: string): T =>
     list.find((x) => x.id === id && isUnlocked(x.unlock, p)) ?? list.find((x) => x.id === fallback)!;
   return {
     color: pick(FLAME_COLORS, look?.flameColor, DEFAULT_LOOK.flameColor),
     shape: pick(FLAME_SHAPES, look?.flameShape, DEFAULT_LOOK.flameShape),
     tile: pick(TILE_BGS, look?.tile, DEFAULT_LOOK.tile),
+    pattern: pick(TILE_PATTERNS, look?.tilePattern, 'none'),
   };
 }
 
