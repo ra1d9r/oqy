@@ -7,7 +7,7 @@ import { skillTitle, type MessageKey } from '../../src/i18n';
 import { hasLittleEvidence, studentBkt, studentKnowledge, studentReview, studentStats } from '../../src/logic/stats';
 import { useApp } from '../../src/state/AppState';
 import { Icon } from '../../src/ui/Icon';
-import { Avatar, Box, Button, Gap, IconButton, Panel, ProgressBar, Row, Screen, Txt, colors, space } from '../../src/ui/kit';
+import { Avatar, Box, Button, EmptyHint, Gap, IconButton, Panel, ProgressBar, Row, Screen, Txt, colors, space } from '../../src/ui/kit';
 import { pressShadow } from '../../src/ui/theme';
 
 const SHAPES = ['sq', 'ci', 'di', 'sq', 'ci', 'di', 'sq', 'ci'] as const;
@@ -99,6 +99,16 @@ export default function Profile() {
         {t('v2.profile.literacy')}
       </Txt>
       <Gap size={space.md} />
+      {knowledge.overall.rate === null ? (
+        // A new student: one clear next step instead of three «мало данных».
+        <EmptyHint
+          icon="bolt"
+          text={t(user?.diagnostic === 'pending' ? 'v2.empty.literacyCheck' : 'v2.empty.literacyTasks')}
+          action={t(user?.diagnostic === 'pending' ? 'v2.empty.checkStart' : 'v2.empty.toTasks')}
+          onAction={() => router.push(user?.diagnostic === 'pending' ? '/diagnostic' : '/practice')}
+        />
+      ) : (
+      <>
       <Row gap={10} style={{ alignItems: 'stretch' }}>
         {rates.map(({ key, label, tint, k }) => (
           <Box key={key} tint={tint} style={styles.stat}>
@@ -118,13 +128,16 @@ export default function Profile() {
       <Txt v="caption" style={{ marginTop: space.sm }}>
         {t('v2.profile.knowledgeNote')}
       </Txt>
+      </>
+      )}
 
       <Gap size={space.xxl} />
       <Txt v="d3" header>
         {t('v2.profile.skills')}
       </Txt>
       <Gap size={space.md} />
-      {(['reading', 'math'] as const).map((module) => {
+      {knowledge.topics.every((x) => hasLittleEvidence(x)) && <EmptyHint icon="book" text={t('v2.empty.skills')} />}
+      {!knowledge.topics.every((x) => hasLittleEvidence(x)) && (['reading', 'math'] as const).map((module) => {
         const math = module === 'math';
         return (
           <Panel key={module} style={{ paddingVertical: 14, marginBottom: space.md }}>
@@ -207,7 +220,7 @@ export default function Profile() {
           })}
         </View>
         <Txt v="caption" style={{ marginTop: space.md }}>
-          {t('v2.profile.calendarNote')}
+          {t(log.length === 0 ? 'v2.empty.calendar' : 'v2.profile.calendarNote')}
         </Txt>
       </Panel>
 
@@ -216,6 +229,12 @@ export default function Profile() {
         {t('v2.profile.achievements', { done: achievements.filter((a) => a.done).length, total: achievements.length })}
       </Txt>
       <Gap size={space.md} />
+      {achievements.every((a) => !a.done) && (
+        <>
+          <EmptyHint icon="highlight" text={t('v2.empty.achievements')} action={t('v2.empty.toZhumbak')} onAction={() => router.push({ pathname: '/zhumbak', params: { subject: 'reading' } })} />
+          <Gap size={space.md} />
+        </>
+      )}
       <View style={styles.achGrid}>
         {achievements.map((a, i) => {
           const shape = SHAPES[i];

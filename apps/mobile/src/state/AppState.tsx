@@ -46,7 +46,7 @@ interface AppState extends Snapshot {
   syncing: boolean;
   lastSync: SyncOutcome['status'] | null;
   register: (input: Pick<StudentUser, 'name' | 'grade' | 'lang'>) => Promise<void>;
-  updateUser: (patch: Partial<Pick<StudentUser, 'lang' | 'diagnostic' | 'name' | 'grade' | 'avatar' | 'look'>>) => Promise<void>;
+  updateUser: (patch: Partial<Pick<StudentUser, 'lang' | 'diagnostic' | 'name' | 'grade' | 'avatar' | 'look' | 'dailyGoal'>>) => Promise<void>;
   submit: (pack: Pack, task: Task, answer: Answer) => Promise<OfflineAnswerResult>;
   /** Manual sync, the fallback for the automatic one. */
   sync: () => Promise<SyncOutcome>;
@@ -99,6 +99,8 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
   // The AI grades a few answers per sync: while grades keep coming, the rest is asked for at once.
   const moreGrades = useRef(false);
   const langChanged = useRef(false);
+  // A new daily goal: the server rebuilds the plan of the day at the next sync, asked for at once.
+  const goalChanged = useRef(false);
   const autoRef = useRef<AutoSync | null>(null);
   const runSyncRef = useRef<() => Promise<SyncOutcome>>(async () => ({ status: 'offline' }));
 
@@ -142,12 +144,16 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
       if (!user) return;
       if (Object.keys(rest).length) await store.saveUser({ ...user, ...rest });
       // With an account the change goes to the server too, now or when there is a network.
-      const shared = ['name', 'grade', 'avatar', 'look'].some((k) => k in rest) || !!lang;
+      const shared = ['name', 'grade', 'avatar', 'look', 'dailyGoal'].some((k) => k in rest) || !!lang;
       if (shared && (await store.loadAccount())) {
         await store.setSettingsDirty(true);
         void autoRef.current?.poke();
       }
       await reload();
+      if ('dailyGoal' in rest) {
+        goalChanged.current = true;
+        void autoRef.current?.poke();
+      }
       if (lang) {
         // Tasks in the new language come at once, or as soon as there is a network.
         langChanged.current = true;
@@ -177,6 +183,7 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
         await reload();
         if (out.status === 'ok') {
           langChanged.current = false;
+          goalChanged.current = false;
           const reviews = await store.loadReviews();
           const events = syncEvents(before, { pack: out.pack, reviews });
           moreGrades.current = events.some((e) => e.kind === 'graded') && awaitingAiCount(await store.readLog(), reviews) > 0;
@@ -203,6 +210,7 @@ export function AppStateProvider({ store, courseFiles, children }: { store: AppS
         probe: () => probe(),
         work: async () => {
           if ((await files.load())?.status === 'queued') return 'now';
+          if (goalChanged.current) return 'now';
           if ((await store.loadSettingsDirty()) && (await store.loadAccount())) return 'now';
           const work = await pendingWork(store);
           if (langChanged.current && (await store.loadUser())?.diagnostic !== 'pending') return 'now';

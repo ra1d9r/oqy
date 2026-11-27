@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { answersByDay, flamePhase, localDay, resolveLook, streakRow } from '@orleu/core';
 import { zhumbaktar } from '../../src/logic/library';
 import { routeView } from '../../src/logic/routes';
@@ -11,7 +11,7 @@ import { useApp } from '../../src/state/AppState';
 import { FigmaSvg } from '../../src/ui/FigmaSvg';
 import { Flame } from '../../src/ui/Flame';
 import { Icon } from '../../src/ui/Icon';
-import { Box, Button, Gap, ProgressBar, Row, Screen, Tile, Txt, TypeTag, colors, space } from '../../src/ui/kit';
+import { Avatar, Box, Button, Gap, ProgressBar, Row, Screen, Tile, Txt, TypeTag, colors, space } from '../../src/ui/kit';
 import { fonts } from '../../src/ui/theme';
 
 const WEEK = 7;
@@ -26,7 +26,7 @@ export default function Home() {
   const { streak } = stats;
   const look = resolveLook(user?.look, lookProgress(stats));
   // The plan of the day: the server's (AI) plan for today, or the device's own offline.
-  const { done: doneToday, total: DAILY_GOAL } = todayPlan(log, reviews, plan, lang, now);
+  const { done: doneToday, total: DAILY_GOAL } = todayPlan(log, reviews, plan, lang, now, user?.dailyGoal);
   const unsent = unsyncedCount(log, synced);
   const routes = (['reading', 'math'] as const).map((module) => ({ module, view: routeView(module, lang, log) }));
   const cases = user ? zhumbaktar(user.studentId, lang, 'reading', log, reviews).filter((i) => i.type === 'case') : [];
@@ -50,9 +50,15 @@ export default function Home() {
         )}
       </Row>
       <Gap size={space.lg} />
-      <Txt v="d1" header>
-        {user?.name ? t('v2.home.hello', { name: user.name }) : t('v2.home.helloGuest')}
-      </Txt>
+      {/* The avatar next to the greeting: who is learning, one tap to the profile. */}
+      <Pressable onPress={() => router.navigate('/profile')} accessibilityRole="button" accessibilityLabel={t('v2.tab.profile')}>
+        <Row gap={space.md}>
+          <Avatar name={user?.name ?? null} color={user?.avatar?.color} pattern={user?.avatar?.pattern} picture={user?.avatar?.picture} image={user?.avatar?.image} size={52} />
+          <Txt v="d1" header style={{ flex: 1 }} numberOfLines={2}>
+            {user?.name ? t('v2.home.hello', { name: user.name }) : t('v2.home.helloGuest')}
+          </Txt>
+        </Row>
+      </Pressable>
       {account?.expired && (
         <>
           <Gap size={space.md} />

@@ -84,6 +84,19 @@ describe('/sync returns the plan of the day', () => {
     expect(new Set(res.plan!.items.map((i) => i.module))).toEqual(new Set(['reading', 'math']));
   });
 
+  it('builds the plan for the student\'s daily goal and rebuilds it when the goal changes', async () => {
+    const { diagnostic, answer, sync } = await setup();
+    for (const [i, task] of diagnostic.tasks.entries()) await answer(diagnostic, task, i % 2 ? wrong : (correctAnswerOf as (t: Task) => Answer));
+    const six = await sync({ planSize: 6 });
+    expect(six.plan).toMatchObject({ size: 6 });
+    expect(six.plan!.items).toHaveLength(6);
+    const two = await sync({ planSize: 2 });
+    expect(two.plan).toMatchObject({ size: 2 });
+    expect(two.plan!.items).toHaveLength(2);
+    const def = await sync({ planSize: undefined });
+    expect(def.plan!.items).toHaveLength(PLAN_SIZE);
+  });
+
   it('counts the day by the device clock', async () => {
     const late = new Date('2026-11-25T20:00:00.000Z'); // 01:00 on the 26th in Astana
     const storage = new MemoryStorage();

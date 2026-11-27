@@ -521,6 +521,8 @@ export const SyncRequest = z.strictObject({
    * without it the server uses Kazakhstan time.
    */
   tzOffsetMinutes: z.number().int().min(-840).max(840).optional(),
+  /** The student's daily goal: items in the plan of the day. Optional: 4 without it. */
+  planSize: z.union([z.literal(2), z.literal(4), z.literal(6)]).optional(),
 });
 export type SyncRequest = z.infer<typeof SyncRequest>;
 
@@ -552,7 +554,9 @@ export const DailyPlan = z.strictObject({
   /** Local day of the student (days since 1970-01-01). */
   day: z.number().int().nonnegative(),
   lang: Lang,
-  items: z.array(PlanItem).max(4),
+  items: z.array(PlanItem).max(6),
+  /** The student's daily goal the plan was built for (2, 4 or 6 items); absent in plans made before the goal, which had 4. */
+  size: z.number().int().min(2).max(6).optional(),
   selectedBy: z.enum(['ai', 'code']),
   /** A short note for the student from the AI; code drops it if it shows numbers or levels. */
   rationale: z.string().min(1).max(300).optional(),

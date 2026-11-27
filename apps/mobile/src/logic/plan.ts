@@ -1,4 +1,5 @@
 import {
+  PLAN_SIZE,
   devicePlan,
   localDay,
   planProgress,
@@ -44,9 +45,10 @@ export interface TodayPlan {
  * today and the student's language, else the code plan from the answers
  * before today. Done marks come from the log, so they work offline.
  */
-export function todayPlan(log: readonly AnswerLogEntry[], reviews: readonly Review[], stored: DailyPlan | null, lang: Lang, now: Date = new Date()): TodayPlan {
+export function todayPlan(log: readonly AnswerLogEntry[], reviews: readonly Review[], stored: DailyPlan | null, lang: Lang, now: Date = new Date(), goal: number = PLAN_SIZE): TodayPlan {
   const input = planInputOf(log, reviews, lang, now);
-  const plan = devicePlan(input, stored);
+  // The server's plan if it was built for this goal, else the device's own of that size.
+  const plan = devicePlan(input, stored, goal);
   return { plan, ...planProgress(plan, { log, pool: BUNDLED_TASKS, routes: input.routes }) };
 }
 

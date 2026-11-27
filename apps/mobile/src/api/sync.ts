@@ -64,7 +64,7 @@ export async function syncNow(store: AppStore, opts: SyncOptions = {}): Promise<
   let batches = syncBatches(entriesToSend(await store.readLog(), await store.loadSyncedIds(), await store.loadReviews()));
   let whole = false;
   for (let i = 0; ; i++) {
-    const request: SyncRequest = { ...(await buildSyncRequest(store, user.studentId, batches[i]!)), lang: user.lang, tzOffsetMinutes: deviceTzOffset() };
+    const request: SyncRequest = { ...(await buildSyncRequest(store, user.studentId, batches[i]!)), lang: user.lang, tzOffsetMinutes: deviceTzOffset(), ...(user.dailyGoal ? { planSize: user.dailyGoal } : {}) };
     const reply = await post(store, request, opts);
     if ('status' in reply) return reply;
     if (reply.profile.version < request.profileVersion && !whole) {
