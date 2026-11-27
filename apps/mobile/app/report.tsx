@@ -44,6 +44,11 @@ export default function Report() {
     const s = report.subjects[m];
     return s.rate === null || s.level === null ? t('v2.report.noData') : `${s.rate} % — ${t(`v2.report.level.${s.level}`)}`;
   };
+  // «Было → стало»: the share of the level check answered right against the subject rate now.
+  const growth = (m: ModuleName) => {
+    const s = report.subjects[m];
+    return s.start && s.rate !== null ? t('v2.report.growth', { start: Math.round((100 * s.start.score) / s.start.max), now: s.rate }) : null;
+  };
   const tips = [
     t('v2.report.tipMinutes', { n: user.dailyMinutes ?? 15 }),
     t('v2.report.tipRetell'),
@@ -53,7 +58,7 @@ export default function Report() {
   const text = [
     t('v2.report.shareHead', { name, date }),
     `${t('v2.report.week')}: ${t('v2.report.days')} — ${report.week.activeDays}, ${t('v2.report.answers')} — ${report.week.answers}, ${t('v2.report.steps')} — ${report.week.stepsPassed}.`,
-    `${subjectName('reading')}: ${levelText('reading')}. ${subjectName('math')}: ${levelText('math')}.`,
+    `${subjectName('reading')}: ${levelText('reading')}${growth('reading') ? ` (${growth('reading')})` : ''}. ${subjectName('math')}: ${levelText('math')}${growth('math') ? ` (${growth('math')})` : ''}.`,
     ...(report.good.length ? [`${t('v2.report.good')}: ${report.good.map(topic).join(', ')}.`] : []),
     ...(report.work.length ? [`${t('v2.report.work')}: ${report.work.map(topic).join(', ')}.`] : []),
     t('v2.report.streak', { n: report.streak.current, best: report.streak.best }),
@@ -129,7 +134,7 @@ export default function Report() {
                   </Txt>
                   {s.start && (
                     <Txt v="caption" color={colors.ink2} style={{ marginTop: 4 }}>
-                      {t('v2.report.start', { score: s.start.score, max: s.start.max })}
+                      {growth(m) ?? t('v2.report.start', { score: s.start.score, max: s.start.max })}
                     </Txt>
                   )}
                 </Box>
