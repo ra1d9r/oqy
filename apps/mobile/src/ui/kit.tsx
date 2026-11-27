@@ -13,12 +13,17 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
+import Animated from 'react-native-reanimated';
 import type { AvatarPicture } from '@orleu/core';
+import { PopIn, ProgressFill, useAnswerMotion, usePressMotion } from './anim';
+import { haptic } from './motion';
 import { AVATAR_PICTURE_SVG } from './avatarPictures';
 import { Icon } from './Icon';
 import type { IconName } from './icons';
 import { KazakhScript, kazakhDisplayFont } from './script';
-import { colors, fonts, pressShadow, radius, space, stroke, tints, type, type Tint, type TypeName } from './theme';
+import { colors, fonts, pressShadow, pressedShadow, radius, space, stroke, tints, type, type Tint, type TypeName } from './theme';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /**
  * The design kit. One rule runs through it: what can be pressed has an ink
@@ -87,12 +92,15 @@ export function Screen({
   header,
   bg = colors.bg,
   padTop = space.sm,
+  overlay,
 }: {
   children: ReactNode;
   footer?: ReactNode;
   header?: ReactNode;
   bg?: string;
   padTop?: number;
+  /** A CenterDialog: drawn over this screen only, outside the scroll. */
+  overlay?: ReactNode;
 }) {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: bg }]} edges={['top', 'left', 'right']}>
@@ -101,6 +109,7 @@ export function Screen({
         {children}
       </ScrollView>
       {footer ? <View style={[styles.footer, { backgroundColor: bg }]}>{footer}</View> : null}
+      {overlay}
     </SafeAreaView>
   );
 }
@@ -127,7 +136,7 @@ export function IconButton({ icon, label, onPress, framed }: { icon: IconName; l
       accessibilityRole="button"
       accessibilityLabel={label}
       aria-disabled={!onPress}
-      style={[styles.iconBtn, framed && styles.iconFramed, !onPress && { opacity: 0.35 }]}
+      style={({ pressed }) => [styles.iconBtn, framed && styles.iconFramed, pressed && { backgroundColor: colors.line }, !onPress && { opacity: 0.35 }]}
     >
       <Icon name={icon} color={colors.ink} />
     </Pressable>
@@ -188,28 +197,36 @@ export function Button({
 }) {
   const { run, pending } = useGuardedPress(onPress);
   const off = !!disabled || pending;
+  const press = usePressMotion();
   return (
-    <Pressable
-      onPress={run}
+    <AnimatedPressable
+      onPress={() => {
+        if (kind === 'primary') haptic.tap();
+        run();
+      }}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       disabled={off}
       accessibilityRole="button"
+      accessibilityLabel={title}
       aria-disabled={off}
-      style={({ pressed }) =>
+      style={[
         StyleSheet.flatten([
           styles.button,
           small && styles.buttonSmall,
           kind === 'primary' && { backgroundColor: colors.button },
           kind === 'secondary' && { backgroundColor: colors.surface },
           kind === 'ghost' && styles.buttonGhost,
-          kind !== 'ghost' && !off && !pressed && pressShadow,
-          pressed && kind !== 'ghost' && styles.pressed,
+          kind !== 'ghost' && !off && (press.pressed ? pressedShadow : pressShadow),
+          press.pressed && kind === 'ghost' && { backgroundColor: colors.line },
           off && styles.off,
-        ])
-      }
+        ]),
+        press.style,
+      ]}
     >
       {pending ? <ActivityIndicator color={colors.ink} /> : icon ? <Icon name={icon} size={18} color={colors.ink} /> : null}
       {!pending && <Txt v="button" style={small ? { fontSize: 14 } : null}>{title}</Txt>}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -231,23 +248,22 @@ export function Tile({
   flat?: boolean;
 }) {
   const { run } = useGuardedPress(onPress);
+  const press = usePressMotion();
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={onPress ? run : undefined}
+      onPressIn={onPress ? press.onPressIn : undefined}
+      onPressOut={onPress ? press.onPressOut : undefined}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={label}
-      style={({ pressed }) =>
-        StyleSheet.flatten([
-          styles.tile,
-          { backgroundColor: tints[tint] },
-          flat ? styles.tileFlat : pressed ? styles.pressed : pressShadow,
-          style,
-        ])
-      }
+      style={[
+        StyleSheet.flatten([styles.tile, { backgroundColor: tints[tint] }, flat ? styles.tileFlat : press.pressed ? pressedShadow : pressShadow, style]),
+        press.style,
+      ]}
     >
       {children}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -281,13 +297,37 @@ export function Panel({ children, style }: { children: ReactNode; style?: StyleP
 /** Kept for older screens. */
 export const Card = Panel;
 
-export function Chip({ label, on, onPress }: { label: string; on?: boolean; onPress: () => void }) {
+export function Chip({
+  label,
+  on,
+  onPress,
+  role = 'radio',
+  a11yLabel,
+  icon,
+}: {
+  label: string;
+  on?: boolean;
+  onPress: () => void;
+  role?: 'radio' | 'button';
+  a11yLabel?: string;
+  icon?: IconName;
+}) {
+  const press = usePressMotion();
   return (
-    <Pressable onPress={onPress} accessibilityRole="radio" aria-checked={!!on} style={[styles.chip, on && styles.chipOn]}>
+    <AnimatedPressable
+      onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      accessibilityRole={role}
+      accessibilityLabel={a11yLabel}
+      aria-checked={role === 'radio' ? !!on : undefined}
+      style={[StyleSheet.flatten([styles.chip, on && styles.chipOn, press.pressed && !on && { backgroundColor: colors.locked }]), press.style]}
+    >
       <Txt v="label" color={on ? colors.surface : colors.ink} style={{ fontSize: 13.5 }}>
         {label}
       </Txt>
-    </Pressable>
+      {icon ? <Icon name={icon} size={14} strokeWidth={2.2} color={on ? colors.surface : colors.ink} /> : null}
+    </AnimatedPressable>
   );
 }
 export const Pill = ({ text, onPress, selected }: { text: string; onPress: () => void; selected: boolean }) => (
@@ -309,7 +349,7 @@ export function Seg<K extends string>({
       {items.map((it) => {
         const on = it.key === value;
         return (
-          <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" aria-selected={on} style={[styles.segItem, on && styles.segOn]}>
+          <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" aria-selected={on} style={({ pressed }) => [styles.segItem, pressed && !on && { backgroundColor: colors.locked }, on && styles.segOn]}>
             {it.icon ? <Icon name={it.icon} size={17} color={on ? colors.surface : colors.ink} /> : null}
             <Txt v="label" color={on ? colors.surface : colors.ink} style={{ fontSize: 14 }}>
               {it.label}
@@ -363,7 +403,7 @@ export function ProgressBar({ value, color = colors.ink, track = colors.line }: 
   const pct = Math.max(0, Math.min(100, value));
   return (
     <View style={[styles.track, { backgroundColor: track }]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}>
-      <View style={[styles.fill, { width: `${pct}%`, backgroundColor: color }]} />
+      <ProgressFill pct={pct} color={color} />
     </View>
   );
 }
@@ -390,6 +430,8 @@ export function Choice({
   onPress,
   tone,
   disabled,
+  multi,
+  extra,
 }: {
   marker: string;
   text: string;
@@ -397,27 +439,57 @@ export function Choice({
   onPress?: () => void;
   tone?: 'good' | 'bad' | 'warn';
   disabled?: boolean;
+  /** Several can be marked: a checkbox, not a radio. */
+  multi?: boolean;
+  /** Under the text: a tag shown after the answer. */
+  extra?: ReactNode;
 }) {
+  const press = usePressMotion();
+  // A right pick hops, a wrong one shakes; the right option the student missed just lights up.
+  const motion = useAnswerMotion(tone === 'good' && selected ? 'right' : tone === 'bad' ? 'wrong' : null);
   const toneStyle = tone === 'good' ? styles.choiceGood : tone === 'bad' ? styles.choiceBad : tone === 'warn' ? styles.choiceWarn : null;
   const markBg = tone === 'good' ? colors.ok : tone === 'bad' ? colors.bad : selected ? colors.ink : 'transparent';
+  const off = disabled || !onPress;
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled || !onPress}
-      accessibilityRole="radio"
-      aria-checked={!!selected}
-      aria-disabled={!!disabled}
-      style={StyleSheet.flatten([styles.choice, selected && !tone && [styles.choiceSel, pressShadow], toneStyle])}
-    >
-      <View style={[styles.marker, { backgroundColor: markBg, borderColor: tone === 'good' ? colors.ok : tone === 'bad' ? colors.bad : colors.ink }]}>
-        <Txt v="label" color={markBg === 'transparent' ? colors.ink : colors.surface} style={{ fontSize: 13 }}>
-          {marker}
-        </Txt>
-      </View>
-      <Txt v="label" style={{ flex: 1, fontFamily: fonts.semi, lineHeight: 21 }}>
-        {text}
-      </Txt>
-    </Pressable>
+    <Animated.View style={[{ marginBottom: space.sm }, motion]}>
+      <AnimatedPressable
+        onPress={() => {
+          haptic.select();
+          onPress?.();
+        }}
+        onPressIn={off ? undefined : press.onPressIn}
+        onPressOut={off ? undefined : press.onPressOut}
+        disabled={off}
+        accessibilityRole={multi ? 'checkbox' : 'radio'}
+        accessibilityLabel={`${marker}. ${text}`}
+        aria-checked={!!selected}
+        aria-disabled={!!disabled}
+        style={[
+          StyleSheet.flatten([styles.choice, press.pressed && !selected && { borderColor: colors.ink2 }, selected && !tone && [styles.choiceSel, pressShadow], toneStyle]),
+          press.style,
+        ]}
+      >
+        <View style={[styles.marker, { backgroundColor: markBg, borderColor: tone === 'good' ? colors.ok : tone === 'bad' ? colors.bad : colors.ink }]}>
+          {tone === 'good' ? (
+            <PopIn>
+              <Icon name="check" size={16} strokeWidth={3} color={colors.surface} />
+            </PopIn>
+          ) : tone === 'bad' ? (
+            <Icon name="close" size={14} strokeWidth={3} color={colors.surface} />
+          ) : (
+            <Txt v="label" color={markBg === 'transparent' ? colors.ink : colors.surface} style={{ fontSize: 13 }}>
+              {marker}
+            </Txt>
+          )}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Txt v="label" style={{ fontFamily: fonts.semi, lineHeight: 21 }}>
+            {text}
+          </Txt>
+          {extra}
+        </View>
+      </AnimatedPressable>
+    </Animated.View>
   );
 }
 
@@ -503,13 +575,12 @@ const styles = StyleSheet.create({
   },
   buttonSmall: { minHeight: 40, borderRadius: radius.sm, paddingHorizontal: 14, alignSelf: 'flex-start' },
   buttonGhost: { borderWidth: 0, backgroundColor: 'transparent' },
-  pressed: { transform: [{ translateY: 3 }] },
   off: { opacity: 0.45 },
   tile: { borderWidth: stroke, borderColor: colors.ink, borderRadius: radius.lg, padding: space.lg, overflow: 'hidden' },
   tileFlat: { borderColor: colors.line2 },
   box: { borderRadius: 18, paddingVertical: 14, paddingHorizontal: space.lg },
   panel: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 18, paddingHorizontal: space.lg },
-  chip: { height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: stroke, borderColor: colors.ink, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  chip: { height: 44, flexDirection: 'row', gap: 6, paddingHorizontal: 16, borderRadius: 18, borderWidth: stroke, borderColor: colors.ink, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   chipOn: { backgroundColor: colors.ink },
   seg: { flexDirection: 'row', backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.ink, borderRadius: 14, padding: 3, gap: 3 },
   segItem: { flex: 1, height: 38, borderRadius: 10, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
@@ -519,7 +590,6 @@ const styles = StyleSheet.create({
   diff: { flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
   diffBar: { width: 5, borderRadius: 2 },
   track: { height: 8, borderRadius: 4, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4 },
   notice: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14 },
   choice: {
     flexDirection: 'row',
@@ -530,13 +600,12 @@ const styles = StyleSheet.create({
     borderWidth: stroke,
     borderColor: colors.line2,
     backgroundColor: colors.surface,
-    marginBottom: space.sm,
   },
   choiceSel: { borderColor: colors.ink },
   choiceGood: { borderColor: colors.ok, backgroundColor: colors.okSoft },
   choiceBad: { borderColor: colors.bad, backgroundColor: colors.badSoft },
   choiceWarn: { borderColor: colors.sun, backgroundColor: colors.sunSoft },
-  marker: { width: 26, height: 26, borderRadius: 8, borderWidth: stroke, alignItems: 'center', justifyContent: 'center' },
+  marker: { width: 28, height: 28, borderRadius: 8, borderWidth: stroke, alignItems: 'center', justifyContent: 'center' },
   avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: stroke, borderColor: colors.ink },
   patStripe: { position: 'absolute', backgroundColor: 'rgba(255,255,255,0.22)', transform: [{ rotate: '45deg' }] },
   patDot: { position: 'absolute', backgroundColor: 'rgba(255,255,255,0.2)' },
