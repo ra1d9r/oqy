@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { MAX_FREE_TEXT, errorsFound, hintsOf, isClosedTask, recallVerdict, rightAnswerText, type Answer, type ClosedTask, type Task } from '@orleu/core';
+import { MAX_FREE_TEXT, errorsFound, hintsOf, isClosedTask, recallVerdict, type Answer, type Task } from '@orleu/core';
 import type { MessageKey, Params } from '../i18n';
 import { parseTyped, type Selection } from '../logic/session';
 import { ErrorHuntView, InvestigationView, NumericInput, RiddleView } from './formats';
@@ -526,52 +526,6 @@ export function WhyBox({ t, status, onSend, onSkip }: { t: T; status: 'ask' | 's
           </View>
         </>
       )}
-    </View>
-  );
-}
-
-/** Worked example: a solved task of a new topic, read before the first task of it. */
-export function ExampleView({ example, t }: { example: ClosedTask; t: T }) {
-  const body = example.format === 'riddle' ? [example.body, ...example.facts.map((f, i) => `${i + 1}. ${f}`)].join('\n') : example.body;
-  const lines = example.format === 'math_find_error' ? example.options : null;
-  const wrongLine = example.format === 'math_find_error' ? example.errorLocation : null;
-  return (
-    <View>
-      <Txt v="kicker" color={colors.blue}>
-        {t('v2.example.title').toUpperCase()}
-      </Txt>
-      <Txt v="small" style={{ marginTop: 4 }}>
-        {t(lines ? 'v2.example.bodyError' : 'v2.example.body')}
-      </Txt>
-      <Gap size={space.md} />
-      <View style={styles.doc}>
-        <Txt v="reading" style={{ fontSize: 15, lineHeight: 24 }}>
-          {body}
-        </Txt>
-      </View>
-      <Gap size={space.md} />
-      <Txt v="label">{example.question}</Txt>
-      {lines && (
-        <View style={{ marginTop: space.sm }}>
-          {lines.map((o, i) => (
-            <Txt key={o.id} v="small" color={o.id === wrongLine ? colors.bad : colors.ink} style={{ marginTop: 4, fontFamily: o.id === wrongLine ? fonts.bold : undefined }}>
-              {`${i + 1}. ${o.text}${o.id === wrongLine ? `  ← ${t('v2.example.errorHere')}` : ''}`}
-            </Txt>
-          ))}
-        </View>
-      )}
-      <Gap size={space.md} />
-      <Box tint="sky" style={{ padding: 14 }}>
-        <Txt v="label">
-          {/* In «find the error» the answer is the line with the error, not its text (which is wrong). */}
-          {example.format === 'math_find_error' || example.format === 'find_error'
-            ? t('v2.example.errorLine', { n: example.options.findIndex((o) => o.id === example.errorLocation) + 1 })
-            : t('v2.example.answer', { answer: rightAnswerText(example) })}
-        </Txt>
-        <Txt v="small" style={{ marginTop: 6 }}>
-          {example.explanation}
-        </Txt>
-      </Box>
     </View>
   );
 }

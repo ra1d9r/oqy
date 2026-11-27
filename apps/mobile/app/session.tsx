@@ -8,7 +8,8 @@ import type { MessageKey } from '../src/i18n';
 import { useApp } from '../src/state/AppState';
 import { Box, Button, Gap, IconButton, Loading, Notice, ProgressBar, Screen, Seg, Txt, colors, space } from '../src/ui/kit';
 import { goHome } from '../src/ui/nav';
-import { ExampleView, ResultView, TaskView, WhyBox, blankSelection, type ShownResult } from '../src/ui/TaskView';
+import { ExampleSteps } from '../src/ui/ExampleSteps';
+import { ResultView, TaskView, WhyBox, blankSelection, type ShownResult } from '../src/ui/TaskView';
 import { BUNDLED_TASKS } from '../src/content/bundled';
 import { studentBkt, studentKnowledge } from '../src/logic/stats';
 
@@ -172,18 +173,7 @@ export default function Session() {
   const queueIds = new Set((mode === 'lesson' ? taskPack.tasks : source!.queue).map((x) => x.id));
   const example = guided && !shown && !examplesSeen.includes(skill) ? workedExample(task, BUNDLED_TASKS, log, queueIds) : null;
   if (example) {
-    return (
-      <Screen
-        header={
-          <View style={styles.top}>
-            <IconButton icon="close" label={t('common.toToday')} onPress={() => (router.canGoBack() ? router.back() : goHome())} />
-          </View>
-        }
-        footer={<Button title={t('v2.example.go')} onPress={() => markExampleSeen(skill)} />}
-      >
-        <ExampleView example={example} t={t} />
-      </Screen>
-    );
+    return <ExampleSteps key={example.id} example={example} t={t} onClose={() => (router.canGoBack() ? router.back() : goHome())} onDone={() => markExampleSeen(skill)} />;
   }
   // Scaffolding and fading: fewer riddle hints as the topic rate grows.
   const rate = knowledge.topics.find((x) => x.skillId === skill)?.rate ?? null;
