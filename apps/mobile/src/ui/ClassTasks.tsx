@@ -8,7 +8,7 @@ import { skillTitle } from '../i18n';
 import { useApp } from '../state/AppState';
 import { deviceStore } from '../storage/device';
 import { ProgressBar } from './kit';
-import { Box, Button, Row, Txt, colors, space } from './kit';
+import { Box, Button, Gap, Row, Txt, colors, space } from './kit';
 import { Icon } from './Icon';
 
 const TASKS = new Map(BUNDLED_TASKS.map((t) => [t.id, t]));
@@ -43,6 +43,7 @@ export function ClassTasks({ compact = false }: { compact?: boolean }) {
   const topic = (id: string) => skillTitle(lang, id, SKILLS.find((s) => s.id === id)?.title ?? id);
 
   return (
+    <>
     <Box tint="sky" style={{ gap: space.md }}>
       <Row gap={space.sm}>
         <Icon name="bolt" size={20} color={colors.ink} />
@@ -58,5 +59,7 @@ export function ClassTasks({ compact = false }: { compact?: boolean }) {
         </View>
       ))}
     </Box>
+    {compact && <Gap size={space.md} />}
+    </>
   );
 }
